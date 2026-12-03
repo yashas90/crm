@@ -14,9 +14,12 @@
 | P2-04 UX / DB / decisions | DONE | `14`–`16` |
 | P2-05 Roadmap + questionnaire | DONE | `17`–`19` |
 | P2-06 Final report | DONE | `20` |
+| P2-07 Docs commit | DONE | `e1ecab1` |
 
 ## Acceptance posture
 
 **PRODUCT PLANNING COMPLETE — AWAITING MANAGEMENT APPROVAL OF REQUIREMENTS**
 
 No implementation authorized until management answers the decision register / questionnaire.
+
+**HEAD:** `e1ecab1` on `phase-2-product-architecture` (base `8e9c5ea`).
