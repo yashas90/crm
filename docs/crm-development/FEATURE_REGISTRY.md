@@ -7,6 +7,18 @@ Do not fork a second full matrix here. When implementing a phase:
 1. Reference the feature ID (e.g. `CALL-004`, `AUTH-002`).
 2. Update status notes in the audit registry **or** append a phase note below.
 
+## Phase 1C notes
+
+| ID | Runtime status |
+|----|----------------|
+| AUTH login / locations / calling gates | **VERIFIED WORKING** (API smoke, disposable DB) |
+| Lead create + phone dedupe | **VERIFIED WORKING** |
+| Lead notes POST (tried paths) | **VERIFIED BROKEN** (404) — backlog D1 |
+| Projects / site-visits list / reports / calls | **VERIFIED WORKING** (read paths) |
+| Scheduler modes / locks | **VERIFIED WORKING** (unit); runtime `disabled` |
+| Web standalone | **BLOCKED** locally; CI prepared |
+| Monorepo lint | **VERIFIED WORKING** |
+
 ## Phase 1B notes
 
 | ID | Note |

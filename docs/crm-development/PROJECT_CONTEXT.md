@@ -43,6 +43,7 @@ Out of scope here: full HRMS, property marketplace platform, Exotel/WATI unless 
 | Full audit | `docs/crm-audit/00`–`30` |
 | Phase 1A tracker | `phase-1a/PROGRESS.md` |
 | Phase 1B tracker / report | `phase-1b/PROGRESS.md`, `phase-1b/20_PHASE_1B_FINAL_REPORT.md` |
+| Phase 1C tracker / report | `phase-1c/PROGRESS.md`, `phase-1c/11_PHASE_1C_FINAL_REPORT.md` |
 
 ## Module ownership (primary)
 

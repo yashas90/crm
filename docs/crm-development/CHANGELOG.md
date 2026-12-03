@@ -1,5 +1,29 @@
 # CRM Development Changelog
 
+## 2026-12-03 — Phase 1C staging and runtime verification (acceptance candidate)
+
+Branch: `phase-1c-staging-and-runtime-verification` (from `280619d`).  
+Report: `phase-1c/11_PHASE_1C_FINAL_REPORT.md`.
+
+### Verified
+
+- Full monorepo lint green (Biome ignores Expo `android`/`ios` build trees)
+- Disposable DB `propninja_phase1c_test`: 73 migrations, 92 tables, seed OK
+- API smoke on `:3011` — authz for locations/calling-data; lead create/dedupe; reports
+- `docker-compose.phase1c.yml` + non-deploying `.github/workflows/verify-engineering.yml`
+- Outbox decision documented (deferred)
+
+### Blocked
+
+- Windows Next standalone EPERM; CI not yet executed (needs push approval)
+- Docker/WSL unavailable on workstation
+
+### Not in this phase
+
+- Product features, schema authorship, production deploy, marketplace
+
+---
+
 ## 2026-12-03 — Phase 1B security and reliability (acceptance candidate with blockers)
 
 Branch: `phase-1b-security-and-reliability` (from `218b69d`).  
