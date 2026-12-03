@@ -2,6 +2,7 @@ import { leads } from "@propninja/db";
 import { and, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import { SINGLE_TENANT_ORG_ID } from "../lib/constants.js";
 import { getDb } from "../lib/db.js";
+import { runExclusiveJob } from "../lib/jobExecutionLock.js";
 import { logger } from "../lib/logger.js";
 import { NOTIFICATION_TYPES, createNotificationService } from "../services/notificationService.js";
 import {
@@ -16,7 +17,7 @@ const CATCH_UP_LIMIT = 150;
 
 let syncTimer: ReturnType<typeof setInterval> | undefined;
 
-export async function syncSlaBreachFlags() {
+async function syncSlaBreachFlagsOnce() {
   const result = await slaService.syncBreachedFlags();
   const notified = await notifySlaBreaches(result.newlyFlagged);
 
@@ -29,6 +30,10 @@ export async function syncSlaBreachFlags() {
   }
 
   return { ...result, notified };
+}
+
+export async function syncSlaBreachFlags() {
+  return runExclusiveJob("sla-breach-sync", () => syncSlaBreachFlagsOnce());
 }
 
 async function notifySlaBreaches(

@@ -1,6 +1,7 @@
 import { agentDevices, users } from "@propninja/db";
 import { and, desc, eq } from "drizzle-orm";
 import { db } from "../lib/db.js";
+import { runExclusiveJob } from "../lib/jobExecutionLock.js";
 import { logger } from "../lib/logger.js";
 import { getTrackingConfigForOrg } from "../lib/trackingConfig.js";
 import { evaluateDeviceHealthAndAlert } from "../services/trackingAlertService.js";
@@ -10,7 +11,7 @@ const INTERVAL_MS = 5 * 60 * 1000;
 
 let syncTimer: ReturnType<typeof setInterval> | undefined;
 
-export async function syncTrackingHealthEvaluation() {
+async function evaluateTrackingHealthOnce() {
   const agents = await db
     .select({
       id: users.id,
@@ -42,6 +43,10 @@ export async function syncTrackingHealthEvaluation() {
 
   logger.info("Tracking health evaluation completed", { agents: agents.length, evaluated });
   return { agents: agents.length, evaluated };
+}
+
+export async function syncTrackingHealthEvaluation() {
+  return runExclusiveJob("tracking-health-eval", () => evaluateTrackingHealthOnce());
 }
 
 export function startTrackingHealthJob() {

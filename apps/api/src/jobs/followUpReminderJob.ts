@@ -3,6 +3,7 @@ import { and, eq, gt, isNotNull, isNull, lte } from "drizzle-orm";
 import { SINGLE_TENANT_ORG_ID } from "../lib/constants.js";
 import { getDb } from "../lib/db.js";
 import { FOLLOWUP_REMINDER_MINUTES } from "../lib/followUp.js";
+import { runExclusiveJob } from "../lib/jobExecutionLock.js";
 import { logger } from "../lib/logger.js";
 import { NOTIFICATION_TYPES, createNotificationService } from "../services/notificationService.js";
 
@@ -10,7 +11,7 @@ const INTERVAL_MS = 2 * 60 * 1000;
 
 let syncTimer: ReturnType<typeof setInterval> | undefined;
 
-export async function syncFollowupReminders() {
+async function syncFollowupRemindersOnce() {
   const db = getDb();
   const notifications = createNotificationService(db);
   const now = new Date();
@@ -69,6 +70,10 @@ export async function syncFollowupReminders() {
   }
 
   return { created, checked: dueLeads.length };
+}
+
+export async function syncFollowupReminders() {
+  return runExclusiveJob("followup-reminders", () => syncFollowupRemindersOnce());
 }
 
 export function startFollowupReminderJob() {

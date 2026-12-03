@@ -312,6 +312,43 @@ describe("locationRoutes", () => {
     expect((await app.request("/api/locations/live")).status).toBe(403);
   });
 
+  const targetUserId = "22222222-2222-2222-2222-222222222222";
+
+  it.each(["agent", "manager"] as const)("forbids history for %s", async (role) => {
+    const app = appWithUser(role);
+    const res = await app.request(`/api/locations/history?userId=${targetUserId}`);
+    expect(res.status).toBe(403);
+  });
+
+  it.each(["agent", "manager"] as const)("forbids call-logs for %s", async (role) => {
+    const app = appWithUser(role);
+    const res = await app.request(`/api/locations/call-logs?userId=${targetUserId}`);
+    expect(res.status).toBe(403);
+  });
+
+  it.each(["agent", "manager"] as const)("forbids settings read for %s", async (role) => {
+    const app = appWithUser(role);
+    expect((await app.request("/api/locations/settings")).status).toBe(403);
+  });
+
+  it.each(["agent", "manager"] as const)("forbids settings update for %s", async (role) => {
+    const app = appWithUser(role);
+    const res = await app.request("/api/locations/settings", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ enabled: false }),
+    });
+    expect(res.status).toBe(403);
+  });
+
+  it("forbids enabling tracking mutation for agents", async () => {
+    const app = appWithUser("agent");
+    const res = await app.request(`/api/locations/agents/${targetUserId}/enable`, {
+      method: "POST",
+    });
+    expect(res.status).toBe(403);
+  });
+
   it("allows live for admins", async () => {
     execute
       .mockResolvedValueOnce([

@@ -2,6 +2,7 @@ import {
   PRODUCTION_API_URL,
   assertDevApiIsolation,
   getApiBaseUrl,
+  isAutomatedTestRuntime,
   isProductionApiUrl,
 } from "@/lib/apiBaseUrl";
 
@@ -19,44 +20,77 @@ jest.mock("expo-constants", () => ({
   },
 }));
 
+const ENV_KEYS = [
+  "EXPO_PUBLIC_ALLOW_PRODUCTION_API_IN_DEV",
+  "EXPO_PUBLIC_API_URL",
+  "JEST_WORKER_ID",
+  "NODE_ENV",
+] as const;
+
+const savedEnv: Record<string, string | undefined> = {};
+
+function restoreEnv(key: string, value: string | undefined) {
+  if (value === undefined) {
+    Reflect.deleteProperty(process.env, key);
+  } else {
+    Reflect.set(process.env, key, value);
+  }
+}
+
+function setDev(value: boolean | undefined) {
+  (global as { __DEV__?: boolean }).__DEV__ = value;
+}
+
 describe("getApiBaseUrl", () => {
   const originalDev = (global as { __DEV__?: boolean }).__DEV__;
-  const originalAllow = process.env.EXPO_PUBLIC_ALLOW_PRODUCTION_API_IN_DEV;
+
+  beforeEach(() => {
+    for (const key of ENV_KEYS) {
+      savedEnv[key] = process.env[key];
+    }
+  });
 
   afterEach(() => {
-    (global as { __DEV__?: boolean }).__DEV__ = originalDev;
-    if (originalAllow === undefined) {
-      process.env.EXPO_PUBLIC_ALLOW_PRODUCTION_API_IN_DEV = undefined;
-    } else {
-      process.env.EXPO_PUBLIC_ALLOW_PRODUCTION_API_IN_DEV = originalAllow;
+    setDev(originalDev);
+    for (const key of ENV_KEYS) {
+      restoreEnv(key, savedEnv[key]);
     }
   });
 
   it("refuses production API in __DEV__ without explicit allow", () => {
-    (global as { __DEV__?: boolean }).__DEV__ = true;
-    process.env.EXPO_PUBLIC_ALLOW_PRODUCTION_API_IN_DEV = undefined;
+    setDev(true);
+    Reflect.deleteProperty(process.env, "EXPO_PUBLIC_ALLOW_PRODUCTION_API_IN_DEV");
     expect(() => getApiBaseUrl()).toThrow(/Refusing production\/cloud API URL/);
   });
 
-  it("allows production API in __DEV__ when explicitly opted in", () => {
-    (global as { __DEV__?: boolean }).__DEV__ = true;
+  it("refuses production API in automated tests even when override is set", () => {
+    setDev(true);
     process.env.EXPO_PUBLIC_ALLOW_PRODUCTION_API_IN_DEV = "true";
-    expect(getApiBaseUrl()).toBe(PRODUCTION_API_URL);
+    expect(isAutomatedTestRuntime()).toBe(true);
+    expect(() => getApiBaseUrl()).toThrow(/automated tests/);
   });
 
-  it("uses production in release builds without opt-in", () => {
-    (global as { __DEV__?: boolean }).__DEV__ = false;
-    process.env.EXPO_PUBLIC_ALLOW_PRODUCTION_API_IN_DEV = undefined;
-    expect(getApiBaseUrl()).toBe(PRODUCTION_API_URL);
+  it("allows isolated non-production API URLs in tests", () => {
+    setDev(false);
+    process.env.EXPO_PUBLIC_API_URL = "http://10.0.2.2:3001";
+    expect(getApiBaseUrl()).toBe("http://10.0.2.2:3001");
   });
 });
 
 describe("isProductionApiUrl / assertDevApiIsolation", () => {
   const originalDev = (global as { __DEV__?: boolean }).__DEV__;
 
+  beforeEach(() => {
+    for (const key of ENV_KEYS) {
+      savedEnv[key] = process.env[key];
+    }
+  });
+
   afterEach(() => {
-    (global as { __DEV__?: boolean }).__DEV__ = originalDev;
-    process.env.EXPO_PUBLIC_ALLOW_PRODUCTION_API_IN_DEV = undefined;
+    setDev(originalDev);
+    for (const key of ENV_KEYS) {
+      restoreEnv(key, savedEnv[key]);
+    }
   });
 
   it("detects railway production hosts", () => {
@@ -64,8 +98,14 @@ describe("isProductionApiUrl / assertDevApiIsolation", () => {
     expect(isProductionApiUrl("http://10.0.2.2:3001")).toBe(false);
   });
 
-  it("assertDevApiIsolation is a no-op outside __DEV__", () => {
-    (global as { __DEV__?: boolean }).__DEV__ = false;
-    expect(() => assertDevApiIsolation(PRODUCTION_API_URL)).not.toThrow();
+  it("assertDevApiIsolation allows local URLs in automated tests", () => {
+    setDev(true);
+    expect(() => assertDevApiIsolation("http://localhost:3001")).not.toThrow();
+  });
+
+  it("assertDevApiIsolation blocks production in tests regardless of __DEV__ or override", () => {
+    setDev(false);
+    process.env.EXPO_PUBLIC_ALLOW_PRODUCTION_API_IN_DEV = "true";
+    expect(() => assertDevApiIsolation(PRODUCTION_API_URL)).toThrow(/automated tests/);
   });
 });

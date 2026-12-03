@@ -1,3 +1,4 @@
+import { runExclusiveJob } from "../lib/jobExecutionLock.js";
 import { logger } from "../lib/logger.js";
 import { whatsappBlasterService } from "../services/whatsappBlasterService.js";
 
@@ -9,7 +10,9 @@ export async function tickWhatsAppBlaster() {
   if (ticking) return;
   ticking = true;
   try {
-    await whatsappBlasterService.processSendQueue();
+    await runExclusiveJob("whatsapp-blaster", () => whatsappBlasterService.processSendQueue(), {
+      ttlSeconds: 30,
+    });
   } catch (error) {
     logger.warn("WhatsApp blaster tick failed", {
       error: error instanceof Error ? error.message : String(error),

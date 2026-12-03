@@ -17,7 +17,7 @@ Out of scope here: full HRMS, property marketplace platform, Exotel/WATI unless 
 | Web | Next.js 15 |
 | Mobile | Expo 53 |
 | DB | PostgreSQL + Drizzle (92 tables, 73 migrations) |
-| Jobs | Optional Redis/BullMQ + in-process timers |
+| Jobs | Optional Redis/BullMQ + in-process timers; `SCHEDULER_MODE` ownership + `runExclusiveJob` locks (Phase 1B) |
 | Deploy | Railway / Vercel / EAS |
 
 ## Roles
@@ -42,6 +42,7 @@ Out of scope here: full HRMS, property marketplace platform, Exotel/WATI unless 
 | Change log | `CHANGELOG.md` |
 | Full audit | `docs/crm-audit/00`–`30` |
 | Phase 1A tracker | `phase-1a/PROGRESS.md` |
+| Phase 1B tracker / report | `phase-1b/PROGRESS.md`, `phase-1b/20_PHASE_1B_FINAL_REPORT.md` |
 
 ## Module ownership (primary)
 

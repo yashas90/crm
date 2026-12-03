@@ -1,4 +1,5 @@
 import { ageOutStaleNewLeads } from "../lib/ageOutNewLeads.js";
+import { runExclusiveJob } from "../lib/jobExecutionLock.js";
 import { logger } from "../lib/logger.js";
 
 const INTERVAL_MS = 5 * 60 * 1000;
@@ -6,7 +7,7 @@ const INTERVAL_MS = 5 * 60 * 1000;
 let syncTimer: ReturnType<typeof setInterval> | undefined;
 
 export async function syncAgeOutNewLeads() {
-  return ageOutStaleNewLeads();
+  return runExclusiveJob("age-out-new-leads", () => ageOutStaleNewLeads());
 }
 
 export function startAgeOutNewLeadsJob() {

@@ -5,6 +5,7 @@ import { tasks } from "@propninja/db";
 import { and, eq, inArray, isNotNull, lte } from "drizzle-orm";
 import { SINGLE_TENANT_ORG_ID } from "../lib/constants.js";
 import { getDb } from "../lib/db.js";
+import { runExclusiveJob } from "../lib/jobExecutionLock.js";
 import { logger } from "../lib/logger.js";
 import { NOTIFICATION_TYPES, createNotificationService } from "../services/notificationService.js";
 
@@ -12,7 +13,7 @@ const INTERVAL_MS = 5 * 60 * 1000;
 
 let syncTimer: ReturnType<typeof setInterval> | undefined;
 
-export async function syncTaskDueNotifications() {
+async function syncTaskDueNotificationsOnce() {
   const db = getDb();
   const notifications = createNotificationService(db);
   const now = new Date();
@@ -64,6 +65,10 @@ export async function syncTaskDueNotifications() {
   }
 
   return { created, checked: dueTasks.length };
+}
+
+export async function syncTaskDueNotifications() {
+  return runExclusiveJob("task-due-notifications", () => syncTaskDueNotificationsOnce());
 }
 
 export function startTaskDueNotificationJob() {

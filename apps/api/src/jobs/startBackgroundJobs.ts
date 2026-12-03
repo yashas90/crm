@@ -4,6 +4,11 @@ import { startDurableJobQueue } from "../lib/jobQueue.js";
 import { logger } from "../lib/logger.js";
 import { clearAllLoginRateLimits } from "../lib/loginBruteForce.js";
 import { clearAllRateLimits, pruneExpiredRateLimitBuckets } from "../lib/rateLimitStore.js";
+import {
+  BULLMQ_OVERLAP_JOB_IDS,
+  IN_PROCESS_ONLY_JOB_IDS,
+  resolveSchedulerPlan,
+} from "../lib/schedulerMode.js";
 import { pruneSecurityWindows } from "../middleware/securityMonitoring.js";
 import { syncPagesFormsAndSubscribe } from "../services/metaPageSyncService.js";
 import { purgeExpiredRefreshSessions } from "../services/refreshTokenService.js";
@@ -25,66 +30,28 @@ import { startTaskDueNotificationJob } from "./taskDueNotificationJob.js";
 import { startTrackingHealthJob } from "./trackingHealthJob.js";
 import { startWhatsAppBlasterJob } from "./whatsappBlasterJob.js";
 
-/** Use BullMQ when Redis is configured; otherwise fall back to in-process timers. */
-export async function startBackgroundJobs() {
-  const clearedBlocks = await clearAllIpBlocks();
-  if (clearedBlocks > 0) {
-    logger.info("Cleared stale IP blocks on startup", { clearedBlocks });
-  }
+function startInProcessOnlyJobs() {
+  startWhatsAppBlasterJob();
+  startContactPoolJob();
+  startApprovalJob();
+  startLeaderboardJob();
+}
 
-  const clearedRateLimits = clearAllRateLimits();
-  const clearedLoginLimits = clearAllLoginRateLimits();
-  if (clearedRateLimits > 0 || clearedLoginLimits > 0) {
-    logger.info("Cleared stale rate-limit counters on startup", {
-      clearedRateLimits,
-      clearedLoginLimits,
-    });
-  }
+function startOverlappingLegacyJobs() {
+  startAgeOutNewLeadsJob();
+  startPurgeExpiredLeadsJob();
+  startPurgeExpiredTrackingJob();
+  startTrackingHealthJob();
+  startSlaBreachJob();
+  startTaskDueNotificationJob();
+}
 
-  void reclassifyZeroDurationAnsweredCalls().catch((err) => {
-    logger.warn("Zero-duration call reclassify failed", {
-      err: err instanceof Error ? err.message : String(err),
-    });
-  });
-
-  // Meta lead intake must not depend on Redis. When BullMQ is up, the old
-  // code returned here and never started the in-process pull — a stalled
-  // worker left the webhook looking offline and stopped grabbing leads.
-  startMetaLeadContinuity();
-
-  const durable = await startDurableJobQueue();
-  if (durable) {
-    logger.info("Background jobs running via BullMQ + Redis");
-    // Keep critical notify/classification jobs in-process too so they run even if
-    // BullMQ repeatable registration lags on first boot.
-    startAgeOutNewLeadsJob();
-    startPurgeExpiredLeadsJob();
-    startPurgeExpiredTrackingJob();
-    startTrackingHealthJob();
-    startSlaBreachJob();
-    startTaskDueNotificationJob();
-    startWhatsAppBlasterJob();
-    startContactPoolJob();
-    startApprovalJob();
-    startLeaderboardJob();
-    return;
-  }
-
+function startLegacyExclusiveJobs() {
   startFollowupReminderJob();
   startSiteVisitReminderJob();
   startLeadScoringJob();
   startDailyFollowUpJobs();
   startNaPoolJob();
-  startSlaBreachJob();
-  startAgeOutNewLeadsJob();
-  startPurgeExpiredLeadsJob();
-  startPurgeExpiredTrackingJob();
-  startTrackingHealthJob();
-  startTaskDueNotificationJob();
-  startWhatsAppBlasterJob();
-  startContactPoolJob();
-  startApprovalJob();
-  startLeaderboardJob();
   setInterval(
     () => {
       void syncPagesFormsAndSubscribe().catch((err) => {
@@ -105,12 +72,96 @@ export async function startBackgroundJobs() {
     },
     6 * 60 * 60 * 1000,
   );
+}
 
-  // Prune in-memory Maps every 15 minutes to prevent OOM crashes
+function startMemoryPruneTimers() {
   const PRUNE_INTERVAL = 15 * 60 * 1000;
   setInterval(() => {
     pruneSecurityWindows();
     pruneExpiredRateLimitBuckets();
     clearExpiredIpBlocks();
   }, PRUNE_INTERVAL).unref();
+}
+
+/** Use BullMQ when Redis is configured; otherwise fall back to in-process timers. */
+export async function startBackgroundJobs() {
+  const clearedBlocks = await clearAllIpBlocks();
+  if (clearedBlocks > 0) {
+    logger.info("Cleared stale IP blocks on startup", { clearedBlocks });
+  }
+
+  const clearedRateLimits = clearAllRateLimits();
+  const clearedLoginLimits = clearAllLoginRateLimits();
+  if (clearedRateLimits > 0 || clearedLoginLimits > 0) {
+    logger.info("Cleared stale rate-limit counters on startup", {
+      clearedRateLimits,
+      clearedLoginLimits,
+    });
+  }
+
+  const plan = resolveSchedulerPlan(process.env.SCHEDULER_MODE);
+  logger.info("Scheduler ownership plan", {
+    configuredMode: plan.configuredMode,
+    activeMode: plan.activeMode,
+    useBullmq: plan.useBullmq,
+    startOverlappingLegacy: plan.startOverlappingLegacy,
+    startInProcessOnlyJobs: plan.startInProcessOnlyJobs,
+    startMetaContinuity: plan.startMetaContinuity,
+    bullmqOverlapJobIds: BULLMQ_OVERLAP_JOB_IDS,
+    inProcessOnlyJobIds: IN_PROCESS_ONLY_JOB_IDS,
+    error: plan.error,
+  });
+
+  if (plan.error) {
+    logger.error("Scheduler configuration refused", { error: plan.error });
+  }
+
+  if (plan.activeMode === "disabled") {
+    logger.info("Background job schedulers disabled");
+    return;
+  }
+
+  void reclassifyZeroDurationAnsweredCalls().catch((err) => {
+    logger.warn("Zero-duration call reclassify failed", {
+      err: err instanceof Error ? err.message : String(err),
+    });
+  });
+
+  // Meta lead intake must not depend on Redis. Kept independent so a stalled
+  // BullMQ worker cannot stop webhook-driven lead pull continuity.
+  if (plan.startMetaContinuity) {
+    startMetaLeadContinuity();
+  }
+
+  if (plan.useBullmq) {
+    const durable = await startDurableJobQueue();
+    if (durable) {
+      logger.info("Background jobs running via BullMQ + Redis (no overlapping legacy schedules)", {
+        overlapJobsOwnedByBullmq: BULLMQ_OVERLAP_JOB_IDS,
+      });
+      if (plan.startInProcessOnlyJobs) {
+        startInProcessOnlyJobs();
+      }
+      startMemoryPruneTimers();
+      return;
+    }
+
+    // BullMQ startup failed. Fail closed when SCHEDULER_MODE=bullmq; otherwise
+    // fall back to full legacy ownership so operations continue without Redis.
+    if (plan.configuredMode === "bullmq") {
+      logger.error(
+        "BullMQ startup failed under SCHEDULER_MODE=bullmq; not starting legacy overlap",
+      );
+      return;
+    }
+    logger.warn("BullMQ startup failed; falling back to full in-process legacy schedulers");
+  }
+
+  startLegacyExclusiveJobs();
+  startOverlappingLegacyJobs();
+  if (plan.startInProcessOnlyJobs) {
+    startInProcessOnlyJobs();
+  }
+  startMemoryPruneTimers();
+  logger.info("Background jobs running via in-process legacy schedulers");
 }

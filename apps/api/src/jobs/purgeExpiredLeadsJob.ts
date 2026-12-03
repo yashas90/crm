@@ -1,3 +1,4 @@
+import { runExclusiveJob } from "../lib/jobExecutionLock.js";
 import { logger } from "../lib/logger.js";
 import { purgeExpiredLeads } from "../lib/purgeExpiredLeads.js";
 
@@ -6,7 +7,7 @@ const INTERVAL_MS = 15 * 60 * 1000;
 let syncTimer: ReturnType<typeof setInterval> | undefined;
 
 export async function syncPurgeExpiredLeads() {
-  return purgeExpiredLeads();
+  return runExclusiveJob("purge-expired-leads", () => purgeExpiredLeads());
 }
 
 export function startPurgeExpiredLeadsJob() {

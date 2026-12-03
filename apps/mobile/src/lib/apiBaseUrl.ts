@@ -35,13 +35,29 @@ function configuredApiUrl(): string | undefined {
   return undefined;
 }
 
+/** True under Jest / NODE_ENV=test — automated runs must never target production. */
+export function isAutomatedTestRuntime(): boolean {
+  return (
+    process.env.JEST_WORKER_ID !== undefined ||
+    process.env.VITEST === "true" ||
+    process.env.NODE_ENV === "test"
+  );
+}
+
 /**
  * In __DEV__, refuse silent use of production/cloud API unless explicitly opted in.
+ * In automated test runtimes, production URLs are always refused (override ignored).
  * Release / EAS production profiles remain unchanged.
  */
 export function assertDevApiIsolation(url: string): void {
-  if (!__DEV__) return;
   if (!isProductionApiUrl(url)) return;
+  // Automated tests may never target production — override is ignored.
+  if (isAutomatedTestRuntime()) {
+    throw new Error(
+      "Refusing production/cloud API URL in automated tests. Use a local or mocked API URL.",
+    );
+  }
+  if (!__DEV__) return;
   const allow = process.env.EXPO_PUBLIC_ALLOW_PRODUCTION_API_IN_DEV === "true";
   if (allow) return;
   throw new Error(

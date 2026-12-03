@@ -7,6 +7,17 @@ Do not fork a second full matrix here. When implementing a phase:
 1. Reference the feature ID (e.g. `CALL-004`, `AUTH-002`).
 2. Update status notes in the audit registry **or** append a phase note below.
 
+## Phase 1B notes
+
+| ID | Note |
+|----|------|
+| AUTH-010 | Web session gate now includes `/locations*` and `/calling-data` via `dashboard-paths.ts` |
+| PLAT-002 | Deterministic `SCHEDULER_MODE` ownership; overlapping jobs run under `runExclusiveJob` locks |
+| TRACK-001 | Admin-only history/call-logs/settings/enable regression tests added |
+| COMM-002 | WhatsApp blaster tick wrapped in 30s exclusive lock |
+| PLAT-009 | Logger redaction + portal webhook token fingerprint logging |
+| PLAT-010 | Mobile automated tests refuse production API URL regardless of override |
+
 ## Phase 1A notes
 
 | ID | Note |

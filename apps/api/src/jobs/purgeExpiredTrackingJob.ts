@@ -1,3 +1,4 @@
+import { runExclusiveJob } from "../lib/jobExecutionLock.js";
 import { logger } from "../lib/logger.js";
 import { purgeExpiredTrackingData } from "../lib/purgeExpiredTracking.js";
 import { getTrackingConfig } from "../lib/trackingConfig.js";
@@ -8,7 +9,7 @@ const INTERVAL_MS = 24 * 60 * 60 * 1000;
 let syncTimer: ReturnType<typeof setInterval> | undefined;
 
 export async function syncPurgeExpiredTracking() {
-  return purgeExpiredTrackingData();
+  return runExclusiveJob("purge-expired-tracking", () => purgeExpiredTrackingData());
 }
 
 export function startPurgeExpiredTrackingJob() {

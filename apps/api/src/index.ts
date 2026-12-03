@@ -14,6 +14,7 @@ import { resolveCorsOrigins } from "./lib/cors.js";
 import { env } from "./lib/env.js";
 import { logger } from "./lib/logger.js";
 import { jsonError } from "./lib/response.js";
+import { parseSchedulerMode } from "./lib/schedulerMode.js";
 import { startTokenBlocklistRefresh } from "./lib/tokenBlocklist.js";
 import { authMiddleware } from "./middleware/auth.js";
 import { csrfProtectionMiddleware } from "./middleware/csrfProtection.js";
@@ -190,9 +191,13 @@ if (process.env.VITEST !== "true") {
   const server = serve({ fetch: app.fetch, port: env.PORT, hostname: "::" }, (info) => {
     logger.info(`PropNinja API listening on http://[::]:${info.port}`);
     startTokenBlocklistRefresh();
-    startGoogleAdsLeadSync();
-    startFollowupNotificationJob();
-    startReportEmailJob();
+    if (parseSchedulerMode(process.env.SCHEDULER_MODE) !== "disabled") {
+      startGoogleAdsLeadSync();
+      startFollowupNotificationJob();
+      startReportEmailJob();
+    } else {
+      logger.info("SCHEDULER_MODE=disabled; skipping Google Ads, follow-up, and report email jobs");
+    }
     void startBackgroundJobs().catch((err) => {
       logger.error("Background jobs failed to start", {
         err: err instanceof Error ? err.message : String(err),

@@ -55,7 +55,7 @@ portalIntegrationsRoute.post("/:token", portalTokenRateLimit, async (c) => {
     }
 
     logger.error("Portal webhook ingest failed", {
-      token,
+      tokenFingerprint: token.slice(0, 4),
       message: error instanceof Error ? error.message : String(error),
     });
     return jsonError(c, "INTERNAL_ERROR", "Failed to process webhook", 500);

@@ -1,45 +1,10 @@
 import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
+import { isDashboardPath, isPublicPath } from "./lib/dashboard-paths";
 
 /** Must match SESSION_COOKIE_NAME / SESSION_COOKIE_VALUE in lib/auth.ts */
 const SESSION_COOKIE_NAME = "propninja_session";
 const SESSION_COOKIE_VALUE = "1";
-
-const PUBLIC_PATHS = ["/login", "/register", "/forgot-password", "/reset-password", "/sitevisit"];
-
-/** URL prefixes for the (dashboard) route group (group name is not in the path). */
-const DASHBOARD_PREFIXES = [
-  "/leads",
-  "/pipeline",
-  "/reports",
-  "/projects",
-  "/users",
-  "/settings",
-  "/documents",
-  "/analytics",
-  "/performance",
-  "/site-visits",
-  "/bookings",
-  "/tasks",
-  "/sla",
-  "/whatsapp",
-  "/tcf",
-  "/incentives",
-  "/approvals",
-  "/appraisals",
-  "/leaderboard",
-];
-
-function isPublicPath(pathname: string) {
-  return PUBLIC_PATHS.some((path) => pathname === path || pathname.startsWith(`${path}/`));
-}
-
-function isDashboardPath(pathname: string) {
-  if (pathname === "/") return true;
-  return DASHBOARD_PREFIXES.some(
-    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
-  );
-}
 
 export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;

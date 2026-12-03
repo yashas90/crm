@@ -34,6 +34,44 @@ describe("Phase 5 — Security audit", () => {
       expect((await app.request("/api/leads")).status).toBe(401);
     });
 
+    it("GET /api/locations/live without token → 401", async () => {
+      expect((await app.request("/api/locations/live")).status).toBe(401);
+    });
+
+    it("GET /api/locations/history without token → 401", async () => {
+      const res = await app.request(
+        "/api/locations/history?userId=22222222-2222-2222-2222-222222222222",
+      );
+      expect(res.status).toBe(401);
+    });
+
+    it("GET /api/admin/calling-overview without token → 401", async () => {
+      expect((await app.request("/api/admin/calling-overview")).status).toBe(401);
+    });
+
+    it("OPTIONS preflight does not require authentication", async () => {
+      const res = await app.request("/api/locations/live", {
+        method: "OPTIONS",
+        headers: {
+          Origin: "http://localhost:3000",
+          "Access-Control-Request-Method": "GET",
+        },
+      });
+      expect(res.status).not.toBe(401);
+      expect(res.status).toBeLessThan(500);
+    });
+
+    it("GET /api/locations/live as agent → 403", async ({ skip }) => {
+      if (!hasDb) skip();
+      expect(
+        (
+          await app.request("/api/locations/live", {
+            headers: { Authorization: `Bearer ${agentToken}` },
+          })
+        ).status,
+      ).toBe(403);
+    });
+
     it("GET /api/admin/security-alerts as agent → 403", async ({ skip }) => {
       if (!hasDb) skip();
       expect(

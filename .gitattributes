@@ -1,0 +1,22 @@
+# Normalize text files to LF in the repository and working tree.
+# Prevents Biome/editor CRLF noise across Windows and Linux CI.
+* text=auto eol=lf
+
+# Preserve historical Drizzle migration bytes (checksum-sensitive).
+packages/db/drizzle/** -text
+packages/db/migrations/** -text
+
+# Binary assets
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.ico binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.eot binary
+*.pdf binary
+*.zip binary
+*.gz binary

@@ -26,11 +26,12 @@ Record of durable decisions. Prefer amending this file over rediscovering tribal
 **Decision:** Reports merge CRM call records + calling-data + **lead-matched** device logs; exclude personal/non-lead dialer.  
 **Code:** combined call stats / loadCombinedCallEvents (HEAD includes prior talk-time fixes).
 
-## ADR-005 — Jobs dual path (pending hardening)
+## ADR-005 — Deterministic scheduler ownership + exclusive job execution
 
-**Status:** Accepted current behaviour; **hardening deferred** past Phase 1A  
-**Decision:** Meta continuity always; BullMQ when Redis present with overlapping in-process critical jobs; else full in-process timers.  
-**Follow-up:** Scheduler single-source design (backlog P0-2) — not implemented in 1A.
+**Status:** Accepted (Phase 1B; supersedes the Phase 1A "dual path" note)  
+**Decision:** `SCHEDULER_MODE` (`auto` | `bullmq` | `legacy` | `disabled`) resolves one owner per overlapping job (`apps/api/src/lib/schedulerMode.ts`). BullMQ ownership no longer starts overlapping in-process timers; `bullmq` without Redis fails closed (disabled). Meta lead continuity stays independent of Redis unless `disabled`. Boot-time Google Ads / follow-up notification / report email jobs are also gated by `SCHEDULER_MODE !== disabled`.  
+**Locking:** Scheduled jobs run through `runExclusiveJob` (`jobExecutionLock.ts`): Redis `SET NX EX` with ownership-verified release, Postgres advisory-lock fallback; skipped (not run unlocked) when the lock is held.  
+**Follow-up:** Durable outbox / queue-level idempotency deferred (Phase 1C proposal). Do not redesign the dual runners further without approval.
 
 ## ADR-006 — CRM vs marketplace separation
 

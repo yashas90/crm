@@ -9,7 +9,7 @@ alwaysApply: false
 - Next.js 15 App Router under `apps/web/src/app`.
 - API access via `apiClient` with `credentials: "include"`; do not store JWT in localStorage.
 - Session marker cookie `propninja_session=1` is for middleware only — JWT remains HttpOnly on API domain.
-- When adding dashboard routes, update `DASHBOARD_PREFIXES` in `apps/web/src/middleware.ts` (known gaps historically: `/locations*`, `/calling-data`).
+- When adding dashboard routes, update `DASHBOARD_PREFIXES` in `apps/web/src/lib/dashboard-paths.ts` (includes `/locations*` and `/calling-data`).
 - Keep role-gated sidebar entries aligned with API permissions.
 - Prefer existing UI patterns in `@propninja/ui` / local components — no redesign passes here.
 - Env: `NEXT_PUBLIC_API_URL` should point at local API for development; never commit production secrets.
