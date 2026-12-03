@@ -8,6 +8,7 @@ on:
   push:
     branches:
       - phase-1c-staging-and-runtime-verification
+      - phase-2.1-consolidated-baseline
       - main
       - master
 

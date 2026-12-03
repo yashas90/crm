@@ -1,5 +1,21 @@
 # CRM Development Changelog
 
+## 2026-12-03 — Phase 2.1 consolidated baseline
+
+Branch: `phase-2.1-consolidated-baseline` (merge of Phase 2 `4b6e040` and Phase 1C `e71ed77`).  
+Report: `phase-2.1/05_PHASE_2_1_FINAL_REPORT.md`.
+
+### Added
+
+- Merge of dedicated Postgres advisory lock (`9843ca3`) into the product-planning history
+- Lead notes contract test (`POST /api/leads/:id/notes`; unregistered `/activities` stays 404)
+- Phase 2.1 reconciliation, regression, contract, CI, and decision docs
+- Engineering Verification push trigger for this branch (workflow not executed)
+
+### Not in this phase
+
+- Product features, outbox schema, push, deploy, marketplace
+
 ## 2026-12-03 — Phase 2 product architecture (planning complete)
 
 Branch: `phase-2-product-architecture` (from Phase 1C `8e9c5ea`).  

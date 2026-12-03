@@ -7,6 +7,14 @@ Do not fork a second full matrix here. When implementing a phase:
 1. Reference the feature ID (e.g. `CALL-004`, `AUTH-002`).
 2. Update status notes in the audit registry **or** append a phase note below.
 
+## Phase 2.1 notes
+
+| ID | Note |
+|----|------|
+| LEAD notes | `POST /api/leads/:id/notes` is the contract. Phase 1C 404 was an unregistered path. Contract test: `leads.notes.contract.test.ts`. |
+| LEAD status | API field is `leadStatus` (`leads.lead_status`). `pipeline_stage` is separate and not used by report SQL. |
+| PLAT-002 | Consolidated baseline includes dedicated Postgres advisory lock nested under Redis (`9843ca3`). |
+
 ## Phase 2 notes
 
 Product transformation planning only (no implementation). Strategies and runtime evidence mapping: `phase-2/01_EXISTING_FEATURE_TRANSFORMATION_MATRIX.md`. Do not change canonical audit statuses without runtime evidence from a later implementation phase.
