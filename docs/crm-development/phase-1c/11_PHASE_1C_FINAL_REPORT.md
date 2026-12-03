@@ -9,7 +9,7 @@ Mandatory security/runtime smoke and lint criteria largely met. Full acceptance 
 ## Section 26 answers
 
 1. Start: `phase-1b-security-and-reliability` @ `280619d`
-2. Final: `phase-1c-staging-and-runtime-verification` @ `dd688c5`
+2. Final: `phase-1c-staging-and-runtime-verification` @ `74e6771`
 3. Lint: **PASS** (`pnpm lint` exit 0)
 4. Standalone build: **FAIL locally (EPERM)**; CI workflow prepared
 5. Mobile: unit/isolation **PASS**; emulator export **unverified locally**
