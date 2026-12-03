@@ -1,5 +1,17 @@
 # CRM Development Changelog
 
+## 2026-12-03 — Product roadmap registration
+
+Branch: `docs/product-roadmap-registration` from `4e6acdc`.
+
+### Added
+
+- `docs/crm-development/product-roadmap/` — master requirements, approved decisions, module tracker, design standards, release blockers
+
+### Not in this change
+
+- Application source, schema, module implementation, push, deploy
+
 ## 2026-12-03 — Phase 2.1 consolidated baseline
 
 Branch: `phase-2.1-consolidated-baseline` (merge of Phase 2 `4b6e040` and Phase 1C `e71ed77`).  

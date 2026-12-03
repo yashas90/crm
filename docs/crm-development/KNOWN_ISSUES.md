@@ -36,3 +36,4 @@ Synced with Phase 0.1 errata. Prefer this list for active engineering; full risk
 - Product: HRMS / Exotel / recordings / marketplace (out of 1A–1C)
 - **Phase 2:** answer `phase-2/19_MANAGEMENT_QUESTIONNAIRE.md` / `phase-2/16_BUSINESS_DECISION_REGISTER.md` before implementation
 - **Phase 2.1:** consolidated baseline merges lock commits `9843ca3` / `e71ed77`. First lead batch still needs D-LEAD-01, D-LEAD-03, D-LEAD-08 (or an explicit no-new-rules scope). See `phase-2.1/04_PRODUCT_IMPLEMENTATION_DECISIONS.md`.
+- **Product roadmap:** eleven modules registered. HRMS, payroll, and Exotel are out of the current roadmap. Proposed decisions are not approved. See `product-roadmap/`.
