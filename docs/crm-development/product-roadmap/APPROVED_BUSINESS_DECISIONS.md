@@ -38,8 +38,8 @@ Phase 3 management rulings are included. Open operational details are listed and
 
 | ID | Approved | Still required before build |
 |----|----------|-----------------------------|
-| D-LEAD-08 | Existing first-contact SLA stays. A 30-minute manager escalation is the objective | Qualifying activity, working time, recipient, dedupe storage, and historical leads. See `phase-3/09_PHASE_3C_ESCALATION_POLICY_PROPOSAL.md` |
-| Follow-ups | Active qualified leads should have a follow-up, with exceptions | Status list, what satisfies the rule, exception approver, and historical rows. See `phase-3/08_PHASE_3B_FOLLOW_UP_POLICY_PROPOSAL.md` |
+| D-LEAD-08 | Existing first-contact SLA stays. A future batch may escalate after 30 configured working minutes, stop on a verified contact attempt, notify the manager inside the CRM, start a new timer on reassignment, and must not reassign automatically | Which stored events count as a verified contact attempt. No schema is approved |
+| Follow-ups | A future batch must require a next action or an executive exception for active qualified leads, enforce it on qualification and follow-up completion, accept an upcoming scheduled site visit, let an executive record a reason without manager approval, and review historical gaps without blocking unrelated work | How "active qualified" maps onto `lead_status`, and where an exception is stored. No schema is approved |
 
 ## Still not approved
 

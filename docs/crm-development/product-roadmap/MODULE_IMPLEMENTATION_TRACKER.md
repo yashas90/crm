@@ -7,7 +7,7 @@ No module below has an implementation branch. Do not start one from `main`.
 
 | Module | State | Branch | Open decisions before build | Notes |
 |--------|-------|--------|-----------------------------|-------|
-| Lead Management | 3A IN PROGRESS — 3B AND 3C PLANNED | `phase-3-lead-management` | Follow-up exceptions and 30-minute timer rules are not approved | Existing list, detail, notes, and duplicate rejection stay. 409 may include a lead id only when the caller can view it |
+| Lead Management | 3A CLOSURE — NOT ACCEPTED | `phase-3-lead-management` | Signed-in visual QA and volume benchmarks remain blocked. 3B and 3C policies are recorded for later batches | Duplicate 409 id follows `canViewLead`. No schema change. Policies are not built |
 | Sales Executive Workspace | NOT STARTED | — | Talk-time formula frozen (D-CALL-02). Exotel excluded | Reuse dialer, contact pool, combined reports |
 | Projects and Developers | NOT STARTED | — | D-PROJ items in Phase 2 PRD; no marketplace | Reuse `projects`, `project_units`, documents |
 | Site Visit Management | NOT STARTED | — | D-VISIT-02 keep GPS rules. D-SALE-01 open for credit | Reuse visit APIs |

@@ -13,7 +13,7 @@ Do not fork a second full matrix here. When implementing a phase:
 |----|------|
 | LEAD-006 | Duplicate create still returns 409 `LEAD_DUPLICATE_PHONE`. `details.existingLeadId` is added only when `canViewLead` is true. No merge. |
 | LEAD-001 | List, filters, counts, and detail stay on the existing routes. |
-| D-LEAD-08 / follow-ups | Escalation and mandatory follow-up enforcement are not built. |
+| D-LEAD-08 / follow-ups | Policies are approved for later batches and are not built. Phase 3A closure did not add schema or enforcement. |
 
 ## Phase 2.1 notes
 

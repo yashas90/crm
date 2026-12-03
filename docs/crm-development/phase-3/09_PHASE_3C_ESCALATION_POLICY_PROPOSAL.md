@@ -1,6 +1,6 @@
 # Phase 3C escalation policy proposal
 
-Not implemented. The existing first-contact SLA stays as it is.
+Not implemented. Management approved the shorter D-LEAD-08 future-batch policy: 30 configured working minutes, a verified contact attempt stops the timer, an internal manager notification only, a new timer on reassignment, and no automatic reassignment. The event list below is not that approval. Map it to stored call rows during Phase 3C, and stop if a verified attempt cannot be distinguished.
 
 ## Proposed behavior
 

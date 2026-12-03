@@ -1,6 +1,6 @@
 # Visual QA
 
-Signed-in lead pages were not opened. The duplicate link appears only after a 409 for an authorized user, which needs a session and a database.
+Signed-in lead pages were not opened during closure. A disposable database could not be created, and the configured `propninja` database was not used for screenshots. There is no file under `docs/crm-development/phase-3/screenshots/`.
 
 Checked in code:
 

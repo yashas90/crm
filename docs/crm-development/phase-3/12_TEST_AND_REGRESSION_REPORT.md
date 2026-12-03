@@ -1,6 +1,8 @@
 # Test and regression report
 
-Commands were run on this machine after the duplicate-response change. Full API, web, and mobile suites were not run.
+Commands were run on this machine after the duplicate-response change and again at closure. Full API, web, and mobile suites were not run.
+
+Closure rerun on 2026-12-03: the six API files below passed together, 41 tests, exit 0. Types, database, API, web, and mobile `tsc --noEmit` exited 0. `pnpm lint` exited 0 with 7 tasks and 44 existing web warnings.
 
 | Command | Exit | Result |
 |---------|------|--------|

@@ -10,7 +10,7 @@ Phase 2 marks no item **APPROVED**. Phase 3 rulings are in the section below thi
 | D-LEAD-04 | Lead | Allocation model? | Round-robin/rules | LEAD-008 invariant | Workload imbalance claims | A Keep B Workload-aware C Manual only | Workload flag is not approved | High | APPROVED — keep existing round-robin |
 | D-LEAD-05 | Lead | Intent scoring weight policy? | Job exists | LEAD-009 | Opaque | Define weights / freeze | Propose transparent weights | Med | REQUIRES MANAGEMENT INPUT |
 | D-LEAD-07 | Lead | Lost/NA recycle timing? | Age-out jobs | LEAD-015 | Unclear ops policy | Document days + owners | Confirm current job params | Med | REQUIRES MANAGEMENT INPUT |
-| D-LEAD-08 | Lead | Response SLA targets? | Tasks/SLA partial | ADMIN-005 | No standard | Define minutes by source | Hot leads &lt;15m is not approved | High | PARTIAL — existing first-contact SLA retained. 30-minute escalation objective approved; timer rules not approved |
+| D-LEAD-08 | Lead | Response SLA targets? | Tasks/SLA partial | ADMIN-005 | No standard | Define minutes by source | Hot leads &lt;15m is not approved | High | APPROVED FOR A FUTURE BATCH — keep the existing first-contact SLA. Escalate after 30 configured working minutes. A verified contact attempt stops that timer. Notify the manager inside the CRM only. Reassignment starts a new timer. Do not reassign automatically. Which stored call events count as verified is not approved |
 | D-CALL-02 | Call | Change talk-time formula? | ADR-004 + MIN_TALK_SECONDS | CALL-004 | OEM variance KI-04 | A Freeze B Adjust threshold | **A Freeze** | Critical trust | CONFIRMED EXISTING RULE (recommend freeze) |
 | D-CALL-05 | Call | Adopt Exotel? | Native dialer | CALL-008 MISSING | No cloud trunk/recording | A Stay native B Exotel C Hybrid | C Hybrid | High cost | REQUIRES MANAGEMENT INPUT |
 | D-CALL-04 | Call | Recording retention/consent? | N/A | — | Legal | Define days + consent gate | 90d + consent | Legal | REQUIRES MANAGEMENT INPUT |
@@ -47,11 +47,25 @@ Recorded from the Phase 3 instruction. Historical option text above is unchanged
 | D-LEAD-01 | Keep `lead_status` and `pipeline_stage` separate. `lead_status` is the status field | Display copy only |
 | D-LEAD-03 | Keep phone duplicate rejection. No merge | None for this question |
 | D-LEAD-04 | Keep round-robin | Workload allocation is not approved |
-| D-LEAD-08 | Keep the existing first-contact SLA | Which activity stops a 30-minute escalation, working time, manager recipient, and historical leads |
+| D-LEAD-08 | Existing first-contact SLA stays. A future batch uses 30 configured working minutes, a verified contact attempt, an internal manager notice, a new timer on reassignment, and no automatic reassignment | Which stored call rows count as a verified contact attempt |
 | D-COMM-03 | Keep Meta WhatsApp. Do not add a provider | Inbox and automation scale stay on their own IDs |
 | D-AI-02 | Suggestions and drafts need a person. No autonomous material action | Provider and recording consent |
 
-These are recorded for later modules and are not Phase 3 implementation:
+## Approved for a future Phase 3B batch, not implemented
+
+There is no separate decision ID for follow-ups. The earlier proposal that a manager must approve an exception is superseded.
+
+- Active qualified leads need a valid next action or a recorded exception.
+- Enforce that rule when a lead is qualified and when a follow-up is completed.
+- An upcoming scheduled site visit counts as a valid next action.
+- A sales executive may record an exception reason. Manager approval is not required.
+- Existing leads without a follow-up are listed for review. Unrelated existing workflows stay available.
+
+## Approved for a future Phase 3C batch, not implemented
+
+See D-LEAD-08. No schema change is approved. No automatic customer or push notification is approved.
+
+These are recorded for later modules and are not Phase 3A implementation:
 
 - Daily and monthly sales-executive targets may be configured. Site-visit confirmation stays manual. Existing sales attribution stays. D-SALE-01 credit rules are not decided by the confirmation rule.
 - Commission recognition is defined per developer agreement. That agreement is not approved here. D-COMP-01 payout formulas stay.

@@ -1,5 +1,18 @@
 # CRM Development Changelog
 
+## 2026-12-03 — Phase 3A acceptance closure
+
+Branch: `phase-3-lead-management`.
+
+### Recorded
+
+- Phase 3B and Phase 3C policies for later batches
+- Closure evidence that signed-in visual QA and volume benchmarks could not run
+
+### Not in this change
+
+- Phase 3B or Phase 3C implementation, schema, screenshots, or acceptance
+
 ## 2026-12-03 — Phase 3A lead duplicate visibility
 
 Branch: `phase-3-lead-management`.
