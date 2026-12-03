@@ -26,7 +26,64 @@ declare module "hono" {
 function bearerToken(c: Context) {
   const header = c.req.header("Authorization");
   if (!header?.startsWith("Bearer ")) return null;
-  return header.slice(7).trim();
+  const token = header.slice(7).trim();
+  return token.length > 0 ? token : null;
+}
+
+export type AccessTokenResolution =
+  | { status: "missing" }
+  | { status: "rejected"; message: string }
+  | { status: "ok"; user: AuthUser };
+
+/** Shared access-token check used by auth and by rate-limit classification. */
+export async function resolveAccessToken(c: Context): Promise<AccessTokenResolution> {
+  const token = bearerToken(c) ?? getAuthCookie(c) ?? null;
+  if (!token) return { status: "missing" };
+
+  try {
+    const { payload } = await jwtVerify(token, getJwtSecret());
+    const sub = payload.sub;
+    const jti = typeof payload.jti === "string" ? payload.jti : null;
+    const iat = typeof payload.iat === "number" ? payload.iat : null;
+
+    if (typeof sub !== "string") {
+      return { status: "rejected", message: "Invalid token claims" };
+    }
+
+    if (jti && isJtiBlocked(jti)) {
+      return { status: "rejected", message: "Token has been revoked" };
+    }
+
+    if (iat !== null && isUserSessionRevoked(sub, iat)) {
+      return { status: "rejected", message: "Session has been revoked" };
+    }
+
+    const db = getDb();
+    const [row] = await db.select().from(users).where(eq(users.id, sub)).limit(1);
+
+    if (!row?.isActive) {
+      return { status: "rejected", message: "Invalid or expired token" };
+    }
+
+    const role = row.role;
+    if (role !== "admin" && role !== "manager" && role !== "agent") {
+      return { status: "rejected", message: "Invalid token claims" };
+    }
+
+    return {
+      status: "ok",
+      user: {
+        id: row.id,
+        role,
+        email: row.email,
+        name: row.name,
+        orgId: row.orgId,
+        isFirstLogin: row.isFirstLogin,
+      },
+    };
+  } catch {
+    return { status: "rejected", message: "Invalid or expired token" };
+  }
 }
 
 export const authMiddleware = async (c: Context, next: Next) => {
@@ -49,73 +106,20 @@ export const authMiddleware = async (c: Context, next: Next) => {
     return;
   }
 
-  const token = bearerToken(c) ?? getAuthCookie(c) ?? null;
-  if (!token) {
-    return c.json(
-      { ok: false, error: { code: "UNAUTHORIZED", message: "Missing or invalid token" } },
-      401,
-    );
-  }
-
-  try {
-    const { payload } = await jwtVerify(token, getJwtSecret());
-    const sub = payload.sub;
-    const jti = typeof payload.jti === "string" ? payload.jti : null;
-    const iat = typeof payload.iat === "number" ? payload.iat : null;
-
-    if (typeof sub !== "string") {
-      return c.json(
-        { ok: false, error: { code: "UNAUTHORIZED", message: "Invalid token claims" } },
-        401,
-      );
-    }
-
-    if (jti && isJtiBlocked(jti)) {
-      return c.json(
-        { ok: false, error: { code: "UNAUTHORIZED", message: "Token has been revoked" } },
-        401,
-      );
-    }
-
-    if (iat !== null && isUserSessionRevoked(sub, iat)) {
-      return c.json(
-        { ok: false, error: { code: "UNAUTHORIZED", message: "Session has been revoked" } },
-        401,
-      );
-    }
-
-    const db = getDb();
-    const [row] = await db.select().from(users).where(eq(users.id, sub)).limit(1);
-
-    if (!row?.isActive) {
-      return c.json(
-        { ok: false, error: { code: "UNAUTHORIZED", message: "Invalid or expired token" } },
-        401,
-      );
-    }
-
-    const role = row.role;
-    if (role !== "admin" && role !== "manager" && role !== "agent") {
-      return c.json(
-        { ok: false, error: { code: "UNAUTHORIZED", message: "Invalid token claims" } },
-        401,
-      );
-    }
-
-    c.set("authUser", {
-      id: row.id,
-      role,
-      email: row.email,
-      name: row.name,
-      orgId: row.orgId,
-      isFirstLogin: row.isFirstLogin,
-    });
-    c.set("db", db);
+  const existing = c.get("authUser");
+  if (existing) {
+    c.set("db", getDb());
     await next();
-  } catch {
-    return c.json(
-      { ok: false, error: { code: "UNAUTHORIZED", message: "Invalid or expired token" } },
-      401,
-    );
+    return;
   }
+
+  const resolved = await resolveAccessToken(c);
+  if (resolved.status !== "ok") {
+    const message = resolved.status === "missing" ? "Missing or invalid token" : resolved.message;
+    return c.json({ ok: false, error: { code: "UNAUTHORIZED", message } }, 401);
+  }
+
+  c.set("authUser", resolved.user);
+  c.set("db", getDb());
+  await next();
 };

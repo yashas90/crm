@@ -111,7 +111,7 @@ describe("publicIpRateLimitMiddleware", () => {
     resetRateLimitStoreForTests();
   });
 
-  it("keeps the anonymous IP limit and lets a web session cookie through", async () => {
+  it("counts an unverified cookie against the anonymous IP limit", async () => {
     const app = new Hono();
     app.use("*", publicIpRateLimitMiddleware);
     app.get("/api/site-visits", (c) => c.json({ ok: true }));
@@ -121,8 +121,8 @@ describe("publicIpRateLimitMiddleware", () => {
     }
     expect((await app.request("/api/site-visits")).status).toBe(429);
 
-    const cookie = { cookie: `${AUTH_COOKIE_NAME}=signed-session` };
-    expect((await app.request("/api/site-visits", { headers: cookie })).status).toBe(200);
+    const cookie = { cookie: `${AUTH_COOKIE_NAME}=not-a-jwt` };
+    expect((await app.request("/api/site-visits", { headers: cookie })).status).toBe(429);
   });
 });
 

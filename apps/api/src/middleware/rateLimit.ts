@@ -3,7 +3,7 @@ import { getCookie } from "hono/cookie";
 import { AUTH_COOKIE_NAME } from "../lib/authCookie.js";
 import { incrementRateLimit } from "../lib/rateLimitStore.js";
 import { jsonError } from "../lib/response.js";
-import type { AuthUser } from "../middleware/auth.js";
+import { type AuthUser, resolveAccessToken } from "../middleware/auth.js";
 
 const WRITE_METHODS = new Set(["POST", "PATCH", "PUT", "DELETE"]);
 
@@ -65,15 +65,14 @@ function resolveClientIp(c: Context) {
   return c.req.header("x-real-ip")?.trim() || "unknown";
 }
 
-function hasBearerToken(c: Context): boolean {
-  return c.req.header("Authorization")?.startsWith("Bearer ") ?? false;
-}
-
-/** Web sends the HttpOnly session cookie. Mobile sends Bearer. Both are authenticated traffic. */
-function hasSessionCredential(c: Context): boolean {
-  if (hasBearerToken(c)) return true;
+function presentedAccessToken(c: Context): string | null {
+  const header = c.req.header("Authorization");
+  if (header?.startsWith("Bearer ")) {
+    const token = header.slice(7).trim();
+    if (token.length > 0) return token;
+  }
   const cookie = getCookie(c, AUTH_COOKIE_NAME);
-  return typeof cookie === "string" && cookie.length > 0;
+  return cookie && cookie.length > 0 ? cookie : null;
 }
 
 export function createUserRateLimiter(options: {
@@ -127,11 +126,24 @@ export function createIpRateLimiter(options: {
   };
 }
 
-/** 100 requests/minute per IP on unauthenticated public traffic (login, Meta webhooks, etc.). */
+/**
+ * 100 requests/minute per IP until the access token is verified.
+ * A cookie or bearer value that does not verify still uses this limit.
+ * Login, refresh, and webhook paths keep their existing exclusions.
+ */
 export async function publicIpRateLimitMiddleware(c: Context, next: Next) {
-  if (shouldSkipRateLimit(c) || hasSessionCredential(c)) {
+  if (shouldSkipRateLimit(c)) {
     await next();
     return;
+  }
+
+  if (presentedAccessToken(c)) {
+    const resolved = await resolveAccessToken(c);
+    if (resolved.status === "ok") {
+      c.set("authUser", resolved.user);
+      await next();
+      return;
+    }
   }
 
   const ip = resolveClientIp(c);
