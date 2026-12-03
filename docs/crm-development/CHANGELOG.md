@@ -1,5 +1,19 @@
 # CRM Development Changelog
 
+## 2026-12-03 — Phase 3A lead duplicate visibility
+
+Branch: `phase-3-lead-management`.
+
+### Changed
+
+- A duplicate phone 409 includes the existing lead id only when the caller may view that lead
+- Management rulings for D-LEAD-01, D-LEAD-03, D-LEAD-04, D-COMM-03, and D-AI-02
+- Phase 3B and Phase 3C remain proposals
+
+### Not in this change
+
+- Schema, round-robin, SLA math, status transitions, escalation, mandatory follow-up enforcement, deploy
+
 ## 2026-12-03 — Phase 3 lead management plan
 
 Branch: `phase-3-lead-management` from `b604e5a`.

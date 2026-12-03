@@ -7,6 +7,14 @@ Do not fork a second full matrix here. When implementing a phase:
 1. Reference the feature ID (e.g. `CALL-004`, `AUTH-002`).
 2. Update status notes in the audit registry **or** append a phase note below.
 
+## Phase 3 notes
+
+| ID | Note |
+|----|------|
+| LEAD-006 | Duplicate create still returns 409 `LEAD_DUPLICATE_PHONE`. `details.existingLeadId` is added only when `canViewLead` is true. No merge. |
+| LEAD-001 | List, filters, counts, and detail stay on the existing routes. |
+| D-LEAD-08 / follow-ups | Escalation and mandatory follow-up enforcement are not built. |
+
 ## Phase 2.1 notes
 
 | ID | Note |
