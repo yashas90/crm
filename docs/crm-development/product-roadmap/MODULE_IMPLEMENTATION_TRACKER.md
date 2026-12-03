@@ -7,7 +7,7 @@ No module below has an implementation branch. Do not start one from `main`.
 
 | Module | State | Branch | Open decisions before build | Notes |
 |--------|-------|--------|-----------------------------|-------|
-| Lead Management | NOT STARTED | — | D-LEAD-01, D-LEAD-03, D-LEAD-08. D-LEAD-04 stays round-robin | Notes path and `leadStatus` contract closed in Phase 2.1 |
+| Lead Management | PLAN ONLY — 3A awaiting approval | `phase-3-lead-management` | D-LEAD-01, D-LEAD-03, D-LEAD-08 block 3B. D-LEAD-04 stays round-robin | 3A plan: `phase-3/00_BATCH_3A_IMPLEMENTATION_PLAN.md`. No app changes yet |
 | Sales Executive Workspace | NOT STARTED | — | Talk-time formula frozen (D-CALL-02). Exotel excluded | Reuse dialer, contact pool, combined reports |
 | Projects and Developers | NOT STARTED | — | D-PROJ items in Phase 2 PRD; no marketplace | Reuse `projects`, `project_units`, documents |
 | Site Visit Management | NOT STARTED | — | D-VISIT-02 keep GPS rules. D-SALE-01 open for credit | Reuse visit APIs |

@@ -1,5 +1,18 @@
 # CRM Development Changelog
 
+## 2026-12-03 — Phase 3 lead management plan
+
+Branch: `phase-3-lead-management` from `b604e5a`.
+
+### Added
+
+- Batch 3A implementation plan (not built)
+- Batch 3B decision hold (D-LEAD-01, 03, 04, 05, 07, 08)
+
+### Not in this change
+
+- Application source, schema, Phase 4
+
 ## 2026-12-03 — Product roadmap registration
 
 Branch: `docs/product-roadmap-registration` from `4e6acdc`.
