@@ -34,3 +34,4 @@ Synced with Phase 0.1 errata. Prefer this list for active engineering; full risk
 - Optional Docker Desktop for compose staging parity
 - Whether to commit `docs/crm-audit/` + `docs/crm-development/` to `main`
 - Product: HRMS / Exotel / recordings / marketplace (out of 1A–1C)
+- **Phase 2:** answer `phase-2/19_MANAGEMENT_QUESTIONNAIRE.md` / `phase-2/16_BUSINESS_DECISION_REGISTER.md` before implementation

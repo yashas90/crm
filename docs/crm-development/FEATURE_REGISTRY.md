@@ -7,6 +7,10 @@ Do not fork a second full matrix here. When implementing a phase:
 1. Reference the feature ID (e.g. `CALL-004`, `AUTH-002`).
 2. Update status notes in the audit registry **or** append a phase note below.
 
+## Phase 2 notes
+
+Product transformation planning only (no implementation). Strategies and runtime evidence mapping: `phase-2/01_EXISTING_FEATURE_TRANSFORMATION_MATRIX.md`. Do not change canonical audit statuses without runtime evidence from a later implementation phase.
+
 ## Phase 1C notes
 
 | ID | Runtime status |

@@ -1,5 +1,19 @@
 # CRM Development Changelog
 
+## 2026-12-03 — Phase 2 product architecture (planning complete)
+
+Branch: `phase-2-product-architecture` (from Phase 1C `8e9c5ea`).  
+Report: `phase-2/20_PHASE_2_FINAL_REPORT.md`.
+
+### Added
+
+- Full CRM 2.0 product transformation plan under `docs/crm-development/phase-2/` (`00`–`20` + `PROGRESS.md`)
+- Feature transform matrix, module PRDs, decision register, questionnaire, roadmap
+
+### Not in this phase
+
+- Application source, schema/migrations, feature implementation, push/merge/deploy, marketplace integration
+
 ## 2026-12-03 — Phase 1C staging and runtime verification (acceptance candidate)
 
 Branch: `phase-1c-staging-and-runtime-verification` (from `280619d`).  
