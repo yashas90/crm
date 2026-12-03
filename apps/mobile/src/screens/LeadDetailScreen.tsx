@@ -108,7 +108,12 @@ export function LeadDetailScreen({ route, navigation }: Props) {
   const logCall = useLogCall();
   const updateLead = useUpdateLead();
   const updateFollowUp = useUpdateLeadFollowUp(leadId);
-  const { data: visitsData, refetch: refetchVisits } = useLeadSiteVisits(leadId);
+  const {
+    data: visitsData,
+    isPending: visitsPending,
+    isError: visitsError,
+    refetch: refetchVisits,
+  } = useLeadSiteVisits(leadId);
   const addNote = useAddLeadNote(leadId);
   const [statusSheetOpen, setStatusSheetOpen] = useState(false);
   const [statusSheetAfterCall, setStatusSheetAfterCall] = useState(false);
@@ -676,7 +681,16 @@ export function LeadDetailScreen({ route, navigation }: Props) {
               >
                 <Text style={styles.scheduleVisitBtnText}>Schedule Site Visit</Text>
               </Pressable>
-              {(visitsData?.items ?? []).length === 0 ? (
+              {visitsPending ? (
+                <Text style={styles.empty}>Loading site visits...</Text>
+              ) : visitsError ? (
+                <View>
+                  <Text style={styles.empty}>Site visits could not be loaded.</Text>
+                  <Pressable onPress={() => void refetchVisits()}>
+                    <Text style={styles.scheduleVisitBtnText}>Retry</Text>
+                  </Pressable>
+                </View>
+              ) : (visitsData?.items ?? []).length === 0 ? (
                 <Text style={styles.empty}>No site visits scheduled.</Text>
               ) : (
                 (visitsData?.items ?? []).map((visit) => {
