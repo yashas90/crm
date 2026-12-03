@@ -174,7 +174,7 @@ export interface AssignLeadInput {
 export class LeadDuplicatePhoneError extends Error {
   code = "LEAD_DUPLICATE_PHONE";
 
-  constructor() {
+  constructor(readonly existingLeadId?: string) {
     super("Lead with this phone already exists");
     this.name = "LeadDuplicatePhoneError";
   }
@@ -835,7 +835,7 @@ export const leadService = {
 
     const existing = await findLeadByPhone(storedPhone);
     if (existing) {
-      throw new LeadDuplicatePhoneError();
+      throw new LeadDuplicatePhoneError(existing.id);
     }
 
     const resolvedStatus = leadStatus ?? "new";
@@ -1299,7 +1299,7 @@ export const leadService = {
         .limit(1);
 
       if (duplicate.length > 0) {
-        throw new LeadDuplicatePhoneError();
+        throw new LeadDuplicatePhoneError(duplicate[0]?.id);
       }
     }
 

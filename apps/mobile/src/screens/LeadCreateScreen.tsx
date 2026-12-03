@@ -1,7 +1,7 @@
 import { FollowUpQuickPicker } from "@/components/FollowUpQuickPicker";
 import { useLogCall } from "@/hooks/use-calls";
 import type { LeadRow } from "@/hooks/use-leads";
-import { apiGet, apiPost } from "@/lib/apiClient";
+import { ApiRequestError, apiGet, apiPost } from "@/lib/apiClient";
 import type { LeadsStackParamList } from "@/navigation/types";
 import { colors, radii, spacing, typography } from "@/theme";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
@@ -104,7 +104,24 @@ export function LeadCreateScreen({ navigation, route }: Props) {
       navigation.replace("LeadDetailScreen", { leadId: lead.id });
     },
     onError: (err) => {
-      Alert.alert("Error", err instanceof Error ? err.message : "Failed to create lead");
+      const details =
+        err instanceof ApiRequestError
+          ? (err.details as { existingLeadId?: unknown } | undefined)
+          : undefined;
+      const existingLeadId =
+        typeof details?.existingLeadId === "string" ? details.existingLeadId : null;
+      const message = err instanceof Error ? err.message : "Failed to create lead";
+      if (existingLeadId) {
+        Alert.alert("Duplicate phone", message, [
+          { text: "Stay here", style: "cancel" },
+          {
+            text: "Open lead",
+            onPress: () => navigation.replace("LeadDetailScreen", { leadId: existingLeadId }),
+          },
+        ]);
+        return;
+      }
+      Alert.alert("Error", message);
     },
   });
 

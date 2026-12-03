@@ -1,7 +1,7 @@
 "use client";
 
 import { ProjectSelect } from "@/components/projects/project-select";
-import { apiPost } from "@/lib/apiClient";
+import { ApiRequestError, apiPost } from "@/lib/apiClient";
 import { getErrorMessage } from "@/lib/errors";
 import { LEAD_SOURCE_OPTIONS, normalizeLeadSourceValue } from "@/lib/lead-sources";
 import { toast } from "@/lib/toast";
@@ -9,6 +9,7 @@ import { Button } from "@propninja/ui/button";
 import { Input } from "@propninja/ui/input";
 import { Label } from "@propninja/ui/label";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import Link from "next/link";
 import { useState } from "react";
 
 type LeadFormProps = {
@@ -29,6 +30,7 @@ export function LeadForm({ onSuccess }: LeadFormProps) {
   const [estimatedValue, setEstimatedValue] = useState("");
   const [projectId, setProjectId] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [existingLeadId, setExistingLeadId] = useState<string | null>(null);
 
   const selectClass =
     "flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm";
@@ -67,11 +69,19 @@ export function LeadForm({ onSuccess }: LeadFormProps) {
       setEstimatedValue("");
       setProjectId("");
       setError(null);
+      setExistingLeadId(null);
       toast.success("Lead created");
       onSuccess?.();
     },
     onError: (err: Error) => {
       setError(getErrorMessage(err, "Failed to create lead"));
+      const details =
+        err instanceof ApiRequestError
+          ? (err.details as { existingLeadId?: unknown } | undefined)
+          : undefined;
+      setExistingLeadId(
+        typeof details?.existingLeadId === "string" ? details.existingLeadId : null,
+      );
     },
   });
 
@@ -80,6 +90,7 @@ export function LeadForm({ onSuccess }: LeadFormProps) {
       className="grid gap-4 md:grid-cols-2"
       onSubmit={(event) => {
         event.preventDefault();
+        if (mutation.isPending) return;
         mutation.mutate();
       }}
     >
@@ -165,7 +176,19 @@ export function LeadForm({ onSuccess }: LeadFormProps) {
         <Label htmlFor="projectId">Project</Label>
         <ProjectSelect id="projectId" value={projectId} onChange={setProjectId} />
       </div>
-      {error ? <p className="text-sm text-destructive md:col-span-2">{error}</p> : null}
+      {error ? (
+        <p className="text-sm text-destructive md:col-span-2" role="alert">
+          {error}
+          {existingLeadId ? (
+            <>
+              {" "}
+              <Link href={`/leads/${existingLeadId}`} className="underline">
+                Open the existing lead
+              </Link>
+            </>
+          ) : null}
+        </p>
+      ) : null}
       <div className="md:col-span-2">
         <Button type="submit" disabled={mutation.isPending}>
           {mutation.isPending ? "Creating..." : "Create lead"}

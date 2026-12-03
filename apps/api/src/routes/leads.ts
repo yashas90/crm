@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { assertAgentAssigneeAllowed, assertAgentAssigneesAllowed } from "../lib/agentLeadAssign.js";
 import { capExportRows, enforceCsvExportGate } from "../lib/csvExportGate.js";
+import { duplicateLeadErrorBody } from "../lib/duplicateLeadError.js";
 import { notifyBulkLeadsAssigned, notifyLeadAssigned } from "../lib/leadAssignmentNotifications.js";
 import { advancedListQueryToServiceParams } from "../lib/leadListQueryMap.js";
 import {
@@ -149,6 +150,28 @@ async function loadLeadForEdit(c: JsonContext, id: string | undefined, authUser:
   }
 
   return { lead, response: null };
+}
+
+async function jsonDuplicatePhone(
+  c: JsonContext,
+  authUser: AuthUser,
+  err: LeadDuplicatePhoneError,
+) {
+  let canViewExisting = false;
+  if (err.existingLeadId) {
+    const lead = await leadService.getLeadById(err.existingLeadId);
+    canViewExisting = Boolean(lead && canViewLead(authUser, { assignedTo: lead.assignedTo }));
+  }
+  return c.json(
+    {
+      ok: false as const,
+      error: duplicateLeadErrorBody({
+        canViewExisting,
+        existingLeadId: err.existingLeadId,
+      }),
+    },
+    409,
+  );
 }
 
 leadsRoute.get("/activities/recent", async (c) => {
@@ -720,7 +743,7 @@ leadsRoute.post("/", leadsCreateRateLimit, validate("json", createLeadBodySchema
     return c.json({ ok: true, data: maskLeadContactFields(authUser, lead) }, 201);
   } catch (err) {
     if (err instanceof LeadDuplicatePhoneError) {
-      return c.json({ ok: false, error: { code: err.code, message: err.message } }, 409);
+      return jsonDuplicatePhone(c, authUser, err);
     }
 
     throw err;
@@ -979,7 +1002,7 @@ leadsRoute.patch("/:id", leadsPatchRateLimit, async (c) => {
     return c.json({ ok: true, data: maskLeadContactFields(authUser, updated!) });
   } catch (err) {
     if (err instanceof LeadDuplicatePhoneError) {
-      return c.json({ ok: false, error: { code: err.code, message: err.message } }, 409);
+      return jsonDuplicatePhone(c, authUser, err);
     }
 
     throw err;
