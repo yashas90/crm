@@ -17,8 +17,10 @@
 | P1B-08 Env override | DONE | apiBaseUrl | Tests could opt-in | Block in Jest | mobile apiBaseUrl | apiBaseUrl tests | Pass | interactive override remains | |
 | P1B-09 CRLF lint | PARTIAL | .gitattributes | Working-tree CRLF | LF policy | .gitattributes/.editorconfig | `pnpm lint` | FAIL | renormalize | |
 | P1B-10 Windows/CI build | BLOCKED | EPERM symlink | Win no symlink | CI Linux verify | docs | next build | FAIL local | CI push not authorized | |
-| P1B-11 Docs + commits | DONE | phase-1b/* | — | Evidence pack | docs + hubs | — | — | mgmt approval | |
+| P1B-11 Docs + commits | DONE | phase-1b/* | — | Evidence pack | docs + hubs | — | — | mgmt approval | `967503e` |
 
 ## Acceptance
 
 **ACCEPTANCE CANDIDATE WITH DOCUMENTED ENGINEERING BLOCKERS** — see `20_PHASE_1B_FINAL_REPORT.md`.
+
+**Implementation commit:** `967503e` — `security(crm): harden authz, scheduler ownership, and sensitive handling`

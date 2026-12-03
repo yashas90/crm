@@ -9,7 +9,7 @@ Security acceptance criteria for authorization, scheduler ownership, concurrency
 ## Section 22 answers
 
 1. **Starting branch/commit:** `phase-1a-engineering-baseline` @ `218b69d`
-2. **Final branch:** `phase-1b-security-and-reliability` (see git log for HEAD SHA after commits)
+2. **Final branch/commit:** `phase-1b-security-and-reliability` @ `967503e`
 3. **Auth gaps confirmed:** Web shell missing `/locations*`, `/calling-data` session gate
 4. **Auth gaps fixed:** Prefixes restored via `dashboard-paths.ts`; API gaps for these mounts were largely false positives (JWT + role gates already present)
 5. **Endpoint/permission tests:** Pass — web 5, location 13, contact-pool authz 7, securityAudit extensions
