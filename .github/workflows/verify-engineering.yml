@@ -1,0 +1,105 @@
+# Non-deploying engineering verification (Phase 1C).
+# Does not publish, deploy, or use production secrets/databases.
+name: Engineering Verification
+
+on:
+  workflow_dispatch:
+  pull_request:
+  push:
+    branches:
+      - phase-1c-staging-and-runtime-verification
+      - main
+      - master
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: propninja_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U postgres"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd="redis-cli ping"
+          --health-interval=5s
+          --health-timeout=3s
+          --health-retries=10
+    env:
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/propninja_ci
+      ALLOW_DESTRUCTIVE_ON_DATABASE: propninja_ci
+      AUTH_JWT_SECRET: super-secret-for-ci-verification
+      NEXT_PUBLIC_API_URL: http://127.0.0.1:3001
+      REDIS_URL: redis://127.0.0.1:6379
+      SCHEDULER_MODE: disabled
+      CI: "true"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Database safety unit tests
+        run: pnpm db:safety-test
+
+      - name: Migrate disposable CI database
+        run: pnpm db:migrate
+
+      - name: Seed synthetic fixtures
+        run: pnpm db:seed
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Shared types check
+        run: pnpm --filter @propninja/types test
+
+      - name: Unit / package tests
+        run: pnpm test
+
+      - name: API TypeScript
+        run: pnpm --filter @propninja/api exec tsc --noEmit
+
+      - name: Web TypeScript
+        run: pnpm --filter @propninja/web exec tsc --noEmit
+
+      - name: Mobile TypeScript
+        run: pnpm --filter @propninja/mobile exec tsc --noEmit
+
+      - name: Web production build (standalone)
+        run: pnpm --filter @propninja/web build
+
+      - name: Validate standalone output
+        run: |
+          test -d apps/web/.next/standalone
+          test -f apps/web/.next/standalone/apps/web/server.js || test -f apps/web/.next/standalone/server.js
+          echo "Standalone output present"
+
+      - name: Mobile export smoke (no native build)
+        working-directory: apps/mobile
+        run: |
+          pnpm exec expo export --platform web --output-dir ../../.expo-export-test
+        env:
+          EXPO_PUBLIC_API_URL: http://127.0.0.1:3001
