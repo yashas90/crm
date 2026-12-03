@@ -1,5 +1,21 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+const lockState = vi.hoisted(() => ({
+  redisEnabled: true,
+  pgAcquired: true,
+}));
+
+const pgLock = vi.hoisted(() =>
+  vi.fn(async (_url: string, _jobId: string, fn: () => Promise<unknown>) => {
+    if (!lockState.pgAcquired) return { acquired: false };
+    return { acquired: true, result: await fn() };
+  }),
+);
+
+vi.mock("@propninja/db", () => ({
+  withDedicatedAdvisoryLock: pgLock,
+}));
+
 const redisState = new Map<string, string>();
 const redisEval = vi.fn(async (_script: string, _n: number, key: string, token: string) => {
   if (redisState.get(key) === token) {
@@ -17,7 +33,7 @@ const redisSet = vi.fn(
 );
 
 vi.mock("./redis.js", () => ({
-  isRedisEnabled: () => true,
+  isRedisEnabled: () => lockState.redisEnabled,
   getRedis: () => ({
     status: "ready",
     connect: async () => undefined,
@@ -35,6 +51,8 @@ vi.mock("./db.js", () => ({
 describe("withJobExecutionLock", () => {
   beforeEach(() => {
     redisState.clear();
+    lockState.redisEnabled = true;
+    lockState.pgAcquired = true;
     vi.clearAllMocks();
     process.env.FORCE_JOB_LOCKS = "true";
   });
@@ -84,5 +102,29 @@ describe("withJobExecutionLock", () => {
     const released = await redisEval("", 1, "propninja:job-lock:own-job", "not-the-owner");
     expect(released).toBe(0);
     expect(redisState.get("propninja:job-lock:own-job")).toBe("foreign-token");
+  });
+
+  it("does not run when Redis is held but the Postgres lock is not", async () => {
+    lockState.pgAcquired = false;
+    const { withJobExecutionLock } = await import("./jobExecutionLock.js");
+    const fn = vi.fn(async () => "should-not-run");
+    const outcome = await withJobExecutionLock("split-brain", fn, { ttlSeconds: 5 });
+    expect(fn).not.toHaveBeenCalled();
+    expect(outcome.result).toBeUndefined();
+    expect(outcome.lock.acquired).toBe(false);
+    expect(outcome.lock.skippedReason).toBe("postgres_lock_not_acquired");
+    expect(outcome.lock.released).toBe(true);
+    expect(redisState.has("propninja:job-lock:split-brain")).toBe(false);
+  });
+
+  it("uses the same Postgres lock when Redis is not configured", async () => {
+    lockState.redisEnabled = false;
+    const { withJobExecutionLock } = await import("./jobExecutionLock.js");
+    const fn = vi.fn(async () => "pg-only");
+    const outcome = await withJobExecutionLock("legacy-job", fn, { ttlSeconds: 5 });
+    expect(outcome.lock).toMatchObject({ acquired: true, backend: "postgres" });
+    expect(outcome.result).toBe("pg-only");
+    expect(pgLock).toHaveBeenCalledOnce();
+    expect(redisSet).not.toHaveBeenCalled();
   });
 });

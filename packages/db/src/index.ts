@@ -18,6 +18,8 @@ export function createDb(connectionString: string, options: CreateDbOptions = {}
 
 export type Database = ReturnType<typeof createDb>;
 
+export { jobAdvisoryKeys, withDedicatedAdvisoryLock } from "./advisoryLock.js";
+export type { AdvisoryLockOutcome } from "./advisoryLock.js";
 export * from "./schema/index.js";
 export * from "./schema/types.js";
 export {
