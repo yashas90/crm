@@ -1,0 +1,13 @@
+---
+description: Deployment and release restrictions for agent sessions
+alwaysApply: true
+---
+
+# Deployment Approval
+
+- Do **not** deploy, push, merge, or publish from agent sessions unless the user explicitly requests it.
+- Hosts: API/DB/Redis → Railway; web → Vercel; mobile → EAS. See `DEPLOY.md`.
+- `railway:start` runs migrations — treat as production-sensitive.
+- CRM and marketplace remain separate — never wire marketplace deploy into this repo casually.
+- After implementation phases, update `docs/crm-development/CHANGELOG.md` and phase `PROGRESS.md`.
+- Pending management decisions belong in `docs/crm-development/KNOWN_ISSUES.md`.

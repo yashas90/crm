@@ -1,0 +1,15 @@
+---
+description: External integration safety (Meta, WA, SMS, email, push)
+globs: apps/api/src/**/*.{ts,tsx},apps/api/src/jobs/**/*
+alwaysApply: false
+---
+
+# Integration Safety
+
+Implemented integrations (code): Meta Lead Ads, WhatsApp Cloud/Blaster, Twilio SMS, Resend, R2, Expo push, Google Ads poll, Google Calendar, portal webhooks.
+
+- Do **not** trigger live outbound traffic from agent sessions.
+- Do not start API background jobs against production-connected env without isolation.
+- Keep webhook signature verification intact when Meta/WA secrets are configured.
+- Missing by product decision (do not silently invent): Exotel, WATI/Gupshup, eSSL HRMS, marketplace.
+- Document env **names** only — never values — when discussing configuration.

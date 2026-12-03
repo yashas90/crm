@@ -1,0 +1,30 @@
+---
+description: PropNinja CRM core context — stack, layout, docs, non-goals
+alwaysApply: true
+---
+
+# PropNinja CRM — Project Context
+
+Single-tenant real-estate **channel partner CRM** (leads, calling, visits, projects, WhatsApp, Meta, tracking, TCF/incentives). **Not** a full HRMS. **Not** the property marketplace (out of scope / separate product).
+
+## Monorepo
+
+- `apps/api` — Hono REST + background jobs (business-rule source of truth)
+- `apps/web` — Next.js 15 back-office
+- `apps/mobile` — Expo 53 field app
+- `packages/db` — Drizzle schema + migrations (PostgreSQL)
+- `packages/types` — shared types, permissions, enums
+- `packages/ui` / `packages/config` / `packages/brand`
+
+Use **pnpm only** (never npm/yarn). Turbo for orchestration.
+
+## Canonical docs (read before changing a module)
+
+- `docs/crm-development/PROJECT_CONTEXT.md`
+- `docs/crm-audit/` (Phase 0 / 0.1) — especially `24_*`, `27_*`, `29_*`, `30_*`
+- `docs/crm-development/FEATURE_REGISTRY.md` → references audit registry IDs
+- `CLAUDE.md` for commands; prefer package.json if versions disagree
+
+## Hard non-goals without management approval
+
+New CRM product features; auth redesign; scheduler redesign; schema/migrations; permission model redesign; dependency upgrades; marketplace wiring; production deploys from agent sessions.

@@ -1,0 +1,14 @@
+---
+description: Testing expectations for PropNinja changes
+alwaysApply: true
+---
+
+# Testing Requirements
+
+- Prefer `pnpm --filter <pkg> test -- <pattern>` for focused runs.
+- API: Vitest. Clear `DATABASE_URL`/`REDIS_URL` for pure unit tests when possible.
+- Do not run migrate/seed as part of casual verification unless local DB is confirmed and task requires it.
+- Types package: `vitest run && tsc --noEmit` — keep entity fixtures aligned with Drizzle `Lead`/`User` fields.
+- Mobile: Jest; keep `tsc --noEmit` green for touched screens/tests.
+- Add or update regression tests for every authorized behaviour fix.
+- Never send real calls/emails/WhatsApp/push from tests.

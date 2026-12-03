@@ -1,0 +1,15 @@
+---
+description: Database safety — fail-closed disposable DB identity for wipe/seed
+globs: packages/db/**/*,scripts/**/*,**/migrations/**/*
+alwaysApply: false
+---
+
+# Database Safety
+
+- Wipe/seed are **fail-closed**. Loopback alone is not enough (SSH tunnels exist).
+- Eligible targets: disposable DB names only (`*_dev` / `*_test` / `*_ci` or `DISPOSABLE_DATABASE_NAMES`).
+- Required: `ALLOW_DESTRUCTIVE_ON_DATABASE=<exact db name>` matching URL + live `current_database()`.
+- Wipe also needs `CONFIRM_WIPE=yes` and `CONFIRM_WIPE_DATABASE=<exact db name>`.
+- Cloud/staging/production hosts and `NODE_ENV=production` are **never** overridable by flags.
+- Guards run at the **execution boundary** inside wipe/seed (not only package.json preflight).
+- Migrations are unaffected. Never log credentials. Never invent migrations casually.

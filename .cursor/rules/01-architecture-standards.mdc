@@ -1,0 +1,17 @@
+---
+description: Architecture standards for PropNinja API, web, mobile, jobs
+alwaysApply: true
+---
+
+# Architecture Standards
+
+- Prefer extending existing modules over new top-level packages.
+- API routes mount from `apps/api/src/index.ts`; keep auth middleware order intact.
+- Business logic lives in API services/libs — not duplicated in UI.
+- Single-tenant: `SINGLE_TENANT_ORG_ID` despite `org_id` columns.
+- Jobs: BullMQ when Redis configured; in-process timers otherwise — **do not redesign** dual runners in drive-by changes (tracked for later hardening).
+- Web uses HttpOnly session cookies + `credentials: "include"`; mobile uses Bearer + SecureStore. Preserve both contracts.
+- Calling reports combine CRM + calling-data + **lead-matched** device logs only — do not count personal dialer traffic.
+- Preserve phone last-10 / `phone_key` linking semantics unless explicitly tasked.
+
+Before edits: read relevant `docs/crm-audit/` module notes and `docs/crm-development/BUSINESS_INVARIANTS.md`.

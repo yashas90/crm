@@ -1,0 +1,14 @@
+---
+description: Auth, permissions, secrets, and security constraints
+alwaysApply: true
+---
+
+# Security Standards
+
+- Roles: `admin` | `manager` | `agent`. Permissions catalog: `packages/types/src/permissions.ts` (112 strings). Admin bypasses via API helpers.
+- **Web JWT is HttpOnly** — not in localStorage. localStorage may hold user profile only (`propninja_user`). Do not “fix” by putting JWT back into localStorage.
+- Do not redesign authentication in casual tasks. Preserve web cookie + mobile Bearer contracts.
+- Never expose secrets, tokens, or personal data in docs, rules, logs, or commits.
+- CSRF: mutating cookie-auth requests must send `X-Requested-With`.
+- Destructive scripts and remote DB ops require explicit dual env confirmation (see database safety rule).
+- Do not trigger live WhatsApp, SMS, email, push, or webhooks from agent sessions without approval.

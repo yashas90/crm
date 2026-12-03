@@ -1,0 +1,14 @@
+---
+description: Expo mobile app conventions and API compatibility
+globs: apps/mobile/**/*
+alwaysApply: false
+---
+
+# Mobile Development
+
+- Expo SDK 53; pnpm workspace uses hoisted `nodeLinker` — do not change without Expo compatibility review.
+- Auth: Bearer JWT in SecureStore; keep compatible with API auth routes.
+- Calling: native CallLog talk duration + `POST /api/calls/log`; preserve lead phone last-10 matching.
+- Check `EXPO_PUBLIC_API_URL` before running the app — remote URLs may hit production. Prefer local/dev API for verification.
+- Do not ship live notification/WA side effects from agent-driven test runs.
+- Keep `LeadRow.leadCode` and related API shapes in sync with web/API.

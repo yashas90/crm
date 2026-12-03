@@ -1,0 +1,18 @@
+---
+description: Preserve CRM business invariants (leads, calling, visits, incentives)
+alwaysApply: true
+---
+
+# Business Rules Preservation
+
+Do **not** change these without an approved product phase:
+
+- Lead allocation / assignment rules / round-robin
+- Calling report talk-time and lead-matching formulas
+- Incentive / TCF / appraisal formulas
+- Attendance / tracking policy semantics
+- Sales pipeline status transitions and SLA behaviour
+
+Canonical detail: `docs/crm-audit/06_BUSINESS_RULES.md`, `docs/crm-development/BUSINESS_INVARIANTS.md`, feature IDs in `docs/crm-audit/29_FEATURE_REGISTRY.md`.
+
+If a bugfix appears to require a business-rule change, document the conflict and stop for approval.

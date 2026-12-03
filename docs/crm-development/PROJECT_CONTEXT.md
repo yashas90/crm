@@ -1,0 +1,55 @@
+# PropNinja CRM — Project Context
+
+**Source of truth for day-to-day engineering.** Deep discovery remains in `docs/crm-audit/`; this file is the short always-read entry point.
+
+## Product
+
+Single-tenant channel-partner CRM for real-estate sales ops: leads, calling, site visits, projects/units, WhatsApp, Meta ads intake, GPS tracking, TCF/incentives/leaderboard.
+
+Out of scope here: full HRMS, property marketplace platform, Exotel/WATI unless separately approved.
+
+## Stack (verified)
+
+| Layer | Tech |
+|-------|------|
+| Monorepo | pnpm 9 + Turborepo |
+| API | Hono + TypeScript |
+| Web | Next.js 15 |
+| Mobile | Expo 53 |
+| DB | PostgreSQL + Drizzle (92 tables, 73 migrations) |
+| Jobs | Optional Redis/BullMQ + in-process timers |
+| Deploy | Railway / Vercel / EAS |
+
+## Roles
+
+`admin` | `manager` | `agent` — permissions in `@propninja/types`.
+
+## Auth (Phase 0.1 corrected)
+
+- Web: HttpOnly JWT cookie + `propninja_session` middleware marker; profile in localStorage only.
+- Mobile: Bearer JWT in SecureStore.
+- Do not redesign auth without an approved phase.
+
+## Doc map
+
+| Need | Document |
+|------|----------|
+| Architecture decisions | `ARCHITECTURE_DECISIONS.md` |
+| Business invariants | `BUSINESS_INVARIANTS.md` |
+| Workflow / commands | `DEVELOPMENT_WORKFLOW.md` |
+| Feature IDs | `FEATURE_REGISTRY.md` → audit `29_*` |
+| Defects / decisions | `KNOWN_ISSUES.md` |
+| Change log | `CHANGELOG.md` |
+| Full audit | `docs/crm-audit/00`–`30` |
+| Phase 1A tracker | `phase-1a/PROGRESS.md` |
+
+## Module ownership (primary)
+
+| Module | Primary code |
+|--------|----------------|
+| Leads / assignment | `apps/api/src/services/*lead*`, `routes/leads*` |
+| Calling / reports | `combinedCallStats`, `loadCombinedCallEvents`, `reportService`, mobile dialer |
+| Tracking | `locationRoutes`, tracking jobs |
+| Meta / WA | `integrations*`, meta/whatsapp services + jobs |
+| Web UI | `apps/web/src/app/(dashboard)` |
+| Mobile UI | `apps/mobile/src/screens` |
