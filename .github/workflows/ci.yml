@@ -13,7 +13,7 @@ jobs:
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: propninja
+          POSTGRES_DB: propninja_ci
         ports:
           - 5432:5432
         options: >-
@@ -22,7 +22,8 @@ jobs:
           --health-timeout=5s
           --health-retries=5
     env:
-      DATABASE_URL: postgres://postgres:postgres@localhost:5432/propninja
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/propninja_ci
+      ALLOW_DESTRUCTIVE_ON_DATABASE: propninja_ci
       AUTH_JWT_SECRET: super-secret-for-ci
       NEXT_PUBLIC_API_URL: https://api.ci.propninja.test
     steps:
@@ -64,7 +65,7 @@ jobs:
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: propninja
+          POSTGRES_DB: propninja_ci
         ports:
           - 5432:5432
         options: >-
@@ -73,7 +74,8 @@ jobs:
           --health-timeout=5s
           --health-retries=5
     env:
-      DATABASE_URL: postgres://postgres:postgres@localhost:5432/propninja
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/propninja_ci
+      ALLOW_DESTRUCTIVE_ON_DATABASE: propninja_ci
       AUTH_JWT_SECRET: super-secret-for-ci
       E2E_API_AVAILABLE: "1"
       CI: true
@@ -115,7 +117,7 @@ jobs:
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: propninja
+          POSTGRES_DB: propninja_ci
         ports:
           - 5432:5432
         options: >-
@@ -124,7 +126,8 @@ jobs:
           --health-timeout=5s
           --health-retries=5
     env:
-      DATABASE_URL: postgres://postgres:postgres@localhost:5432/propninja
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/propninja_ci
+      ALLOW_DESTRUCTIVE_ON_DATABASE: propninja_ci
       AUTH_JWT_SECRET: super-secret-for-ci
       EXPO_PUBLIC_API_URL: http://10.0.2.2:3001
     steps:

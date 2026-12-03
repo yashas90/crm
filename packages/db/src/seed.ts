@@ -17,7 +17,41 @@ import {
 } from "@propninja/db";
 import bcrypt from "bcryptjs";
 import { eq, inArray, sql } from "drizzle-orm";
+import postgres from "postgres";
+import {
+  assertDestructiveDatabaseAllowed,
+  assertLiveDatabaseIdentity,
+} from "./assertSafeDatabaseTarget.js";
 import { SINGLE_TENANT_ORG_ID } from "./constants.js";
+
+/**
+ * Fail-closed static policy + live `current_database()` check on a short-lived
+ * connection to the same DATABASE_URL before any destructive seed SQL.
+ */
+async function assertSeedTargetAllowed(connectionString: string) {
+  const policy = assertDestructiveDatabaseAllowed({
+    mode: "seed",
+    connectionString,
+    env: process.env,
+  });
+  if (!policy.ok) {
+    throw new Error(policy.reason ?? "Destructive seed policy rejected");
+  }
+
+  const client = postgres(connectionString, { max: 1 });
+  try {
+    const rows = await client<{ db: string }[]>`select current_database() as db`;
+    const identity = assertLiveDatabaseIdentity({
+      expectedDatabase: policy.database as string,
+      liveDatabase: rows[0]?.db ?? "",
+    });
+    if (!identity.ok) {
+      throw new Error(identity.reason ?? "Live database identity check failed");
+    }
+  } finally {
+    await client.end();
+  }
+}
 
 const DEMO_SLUG = "propninja-demo";
 const DEMO_ORG_NAME = "PropNinja Demo";
@@ -186,6 +220,7 @@ export async function seedDemoData(connectionString = process.env.DATABASE_URL) 
   if (!connectionString) {
     throw new Error("DATABASE_URL is required to seed demo data");
   }
+  await assertSeedTargetAllowed(connectionString);
 
   const db = createDb(connectionString);
   await clearDemoOrg(db);

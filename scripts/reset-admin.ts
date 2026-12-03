@@ -28,6 +28,9 @@ async function main() {
   if (!databaseUrl) {
     fail("DATABASE_URL is not set");
   }
+  if (process.env.CONFIRM_RESET_ADMIN !== "yes") {
+    fail("Set CONFIRM_RESET_ADMIN=yes to rotate the seeded admin credentials");
+  }
 
   const newEmail = process.env.NEW_ADMIN_EMAIL?.trim();
   const newPassword = process.env.NEW_ADMIN_PASSWORD;

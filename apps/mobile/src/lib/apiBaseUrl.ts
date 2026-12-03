@@ -10,6 +10,21 @@ type ExpoExtra = {
   apiUrl?: string;
 };
 
+/** Hosts treated as production/cloud for __DEV__ isolation checks. */
+export function isProductionApiUrl(url: string): boolean {
+  try {
+    const host = new URL(url).hostname.toLowerCase();
+    return (
+      host.endsWith(".railway.app") ||
+      host.includes("prod") ||
+      host.includes("production") ||
+      url.replace(/\/$/, "") === PRODUCTION_API_URL
+    );
+  } catch {
+    return false;
+  }
+}
+
 function configuredApiUrl(): string | undefined {
   const fromEnv = process.env.EXPO_PUBLIC_API_URL?.trim();
   if (fromEnv) return fromEnv.replace(/\/$/, "");
@@ -18,6 +33,20 @@ function configuredApiUrl(): string | undefined {
   if (fromExtra) return fromExtra.replace(/\/$/, "");
 
   return undefined;
+}
+
+/**
+ * In __DEV__, refuse silent use of production/cloud API unless explicitly opted in.
+ * Release / EAS production profiles remain unchanged.
+ */
+export function assertDevApiIsolation(url: string): void {
+  if (!__DEV__) return;
+  if (!isProductionApiUrl(url)) return;
+  const allow = process.env.EXPO_PUBLIC_ALLOW_PRODUCTION_API_IN_DEV === "true";
+  if (allow) return;
+  throw new Error(
+    "Refusing production/cloud API URL in development. Point EXPO_PUBLIC_API_URL at a local/isolated API, or set EXPO_PUBLIC_ALLOW_PRODUCTION_API_IN_DEV=true intentionally.",
+  );
 }
 
 /**
@@ -71,10 +100,15 @@ function resolveReleaseApiBaseUrl(): string {
  */
 export function getApiBaseUrl(): string {
   const explicit = configuredApiUrl();
-  if (explicit) return explicit;
+  if (explicit) {
+    assertDevApiIsolation(explicit);
+    return explicit;
+  }
 
   if (__DEV__) {
-    return resolveDevApiBaseUrl();
+    const resolved = resolveDevApiBaseUrl();
+    assertDevApiIsolation(resolved);
+    return resolved;
   }
 
   return resolveReleaseApiBaseUrl();
