@@ -4,6 +4,7 @@ import { EmptyState } from "@/components/common/empty-state";
 import { LeadEditModal } from "@/components/leads/lead-edit-modal";
 import { LeadFilterDialog } from "@/components/leads/lead-filter-dialog";
 import { LeadForm } from "@/components/leads/lead-form";
+import { LeadWorkspaceMetrics } from "@/components/leads/lead-workspace-metrics";
 import {
   type BulkActionIntent,
   LeadsBulkActionsBar,
@@ -309,8 +310,10 @@ export function LeadsPageView() {
       <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
         <div className="space-y-3">
           <div>
-            <h2 className="text-2xl font-bold tracking-tight">Leads</h2>
-            <p className="text-muted-foreground">Search, filter, and manage your pipeline.</p>
+            <h1 className="text-2xl font-semibold tracking-tight text-foreground">Leads</h1>
+            <p className="text-sm text-muted-foreground">
+              Search, filter, and work the leads you are allowed to see.
+            </p>
           </div>
           <LeadsPageHeaderActions onUpdateClick={handlePageUpdateClick} />
         </div>
@@ -353,6 +356,16 @@ export function LeadsPageView() {
           </Button>
         </div>
       ) : null}
+
+      <LeadWorkspaceMetrics
+        scope={scope}
+        stage={stage}
+        scopeCounts={tabCounts.data?.scope}
+        stageCounts={tabCounts.data?.stage}
+        isLoading={scopeCountsLoading}
+        onScopeChange={setScope}
+        onStageChange={setStage}
+      />
 
       <LeadsListFilters
         scope={scope}
