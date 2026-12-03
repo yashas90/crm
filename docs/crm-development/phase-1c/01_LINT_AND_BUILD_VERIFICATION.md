@@ -6,7 +6,7 @@
 
 **Fix:** `packages/config/biome.json` now ignores `android`, `**/android/**`, `ios`, `**/ios/**`, and sets `ignoreUnknown: true`.
 
-**Result:** `pnpm lint` → **exit 0** (warnings only; 7/7 packages).
+**Result:** `pnpm lint` → **exit 0** (warnings only; 7/7 packages). Re-run in the final pass was a turbo cache hit, still exit 0. Web lint reported 44 warnings (`noArrayIndexKey`, `useExhaustiveDependencies`). No error diagnostics.
 
 Line-ending policy (`.gitattributes` LF + migration `-text`) retained. No mechanical renormalize commit required on this clean tree — Biome reported no CRLF-driven format failures after the ignore fix.
 

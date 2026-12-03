@@ -2,7 +2,11 @@
 
 | Suite | Result |
 |-------|--------|
-| `pnpm lint` | **0** |
+| `pnpm lint` | **exit 0** (warnings only; turbo cache hit, 7/7 packages) |
+| Advisory lock unit + disposable integration | **1 unit pass; 2 integration pass** on `propninja_phase1c_test` |
+| Scheduler + job lock unit | **12 pass** |
+| `@propninja/db` and `@propninja/api` `tsc --noEmit` | **exit 0** |
+| Repeat migrate on disposable DB | **exit 0**, journal stayed 73 |
 | `pnpm db:safety-test` | **21 pass** |
 | API scheduler/lock/location/contactPool/portal | **42 pass** |
 | Types / UI (sampled earlier session patterns) | Pass when run |

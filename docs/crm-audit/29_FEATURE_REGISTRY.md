@@ -173,3 +173,15 @@ Status codes:
 | BASELINE_OK | 2 (engineering, not product) |
 
 IDs above are the **source of truth** going forward; Phase 0 matrix IDs (`L1`, `C1`, …) map into this registry (e.g. L1→LEAD-001, C2→REPORT-001/CALL-004).
+
+## Phase 1C runtime addendum
+
+The status column above is still the Phase 0.1 code-evidence label. Later notes override it:
+
+| ID | Phase 1C runtime | Evidence |
+|----|------------------|----------|
+| AUTH-010 | Code fix is in Phase 1B (`/locations*`, `/calling-data`). HTTP matrix was recorded earlier on this branch and was **not** re-run in the final pass | `dashboard-paths` + `phase-1c/04` |
+| PLAT-002 | Lock domain **verified** on a disposable database. Exactly-once external side effects **not** verified | `advisoryLock.integration.test.ts`, `phase-1c/05` |
+| PLAT-008 | `pnpm lint` **exit 0** with warnings. Not a CRLF renormalize | Phase 1C lint log |
+
+No other registry row was promoted to runtime-verified in the final pass. Earlier HTTP smoke on this branch is recorded in `docs/crm-development/phase-1c/04_RUNTIME_WORKFLOW_TEST_MATRIX.md` and was not repeated.
