@@ -19,7 +19,7 @@ Product transformation planning only (no implementation). Strategies and runtime
 | Lead create + phone dedupe | **VERIFIED WORKING** |
 | Lead notes POST (tried paths) | **VERIFIED BROKEN** (404) — backlog D1 |
 | Projects / site-visits list / reports / calls | **VERIFIED WORKING** (read paths) |
-| Scheduler modes / locks | **VERIFIED WORKING** (unit); runtime `disabled` |
+| Scheduler modes / locks | **VERIFIED WORKING** (unit + disposable two-session Postgres lock). Redis nested with that lock. Runtime schedulers not restarted this pass |
 | Web standalone | **BLOCKED** locally; CI prepared |
 | Monorepo lint | **VERIFIED WORKING** |
 

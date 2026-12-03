@@ -6,7 +6,7 @@ Synced with Phase 0.1 errata. Prefer this list for active engineering; full risk
 
 | ID | Issue | Severity | Notes |
 |----|-------|----------|-------|
-| KI-01 | Dual / overlapping job schedulers | Mitigated | Phase 1B: `SCHEDULER_MODE` ownership plan + `runExclusiveJob` locks (Redis / Postgres advisory). Durable outbox and Railway env choice deferred |
+| KI-01 | Dual / overlapping job schedulers | Mitigated | Phase 1B ownership plan. Phase 1C: Redis and Postgres share one dedicated transaction advisory lock. Durable outbox still deferred |
 | KI-02 | Web middleware omits `/locations*`, `/calling-data` | Fixed | Phase 1B prefixes; **Phase 1C runtime verified** (401/403/200 matrix) |
 | KI-03 | Wipe/seed against tunneled prod if misnamed disposable DB | Mitigated | Fail-closed: disposable name + live identity; cloud/prod never overridable |
 | KI-03b | `reset-admin` can target any DATABASE_URL | Medium | Requires `CONFIRM_RESET_ADMIN=yes`; not disposable-bound |

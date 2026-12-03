@@ -39,6 +39,8 @@ jobs:
           --health-retries=10
     env:
       DATABASE_URL: postgres://postgres:postgres@localhost:5432/propninja_ci
+      # Same disposable CI database. The advisory-lock integration test ignores ambient DATABASE_URL.
+      PHASE1C_DATABASE_URL: postgres://postgres:postgres@localhost:5432/propninja_ci
       ALLOW_DESTRUCTIVE_ON_DATABASE: propninja_ci
       AUTH_JWT_SECRET: super-secret-for-ci-verification
       NEXT_PUBLIC_API_URL: http://127.0.0.1:3001

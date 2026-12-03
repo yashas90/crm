@@ -1,7 +1,6 @@
-import { createHash, randomUUID } from "node:crypto";
-import { sql } from "drizzle-orm";
-import { sqlRows } from "./contactPool/sql.js";
-import { db } from "./db.js";
+import { randomUUID } from "node:crypto";
+import { withDedicatedAdvisoryLock } from "@propninja/db";
+import { env } from "./env.js";
 import { logger } from "./logger.js";
 import { getRedis, isRedisEnabled } from "./redis.js";
 
@@ -14,14 +13,6 @@ export type JobLockResult = {
 
 function lockKey(jobId: string): string {
   return `propninja:job-lock:${jobId}`;
-}
-
-/** Stable signed int32 for pg_try_advisory_lock(key1, key2). */
-function advisoryPair(jobId: string): { key1: number; key2: number } {
-  const digest = createHash("sha256").update(`propninja-job:${jobId}`).digest();
-  const key1 = digest.readInt32BE(0);
-  const key2 = digest.readInt32BE(4);
-  return { key1, key2 };
 }
 
 async function tryRedisLock(
@@ -71,43 +62,32 @@ async function releaseRedisLock(jobId: string, token: string): Promise<boolean> 
   }
 }
 
-async function tryPgLock(jobId: string): Promise<boolean> {
-  const { key1, key2 } = advisoryPair(jobId);
-  try {
-    const rows = sqlRows(
-      await db.execute(sql`SELECT pg_try_advisory_lock(${key1}, ${key2}) AS locked`),
-    );
-    return Boolean(rows[0]?.locked);
-  } catch (error) {
+async function holdPostgres<T>(
+  jobId: string,
+  fn: () => Promise<T>,
+): Promise<{ acquired: boolean; result?: T }> {
+  const outcome = await withDedicatedAdvisoryLock(env.DATABASE_URL, jobId, fn);
+  if (!outcome.acquired && outcome.error) {
     logger.warn("Postgres advisory lock acquire failed", {
       jobId,
-      error: error instanceof Error ? error.message : String(error),
+      error: outcome.error instanceof Error ? outcome.error.message : String(outcome.error),
     });
-    return false;
   }
-}
-
-async function releasePgLock(jobId: string): Promise<boolean> {
-  const { key1, key2 } = advisoryPair(jobId);
-  try {
-    const rows = sqlRows(
-      await db.execute(sql`SELECT pg_advisory_unlock(${key1}, ${key2}) AS unlocked`),
-    );
-    return Boolean(rows[0]?.unlocked);
-  } catch (error) {
-    logger.warn("Postgres advisory lock release failed", {
-      jobId,
-      error: error instanceof Error ? error.message : String(error),
-    });
-    return false;
-  }
+  return { acquired: outcome.acquired, result: outcome.result };
 }
 
 /**
- * Run `fn` under a short-lived exclusive lock.
- * Prefers Redis (ownership-verified release). Falls back to PostgreSQL session
- * advisory locks when Redis is unavailable — never silently runs unlocked when
- * a lock backend exists but acquisition fails (returns skipped).
+ * Run `fn` under one exclusive lock domain.
+ *
+ * Redis, when configured, is acquired first and released last. The critical
+ * section also holds a dedicated Postgres transaction advisory lock. A process
+ * that has no Redis still takes that same Postgres lock, so the two backends
+ * cannot run the job at the same time.
+ *
+ * Failed acquisition skips the job. The section never runs unlocked.
+ * Redis TTL expiry does not grant a second runner while the Postgres lock is held.
+ * There is no lock renewal: a crashed process releases the Postgres lock when
+ * its connection dies, and the Redis key expires on its own.
  */
 export async function withJobExecutionLock<T>(
   jobId: string,
@@ -128,18 +108,26 @@ export async function withJobExecutionLock<T>(
         },
       };
     }
+    const lock: JobLockResult = {
+      acquired: false,
+      released: false,
+      backend: "redis",
+    };
     try {
-      const result = await fn();
-      const released = await releaseRedisLock(jobId, token);
-      return { result, lock: { acquired: true, released, backend: "redis" } };
-    } catch (error) {
-      await releaseRedisLock(jobId, token);
-      throw error;
+      const pg = await holdPostgres(jobId, fn);
+      if (!pg.acquired) {
+        lock.skippedReason = "postgres_lock_not_acquired";
+        return { lock };
+      }
+      lock.acquired = true;
+      return { result: pg.result, lock };
+    } finally {
+      lock.released = await releaseRedisLock(jobId, token);
     }
   }
 
-  const acquired = await tryPgLock(jobId);
-  if (!acquired) {
+  const pg = await holdPostgres(jobId, fn);
+  if (!pg.acquired) {
     return {
       lock: {
         acquired: false,
@@ -149,14 +137,10 @@ export async function withJobExecutionLock<T>(
       },
     };
   }
-  try {
-    const result = await fn();
-    const released = await releasePgLock(jobId);
-    return { result, lock: { acquired: true, released, backend: "postgres" } };
-  } catch (error) {
-    await releasePgLock(jobId);
-    throw error;
-  }
+  return {
+    result: pg.result,
+    lock: { acquired: true, released: true, backend: "postgres" },
+  };
 }
 
 /** Acquire exclusive lock or skip — at-least-once safe when business ops are idempotent. */
