@@ -1,4 +1,6 @@
 import type { Context, Next } from "hono";
+import { getCookie } from "hono/cookie";
+import { AUTH_COOKIE_NAME } from "../lib/authCookie.js";
 import { incrementRateLimit } from "../lib/rateLimitStore.js";
 import { jsonError } from "../lib/response.js";
 import type { AuthUser } from "../middleware/auth.js";
@@ -67,6 +69,13 @@ function hasBearerToken(c: Context): boolean {
   return c.req.header("Authorization")?.startsWith("Bearer ") ?? false;
 }
 
+/** Web sends the HttpOnly session cookie. Mobile sends Bearer. Both are authenticated traffic. */
+function hasSessionCredential(c: Context): boolean {
+  if (hasBearerToken(c)) return true;
+  const cookie = getCookie(c, AUTH_COOKIE_NAME);
+  return typeof cookie === "string" && cookie.length > 0;
+}
+
 export function createUserRateLimiter(options: {
   limit: number;
   windowMs: number;
@@ -120,7 +129,7 @@ export function createIpRateLimiter(options: {
 
 /** 100 requests/minute per IP on unauthenticated public traffic (login, Meta webhooks, etc.). */
 export async function publicIpRateLimitMiddleware(c: Context, next: Next) {
-  if (shouldSkipRateLimit(c) || hasBearerToken(c)) {
+  if (shouldSkipRateLimit(c) || hasSessionCredential(c)) {
     await next();
     return;
   }

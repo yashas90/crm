@@ -1,12 +1,17 @@
 import { Hono } from "hono";
 import { beforeEach, describe, expect, it } from "vitest";
+import { AUTH_COOKIE_NAME } from "../lib/authCookie.js";
 import {
   type RateLimitBackend,
   incrementRateLimit,
   resetRateLimitStoreForTests,
 } from "../lib/rateLimitStore.js";
 import type { AuthUser } from "./auth.js";
-import { createIpRateLimiter, createUserRateLimiter } from "./rateLimit.js";
+import {
+  createIpRateLimiter,
+  createUserRateLimiter,
+  publicIpRateLimitMiddleware,
+} from "./rateLimit.js";
 
 const testUser: AuthUser = {
   id: "00000000-0000-0000-0000-000000000099",
@@ -98,6 +103,26 @@ describe("createIpRateLimiter", () => {
     expect((await app.request("/login", { method: "POST", headers })).status).toBe(200);
     expect((await app.request("/login", { method: "POST", headers })).status).toBe(200);
     expect((await app.request("/login", { method: "POST", headers })).status).toBe(429);
+  });
+});
+
+describe("publicIpRateLimitMiddleware", () => {
+  beforeEach(() => {
+    resetRateLimitStoreForTests();
+  });
+
+  it("keeps the anonymous IP limit and lets a web session cookie through", async () => {
+    const app = new Hono();
+    app.use("*", publicIpRateLimitMiddleware);
+    app.get("/api/site-visits", (c) => c.json({ ok: true }));
+
+    for (let i = 0; i < 100; i++) {
+      expect((await app.request("/api/site-visits")).status).toBe(200);
+    }
+    expect((await app.request("/api/site-visits")).status).toBe(429);
+
+    const cookie = { cookie: `${AUTH_COOKIE_NAME}=signed-session` };
+    expect((await app.request("/api/site-visits", { headers: cookie })).status).toBe(200);
   });
 });
 

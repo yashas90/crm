@@ -1,7 +1,12 @@
 "use client";
 
 import type { LeadActivity } from "@/hooks/use-leads";
-import { type SiteVisit, formatVisitTime, useSiteVisits } from "@/hooks/use-site-visits";
+import {
+  type SiteVisit,
+  formatVisitTime,
+  leadSiteVisitsParams,
+  useSiteVisits,
+} from "@/hooks/use-site-visits";
 import { CalendarDays } from "lucide-react";
 
 function pickSiteVisit(visits: SiteVisit[]): SiteVisit | null {
@@ -37,7 +42,7 @@ export function LeadEngagementSummary({
   followUpCount = 0,
   activities = [],
 }: LeadEngagementSummaryProps) {
-  const visitsQuery = useSiteVisits({ leadId, pageSize: 20 }, { enabled: Boolean(leadId) });
+  const visitsQuery = useSiteVisits(leadSiteVisitsParams(leadId), { enabled: Boolean(leadId) });
   const visit = pickSiteVisit(visitsQuery.data?.items ?? []);
   const followUpStart = firstFollowUpAt(activities) ?? (followUpCount > 0 ? createdAt : null);
 

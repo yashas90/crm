@@ -48,6 +48,88 @@ const agentUser = {
   role: "agent" as const,
 };
 
+describe("GET /api/site-visits", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  async function appFor(role: "admin" | "manager" | "agent") {
+    const { siteVisitsRoutes } = await import("../routes/siteVisits.js");
+    const app = new Hono();
+    app.use("*", async (c, next) => {
+      c.set("authUser", { ...agentUser, role });
+      c.set("db", {});
+      await next();
+    });
+    app.route("/api/site-visits", siteVisitsRoutes);
+    return app;
+  }
+
+  it("returns every visit for a lead to an administrator", async () => {
+    list.mockResolvedValue({
+      items: [
+        { id: "visit-1", status: "scheduled", lead: null },
+        { id: "visit-2", status: "completed", lead: null },
+        { id: "visit-3", status: "cancelled", lead: null },
+      ],
+      total: 3,
+      page: 1,
+      pageSize: 50,
+    });
+    const app = await appFor("admin");
+    const res = await app.request(
+      "/api/site-visits?leadId=477bc682-fbe7-4596-a687-bae7accf6a6d&pageSize=50",
+    );
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.data.items).toHaveLength(3);
+    expect(body.data.total).toBe(3);
+    expect(list).toHaveBeenCalledWith(
+      expect.objectContaining({
+        leadId: "477bc682-fbe7-4596-a687-bae7accf6a6d",
+        pageSize: 50,
+        agentId: undefined,
+      }),
+    );
+  });
+
+  it("limits an agent list to that agent's own visits", async () => {
+    list.mockResolvedValue({ items: [], total: 0, page: 1, pageSize: 50 });
+    const app = await appFor("agent");
+    const res = await app.request(
+      "/api/site-visits?leadId=477bc682-fbe7-4596-a687-bae7accf6a6d&pageSize=50",
+    );
+    expect(res.status).toBe(200);
+    expect(list).toHaveBeenCalledWith(
+      expect.objectContaining({
+        leadId: "477bc682-fbe7-4596-a687-bae7accf6a6d",
+        agentId: agentUser.id,
+      }),
+    );
+  });
+
+  it("does not force a manager onto a single agent", async () => {
+    list.mockResolvedValue({
+      items: [{ id: "visit-1", lead: null }],
+      total: 1,
+      page: 1,
+      pageSize: 50,
+    });
+    const app = await appFor("manager");
+    const res = await app.request(
+      "/api/site-visits?leadId=477bc682-fbe7-4596-a687-bae7accf6a6d&pageSize=50",
+    );
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.data.total).toBe(1);
+    expect(list).toHaveBeenCalledWith(
+      expect.objectContaining({
+        agentId: undefined,
+      }),
+    );
+  });
+});
+
 describe("GET /api/site-visits/today", () => {
   let app: Hono;
 

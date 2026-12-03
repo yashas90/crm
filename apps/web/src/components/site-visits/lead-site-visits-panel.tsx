@@ -6,6 +6,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import {
   type SiteVisit,
   formatVisitTime,
+  leadSiteVisitsParams,
   useSiteVisits,
   visitStatusColor,
 } from "@/hooks/use-site-visits";
@@ -17,25 +18,39 @@ type LeadSiteVisitsPanelProps = {
 };
 
 export function LeadSiteVisitsPanel({ leadId }: LeadSiteVisitsPanelProps) {
-  const { data, isLoading } = useSiteVisits({ leadId, pageSize: 50 });
+  const visitsQuery = useSiteVisits(leadSiteVisitsParams(leadId), { enabled: Boolean(leadId) });
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const [selected, setSelected] = useState<SiteVisit | null>(null);
 
-  const visits = data?.items ?? [];
+  const visits = visitsQuery.data?.items ?? [];
+  const total = visitsQuery.data?.total ?? visits.length;
 
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-3">
-        <p className="text-sm text-muted-foreground">{visits.length} visit(s) for this lead</p>
+        <p className="text-sm text-muted-foreground">
+          {visitsQuery.isPending
+            ? "Loading visits..."
+            : visitsQuery.isError
+              ? "Site visits unavailable"
+              : `${total} visit(s) for this lead`}
+        </p>
         <Button size="sm" onClick={() => setScheduleOpen(true)}>
           Schedule Site Visit
         </Button>
       </div>
 
-      {isLoading ? (
+      {visitsQuery.isPending ? (
         <div className="space-y-2">
           <Skeleton className="h-16" />
           <Skeleton className="h-16" />
+        </div>
+      ) : visitsQuery.isError ? (
+        <div className="space-y-3 rounded-lg border border-destructive/30 bg-destructive/5 p-4">
+          <p className="text-sm text-destructive">Could not load site visits for this lead.</p>
+          <Button size="sm" variant="outline" onClick={() => void visitsQuery.refetch()}>
+            Retry
+          </Button>
         </div>
       ) : visits.length === 0 ? (
         <p className="text-sm text-muted-foreground">No site visits scheduled yet.</p>

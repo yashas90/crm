@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@/hooks/use-site-visits", () => ({
   formatVisitTime: (value: string) => value.slice(0, 5),
+  leadSiteVisitsParams: (leadId: string) => ({ leadId, pageSize: 50 }),
   useSiteVisits: () => ({
     data: {
       items: [

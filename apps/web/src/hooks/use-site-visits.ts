@@ -91,6 +91,13 @@ function buildQuery(params: Record<string, string | number | undefined>) {
   return qs ? `?${qs}` : "";
 }
 
+/** Shared by the lead header and the Site Visits tab so both read one authorized list. */
+export const LEAD_SITE_VISITS_PAGE_SIZE = 50;
+
+export function leadSiteVisitsParams(leadId: string): SiteVisitsListParams {
+  return { leadId, pageSize: LEAD_SITE_VISITS_PAGE_SIZE };
+}
+
 export function siteVisitsQueryKey(params?: SiteVisitsListParams) {
   return ["site-visits", params ?? {}] as const;
 }
