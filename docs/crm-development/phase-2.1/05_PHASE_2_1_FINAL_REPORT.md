@@ -11,7 +11,7 @@ No HRMS, Exotel, AI, finance, automation, UI redesign, marketplace link, push, o
 1. Start: `phase-2-product-architecture` @ `4b6e040` (Phase 1C base `8e9c5ea`).
 2. Missing from planning: `9843ca3`, `e71ed77`.
 3. Reconciled: dedicated Postgres advisory lock nested with Redis; lock tests; Phase 1C evidence docs; drizzle-kit fail-closed URL.
-4. Final: `phase-2.1-consolidated-baseline` @ merge of `4b6e040` and `e71ed77` (see git HEAD after docs commit).
+4. Final: `phase-2.1-consolidated-baseline` @ `3cb5d15` (merge `d7c5c11` of `4b6e040` + `e71ed77`, plus notes contract).
 5. Scheduler: unit locks **5** pass, mode **7** pass, advisory key **1** pass. Split-brain path covered. Outbox not implemented.
 6. Lint: **exit 0** (`pnpm lint`, 7 tasks).
 7. TypeScript: API, web, mobile, db, types — all **exit 0**.
