@@ -136,8 +136,9 @@ export default function LeadDetailPage() {
   const totalCalls = lead.leadSummary?.totalCalls ?? callsData?.total ?? 0;
 
   function saveNote() {
-    if (!noteText.trim()) return;
-    addNote.mutate(noteText.trim(), {
+    const text = noteText.trim();
+    if (!text || addNote.isPending) return;
+    addNote.mutate(text, {
       onSuccess: () => {
         setNoteText("");
       },
@@ -332,6 +333,65 @@ export default function LeadDetailPage() {
           </div>
         </div>
       </div>
+
+      <section
+        aria-label="Customer overview"
+        className="grid gap-3 rounded-xl border border-border bg-card p-4 sm:grid-cols-2 lg:grid-cols-3"
+      >
+        <div>
+          <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+            Current status
+          </p>
+          <div className="mt-1">
+            <StatusChip status={lead.leadStatus} />
+          </div>
+        </div>
+        <div>
+          <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+            Assigned executive
+          </p>
+          <p className="mt-1 text-sm font-medium text-foreground">
+            {lead.assignedUser?.name ?? "Unassigned"}
+          </p>
+        </div>
+        <div>
+          <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+            Source
+          </p>
+          <p className="mt-1 text-sm font-medium text-foreground">
+            {formatLeadSourceDisplay(lead.leadSource)}
+          </p>
+        </div>
+        <div>
+          <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+            Project interest
+          </p>
+          <p className="mt-1 text-sm font-medium text-foreground">
+            {lead.projectName ?? "No project selected"}
+          </p>
+        </div>
+        <div>
+          <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+            Next action
+          </p>
+          <p className="mt-1 text-sm font-medium text-foreground">
+            {lead.nextFollowupAt
+              ? new Date(lead.nextFollowupAt).toLocaleString("en-IN", {
+                  dateStyle: "medium",
+                  timeStyle: "short",
+                })
+              : "No follow-up scheduled"}
+          </p>
+        </div>
+        <div>
+          <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+            Location
+          </p>
+          <p className="mt-1 text-sm font-medium text-foreground">
+            {[lead.city, lead.state].filter(Boolean).join(", ") || "Not recorded"}
+          </p>
+        </div>
+      </section>
 
       {showEdit ? (
         <Card className="rounded-xl ">
@@ -566,11 +626,22 @@ export default function LeadDetailPage() {
             </CardHeader>
             <CardContent className="space-y-3">
               <textarea
+                id="lead-note"
+                aria-required="true"
+                aria-invalid={addNote.isError}
                 className="min-h-[120px] w-full rounded-xl border border-input bg-background px-3 py-2 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 placeholder="Add an internal note..."
                 value={noteText}
                 onChange={(e) => setNoteText(e.target.value)}
               />
+              <p className="text-xs text-muted-foreground">
+                A note is required before it can be saved.
+              </p>
+              {addNote.isError ? (
+                <p role="alert" className="text-sm text-destructive">
+                  The note was not saved. Try again.
+                </p>
+              ) : null}
               <Button size="sm" onClick={saveNote} disabled={addNote.isPending || !noteText.trim()}>
                 {addNote.isPending ? "Saving..." : "Save note"}
               </Button>

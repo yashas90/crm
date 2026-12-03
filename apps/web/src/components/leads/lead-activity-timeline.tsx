@@ -112,7 +112,13 @@ type LeadActivityTimelineProps = {
 };
 
 export function LeadActivityTimeline({ activities }: LeadActivityTimelineProps) {
-  if (activities.length === 0) {
+  const ordered = [...activities].sort((left, right) => {
+    const byTime = new Date(right.createdAt).getTime() - new Date(left.createdAt).getTime();
+    if (byTime !== 0) return byTime;
+    return left.id.localeCompare(right.id);
+  });
+
+  if (ordered.length === 0) {
     return (
       <EmptyState
         title="No activity yet"
@@ -125,23 +131,28 @@ export function LeadActivityTimeline({ activities }: LeadActivityTimelineProps) 
   return (
     <div className="relative space-y-0">
       <div className="absolute bottom-2 left-[18px] top-2 w-px bg-border" />
-      {activities.map((activity, index) => {
+      {ordered.map((activity, index) => {
         const { icon: Icon, title, body } = activityMeta(activity);
         return (
           <div key={activity.id} className="relative flex gap-4 pb-6 last:pb-0">
             <div
               className={cn(
-                "relative z-10 flex h-9 w-9 shrink-0 items-center justify-center rounded-full border bg-card shadow-[2px_2px_0_0_#000]",
-                activity.type === "call" && "border-emerald-500/30 text-emerald-600",
-                activity.type === "note" && "border-indigo-500/30 text-indigo-600",
-                activity.type === "status_change" && "border-amber-500/30 text-amber-600",
-                activity.type === "follow_up" && "border-violet-500/30 text-violet-600",
-                activity.type === "site_visit" && "border-sky-500/30 text-sky-600",
+                "relative z-10 flex h-9 w-9 shrink-0 items-center justify-center rounded-full border bg-card",
+                activity.type === "call" &&
+                  "border-emerald-500/40 text-emerald-700 dark:text-emerald-300",
+                activity.type === "note" &&
+                  "border-indigo-500/40 text-indigo-700 dark:text-indigo-300",
+                activity.type === "status_change" &&
+                  "border-amber-500/40 text-amber-700 dark:text-amber-300",
+                activity.type === "follow_up" &&
+                  "border-violet-500/40 text-violet-700 dark:text-violet-300",
+                activity.type === "site_visit" &&
+                  "border-sky-500/40 text-sky-700 dark:text-sky-300",
               )}
             >
               <Icon className="h-4 w-4" />
             </div>
-            <div className="min-w-0 flex-1 rounded-lg border border-slate-200/80 bg-muted/20 p-3 transition-all duration-200 hover:shadow-sm dark:border-white/10">
+            <div className="min-w-0 flex-1 rounded-lg border border-border bg-muted/30 p-3">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <p className="text-sm font-semibold">{title}</p>
                 <span className="text-xs text-muted-foreground">
