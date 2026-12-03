@@ -5,6 +5,17 @@
 **Base commit:** `1a415e1e303e6ae7631197ab0cb42f0b1a85da69`  
 **Verdict:** **ACCEPT WITH DOCUMENTED BLOCKERS** (mandatory safety criteria PASS; full monorepo lint / web standalone build not green on this workstation)
 
+### Local commits (not pushed)
+
+| SHA | Message |
+|-----|---------|
+| `8a3912b` | docs(crm): establish discovery baseline and validated system inventory |
+| `eabc1a5` | chore(crm): establish persistent project rules and engineering knowledge |
+| `41fc889` | fix(crm): resolve shared types mobile and lint baseline failures |
+| `13f2a44` | security(crm): enforce destructive database safeguards and environment isolation |
+
+Regression tests for DB safety and mobile API isolation are included in `13f2a44` (no separate empty test-only commit).
+
 ---
 
 ## 1. Initial baseline
