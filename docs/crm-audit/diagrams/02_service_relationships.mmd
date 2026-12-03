@@ -1,0 +1,26 @@
+flowchart LR
+  subgraph Apps
+    WEB[@propninja/web]
+    MOB[@propninja/mobile]
+    API[@propninja/api]
+  end
+
+  subgraph Packages
+    TYPES[@propninja/types]
+    DB[@propninja/db]
+    UI[@propninja/ui]
+    BRAND[@propninja/brand unused]
+    CFG[@propninja/config]
+  end
+
+  WEB --> API
+  MOB --> API
+  WEB --> TYPES
+  WEB --> UI
+  MOB --> TYPES
+  API --> TYPES
+  API --> DB
+  WEB --> CFG
+  MOB --> CFG
+  API --> CFG
+  BRAND -.-> WEB

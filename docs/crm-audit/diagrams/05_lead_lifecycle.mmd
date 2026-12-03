@@ -1,0 +1,21 @@
+flowchart TD
+  SRC[Sources: Manual / CSV / Meta / Google Ads / Portal / WA Blaster / Calling Data]
+  CREATE[Create or merge lead<br/>phone_key dedupe]
+  ASSIGN[Assign: manual / bulk / rules / round-robin / reshuffle]
+  NEW[Status: new]
+  CONTACT[contacted / pending]
+  QUAL[qualified / negotiation]
+  SV[Site visit]
+  BOOK[Booking / unit reserve]
+  WON[won / TCF closure]
+  LOST[lost / not_interested / dropped / NA]
+  PURGE[Soft-delete → purge jobs]
+
+  SRC --> CREATE --> ASSIGN --> NEW
+  NEW -->|call / activity| CONTACT
+  CONTACT --> QUAL --> SV --> BOOK --> WON
+  NEW --> LOST
+  CONTACT --> LOST
+  QUAL --> LOST
+  LOST --> PURGE
+  NEW -->|age-out / NA pool| LOST

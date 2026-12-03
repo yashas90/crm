@@ -1,0 +1,21 @@
+erDiagram
+  organizations ||--o{ users : has
+  organizations ||--o{ leads : has
+  organizations ||--o{ projects : has
+  users ||--o{ leads : assigned_to
+  projects ||--o{ leads : project
+  leads ||--o{ call_records : has
+  users ||--o{ call_records : logs
+  leads ||--o{ lead_activities : timeline
+  leads ||--o{ tasks : has
+  leads ||--o{ site_visits : has
+  projects ||--o{ project_units : has
+  project_units ||--o{ booking_documents : docs
+  users ||--o{ agent_locations : tracks
+  users ||--o{ agent_call_logs : device_log
+  organizations ||--o{ contact_pool : pool
+  contact_pool ||--o{ contact_call_logs : dials
+  organizations ||--o{ whatsapp_campaigns : blasts
+  organizations ||--o{ transaction_closures : tcf
+  organizations ||--o{ facebook_leads : meta
+  facebook_leads }o--|| leads : may_create

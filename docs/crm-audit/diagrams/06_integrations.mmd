@@ -1,0 +1,15 @@
+flowchart LR
+  API[Hono API]
+
+  META[Meta Graph + Webhooks + CAPI] --> API
+  API --> META
+  WA[WhatsApp Cloud API] --> API
+  API --> WA
+  PORTAL[Portal webhooks<br/>99acres-style] --> API
+  GADS[Google Ads poll] --> API
+  API --> TW[Twilio SMS]
+  API --> RES[Resend Email]
+  API --> GCAL[Google Calendar OAuth]
+  API --> EXPO[Expo Push]
+  API --> R2[Cloudflare R2]
+  API --> SENTRY[Sentry]

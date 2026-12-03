@@ -1,0 +1,20 @@
+sequenceDiagram
+  participant U as User Client
+  participant W as Web Middleware
+  participant A as API
+  participant DB as Postgres
+
+  U->>A: POST /api/auth/login
+  A->>DB: Lookup user + bcrypt verify
+  A-->>U: JWT + set cookie / client stores token
+  Note over U,W: Web also sets propninja_session cookie flag
+
+  U->>W: Navigate /leads
+  W-->>U: Allow if session cookie present
+
+  U->>A: GET /api/leads Authorization Bearer or cookie
+  A->>A: CSRF if cookie-only mutating
+  A->>A: Mobile version gate if mobile client
+  A->>A: jwtVerify + blocklist + session iat
+  A->>DB: Load user isActive + role
+  A-->>U: 200 data or 401/403

@@ -1,0 +1,14 @@
+flowchart TB
+  GH[GitHub yashas90/crm main]
+  GH -->|auto / push| RW[Railway crm service]
+  GH -->|Vercel git / CLI| VC[Vercel crm-api]
+  GH -->|EAS / local Gradle| EAS[Expo EAS Android]
+
+  RW --> PG[(Railway Postgres)]
+  RW --> RD[(Railway Redis)]
+  RW --> APIURL[crm-production-*.up.railway.app]
+  VC --> WEBURL[www.ninjamarketing.in]
+  EAS --> APK[APK / download page]
+
+  WEBURL -->|NEXT_PUBLIC_API_URL| APIURL
+  APK -->|EXPO_PUBLIC_API_URL| APIURL

@@ -1,0 +1,43 @@
+flowchart TB
+  subgraph Clients
+    WEB[Next.js Web<br/>Vercel]
+    MOB[Expo Mobile<br/>Android]
+    PUB[Public site-visit<br/>token pages]
+  end
+
+  subgraph Edge
+    API[Hono API<br/>Railway]
+  end
+
+  subgraph Data
+    PG[(PostgreSQL 16)]
+    REDIS[(Redis optional)]
+    R2[Cloudflare R2]
+  end
+
+  subgraph External
+    META[Meta Graph / CAPI]
+    WA[WhatsApp Cloud API]
+    TW[Twilio SMS]
+    RES[Resend Email]
+    GADS[Google Ads]
+    GCAL[Google Calendar]
+    EXPO[Expo Push]
+    SENTRY[Sentry]
+  end
+
+  WEB --> API
+  MOB --> API
+  PUB --> API
+  API --> PG
+  API --> REDIS
+  API --> R2
+  API --> META
+  API --> WA
+  API --> TW
+  API --> RES
+  API --> GADS
+  API --> GCAL
+  API --> EXPO
+  API --> SENTRY
+  MOB -.CallLog / GPS.-> MOB
