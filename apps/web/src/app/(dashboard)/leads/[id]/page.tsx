@@ -52,9 +52,18 @@ import {
   Phone,
   Trash2,
 } from "lucide-react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useState } from "react";
+
+const LeadCallsChart = dynamic(
+  () => import("@/components/leads/lead-calls-chart").then((mod) => mod.LeadCallsChart),
+  {
+    ssr: false,
+    loading: () => <p className="text-sm text-muted-foreground">Loading chart...</p>,
+  },
+);
 
 function copyText(text: string, label: string) {
   if (typeof navigator !== "undefined" && navigator.clipboard) {
@@ -599,7 +608,7 @@ export default function LeadDetailPage() {
                 </TabsContent>
                 <TabsContent value="calls">
                   {callsData ? (
-                    <LeadCallsPanel calls={callsData.items} mode="table" />
+                    <LeadCallsPanel calls={callsData.items} />
                   ) : (
                     <p className="text-sm text-muted-foreground">Loading calls...</p>
                   )}
@@ -639,7 +648,7 @@ export default function LeadDetailPage() {
                 </TabsContent>
                 <TabsContent value="activity">
                   {callsData ? (
-                    <LeadCallsPanel calls={callsData.items} mode="chart" />
+                    <LeadCallsChart calls={callsData.items} />
                   ) : (
                     <p className="text-sm text-muted-foreground">Loading chart...</p>
                   )}

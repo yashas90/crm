@@ -60,9 +60,12 @@ function resolveApiRewriteBase() {
   return originFromUrl(process.env.NEXT_PUBLIC_API_URL) || PRODUCTION_API_ORIGIN;
 }
 
+const isolatedWebDev = process.env.ISOLATED_WEB_DEV === "1";
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   output: "standalone",
+  distDir: isolatedWebDev ? ".next-isolated" : ".next",
   transpilePackages: ["@propninja/ui", "@propninja/types"],
   async rewrites() {
     const apiBase = resolveApiRewriteBase();
@@ -73,10 +76,14 @@ const nextConfig = {
       },
     ];
   },
-  webpack: (config) => {
+  webpack: (config, { dev }) => {
     config.resolve.extensionAlias = {
       ".js": [".ts", ".tsx", ".js", ".jsx"],
     };
+    // The isolated server shares this machine with another Next.js process.
+    // Loading or writing the shared filesystem pack needs a large array buffer
+    // and previously terminated the process when commit memory was exhausted.
+    if (dev && isolatedWebDev) config.cache = false;
     return config;
   },
   env: {

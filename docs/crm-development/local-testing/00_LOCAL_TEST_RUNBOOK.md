@@ -136,7 +136,7 @@ Seeded accounts:
 - Creating a lead with an existing phone returned `409 LEAD_DUPLICATE_PHONE`.
 - The admin response included `details.existingLeadId`. The agent response for a lead assigned to someone else did not.
 
-Signed-in browser verification is separate from these API checks. See the troubleshooting section if the web process stops during compilation.
+Signed-in browser verification of the isolated web process is recorded in `01_WEB_RUNTIME_STABILIZATION.md`.
 
 ## Tests
 
@@ -161,6 +161,7 @@ Do not point this at a deployed API. An Android emulator reaches the desktop thr
 - `permission denied for database postgres` for `propninja_test_runner` is expected.
 - `pg_ctl` must use `-D D:\Development\PostgreSQL\CRM-Test\data`. Any other `-D` is the wrong cluster.
 - The API listens on the application's existing `::` bind. The database does not. Do not open a firewall exception.
-- Web compilation can run out of memory on this workstation. The start script raises the Node heap. Turbopack is not used because this app resolves TypeScript through the webpack `extensionAlias` in `apps/web/next.config.mjs`. Login, the dashboard, and the lead list compiled. Compiling `/leads/[id]` then stopped the dev process with a Node out-of-memory error. Lead detail, notes, follow-ups, and duplicate behavior were verified through the API.
+- Use `start-web.ps1` for the isolated web process. It refuses a second server on port 3010, sets a process-local 2048 MB heap, disables source maps, and uses a separate `.next-isolated` directory with the webpack filesystem cache off. Do not pass `--turbo`. Turbopack does not apply the webpack `extensionAlias` that resolves this repo's `.js` TypeScript imports. The measured failure and the working configuration are in `01_WEB_RUNTIME_STABILIZATION.md`.
+- The isolated log is `D:\Development\PostgreSQL\CRM-Test\logs\web-dev.log`. It is outside the repository.
 - If web loads the wrong API, confirm the start script printed `against http://127.0.0.1:3012`. An empty `NEXT_PUBLIC_API_URL` falls back to production.
 - To remove the cluster later, stop it with `stop-postgres.ps1` and delete `D:\Development\PostgreSQL\CRM-Test` only under a separate request. Do not delete `C:\Program Files\PostgreSQL`.
