@@ -15,7 +15,7 @@
 | P1C-06 Runtime | DONE | Authz + lead/report smoke |
 | P1C-07 Scheduler | DONE | Unit modes/locks; disabled runtime |
 | P1C-08 Outbox decision | DONE | Doc 06 deferred |
-| P1C-09 Docs + commits | IN PROGRESS | |
+| P1C-09 Docs + commits | DONE | `610f8d4`, `8eeafce`, `dd688c5` |
 
 ## Acceptance
 
