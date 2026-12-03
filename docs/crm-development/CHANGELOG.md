@@ -1,5 +1,22 @@
 # CRM Development Changelog
 
+## 2026-12-03 — Phase 3A lead workspace implementation
+
+Branch: `phase-3-lead-management`.
+
+### Changed
+
+- Site visit header and tab share one list query and show a load failure instead of zero visits
+- Signed-in web cookies skip the anonymous IP rate limit
+- Lead inbox summary metrics use the existing authorized counts
+- Lead detail shows a customer overview and validates notes before save
+- Activity timeline orders stored events
+- Mobile site visits distinguish loading and errors from an empty list
+
+### Not in this change
+
+- Schema, Phase 3B, Phase 3C, round-robin, SLA math, status transitions, or manager visibility
+
 ## 2026-12-03 — Phase 3A acceptance closure
 
 Branch: `phase-3-lead-management`.

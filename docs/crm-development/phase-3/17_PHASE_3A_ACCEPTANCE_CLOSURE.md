@@ -1,8 +1,14 @@
 # Phase 3A acceptance closure
 
-Recommendation: **PHASE 3A ACCEPTANCE CANDIDATE WITH DOCUMENTED BLOCKERS**
+Current recommendation: **PHASE 3A PARTIALLY IMPLEMENTED**
 
 Phase 3A is not marked accepted. Phase 3B and Phase 3C were not started.
+
+The sections below are the earlier closure. Current requirement status, screenshots, and measurements are in `18_PRODUCT_REQUIREMENTS_COMPLETENESS.md`.
+
+## Earlier closure
+
+Recommendation at that time: **PHASE 3A ACCEPTANCE CANDIDATE WITH DOCUMENTED BLOCKERS**
 
 ## Completeness
 
