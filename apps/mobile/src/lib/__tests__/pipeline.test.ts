@@ -7,6 +7,7 @@ import {
 
 const lead = (id: string, leadStatus: string, name: string, estimatedValue?: string | null) => ({
   id,
+  leadCode: `PROP-${id.padStart(4, "0")}`,
   firstName: name,
   lastName: "",
   phone: null,

@@ -111,6 +111,12 @@ function sampleLead(): Lead {
     slaBreachedAt: null,
     naSinceAt: null,
     leadCode: "PROP-0001",
+    sourceContactPoolId: null,
+    sourceAgentId: null,
+    qualifiedAt: null,
+    pipelineStage: null,
+    phoneKey: null,
+    isPrimaryPhone: true,
   };
 }
 

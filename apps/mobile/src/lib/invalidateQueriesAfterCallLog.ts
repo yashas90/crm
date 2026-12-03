@@ -1,12 +1,12 @@
+import type { QueryClient } from "@tanstack/react-query";
+
 /**
  * Cache refresh after a successful call log.
  * Keep the hot path narrow so logging 10+ calls does not trigger a refetch storm
  * (reports/tasks deferred) that can LMK-kill the Android process.
  */
 export function invalidateQueriesAfterCallLog(
-  queryClient: {
-    invalidateQueries: (opts: { queryKey: readonly unknown[]; refetchType?: string }) => unknown;
-  },
+  queryClient: Pick<QueryClient, "invalidateQueries">,
   variables: { lead_id?: string },
   userId: string | null | undefined,
 ): void {

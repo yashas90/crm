@@ -272,7 +272,6 @@ export function LeadsScreen({ navigation }: Props) {
           keyExtractor={leadKeyExtractor}
           renderItem={renderItem}
           onEndReached={onEndReached}
-          onEndReachedThreshold={0.4}
           refreshControl={
             <RefreshControl
               refreshing={isRefetching && !isFetchingNextPage}
@@ -286,6 +285,7 @@ export function LeadsScreen({ navigation }: Props) {
             ) : null
           }
           {...FLAT_LIST_PERF}
+          onEndReachedThreshold={0.4}
           removeClippedSubviews={
             Platform.OS === "android" ? false : FLAT_LIST_PERF.removeClippedSubviews
           }

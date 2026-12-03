@@ -70,7 +70,7 @@ function renderCallingData() {
   const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={client}>{children}</QueryClientProvider>
   );
-  return { client, ...render(<CallingDataScreen {...({} as never)} />, { wrapper }) };
+  return { client, ...render(<CallingDataScreen />, { wrapper }) };
 }
 
 function listFetchCount() {
@@ -238,9 +238,10 @@ describe("CallingDataScreen", () => {
     });
 
     const queue = client.getQueryCache().findAll({ queryKey: ["calling-data"] })[0];
-    expect(queue?.options.refetchOnWindowFocus).toBe(false);
-    expect(queue?.options.refetchOnReconnect).toBe(false);
-    expect(queue?.options.staleTime).toBe("static");
+    const queueOptions = queue?.options ?? {};
+    expect(Reflect.get(queueOptions, "refetchOnWindowFocus")).toBe(false);
+    expect(Reflect.get(queueOptions, "refetchOnReconnect")).toBe(false);
+    expect(Reflect.get(queueOptions, "staleTime")).toBe("static");
 
     const beforeFetches = listFetchCount();
     fireEvent.press(screen.getAllByText("Call")[0]);

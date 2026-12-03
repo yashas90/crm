@@ -5,13 +5,11 @@ describe("getOutgoingCallTalkSeconds", () => {
   const originalOs = Platform.OS;
 
   afterEach(() => {
-    // @ts-expect-error test override
     Platform.OS = originalOs;
     NativeModules.CallLogModule = undefined;
   });
 
   it("returns 0 when the OS recorded an unanswered outgoing call", async () => {
-    // @ts-expect-error test override
     Platform.OS = "android";
     NativeModules.CallLogModule = {
       getLastCallDuration: jest.fn().mockResolvedValue(0),
@@ -21,7 +19,6 @@ describe("getOutgoingCallTalkSeconds", () => {
   });
 
   it("returns null when no matching OS row exists", async () => {
-    // @ts-expect-error test override
     Platform.OS = "android";
     NativeModules.CallLogModule = {
       getLastCallDuration: jest.fn().mockResolvedValue(null),
@@ -35,7 +32,6 @@ describe("waitForOutgoingCallTalkSeconds", () => {
   const originalOs = Platform.OS;
 
   afterEach(() => {
-    // @ts-expect-error test override
     Platform.OS = originalOs;
     NativeModules.CallLogModule = undefined;
     jest.useRealTimers();
@@ -43,7 +39,6 @@ describe("waitForOutgoingCallTalkSeconds", () => {
 
   it("retries a missing row and accepts a later 0-second talk time", async () => {
     jest.useFakeTimers();
-    // @ts-expect-error test override
     Platform.OS = "android";
     const getLast = jest.fn().mockResolvedValueOnce(null).mockResolvedValueOnce(0);
     NativeModules.CallLogModule = { getLastCallDuration: getLast };
@@ -57,7 +52,6 @@ describe("waitForOutgoingCallTalkSeconds", () => {
 
   it("stops retrying when aborted by a new dial", async () => {
     jest.useFakeTimers();
-    // @ts-expect-error test override
     Platform.OS = "android";
     const getLast = jest.fn().mockResolvedValue(null);
     NativeModules.CallLogModule = { getLastCallDuration: getLast };

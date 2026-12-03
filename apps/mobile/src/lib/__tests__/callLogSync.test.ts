@@ -19,10 +19,8 @@ import { Platform } from "react-native";
 describe("getOsCallLogPermissionStatus", () => {
   it("returns UNAVAILABLE on iOS", () => {
     const original = Platform.OS;
-    // @ts-expect-error test override
     Platform.OS = "ios";
     expect(getOsCallLogPermissionStatus(true)).toBe("UNAVAILABLE");
-    // @ts-expect-error test override
     Platform.OS = original;
   });
 });

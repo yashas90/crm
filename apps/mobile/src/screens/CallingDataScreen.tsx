@@ -8,11 +8,9 @@ import {
 } from "@/lib/callingQueueList";
 import { FLAT_LIST_PERF } from "@/lib/flatList";
 import { dialPhoneNumber } from "@/lib/phoneActions";
-import type { MainTabParamList } from "@/navigation/types";
 import { colors, radii, spacing, typography } from "@/theme";
 import { TAB_BAR_SCROLL_PADDING } from "@/theme/layout";
 import DateTimePicker from "@react-native-community/datetimepicker";
-import type { BottomTabScreenProps } from "@react-navigation/bottom-tabs";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   createContext,
@@ -114,7 +112,8 @@ function CallingDataListHeader() {
   return <CallingListHeader {...model} />;
 }
 
-export function CallingDataScreen(_props: BottomTabScreenProps<MainTabParamList, "CallingTab">) {
+/** Navigation props are unused; accept object so React Navigation and unit tests both type-check. */
+export function CallingDataScreen(_props: object = {}) {
   const insets = useSafeAreaInsets();
   const queryClient = useQueryClient();
   const [search, setSearch] = useState("");

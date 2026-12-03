@@ -49,7 +49,13 @@ export type SiteVisit = {
   reminderSent?: boolean;
   createdAt?: string;
   updatedAt?: string;
-  lead: { id: string; firstName: string; lastName: string; phone: string | null } | null;
+  lead: {
+    id: string;
+    firstName: string;
+    lastName: string;
+    phone: string | null;
+    leadCode?: string | null;
+  } | null;
   project: { id: string; name: string } | null;
   unit?: { id: string; unitNumber: string } | null;
   agent: { id: string; name: string; phone?: string | null } | null;
