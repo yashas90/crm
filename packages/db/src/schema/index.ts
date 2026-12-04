@@ -87,6 +87,8 @@ export const leads = pgTable(
     /** Human-readable ID shown in UI — PROP-0001, auto-incrementing per org. */
     leadCode: text("lead_code").notNull(),
     assignedTo: uuid("assigned_to").references(() => users.id),
+    /** Operational assignment identity. Null until the maintaining transaction, and null when unassigned. */
+    assignmentEpisodeId: uuid("assignment_episode_id"),
     firstName: text("first_name").notNull(),
     lastName: text("last_name").notNull(),
     email: text("email"),
@@ -1048,6 +1050,91 @@ export const authRefreshSessions = pgTable(
     uniqueIndex("auth_refresh_sessions_token_hash_idx").on(table.tokenHash),
     index("auth_refresh_sessions_user_id_idx").on(table.userId),
     index("auth_refresh_sessions_expires_at_idx").on(table.expiresAt),
+  ],
+);
+
+export const leadFollowUpExceptions = pgTable(
+  "lead_follow_up_exceptions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id),
+    leadId: uuid("lead_id")
+      .notNull()
+      .references(() => leads.id),
+    assignmentEpisodeId: uuid("assignment_episode_id").notNull(),
+    createdBy: uuid("created_by").notNull(),
+    assignedToAtCreation: uuid("assigned_to_at_creation").notNull(),
+    reason: text("reason").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+    resolutionActor: text("resolution_actor"),
+    resolvedBy: uuid("resolved_by"),
+    resolutionReason: text("resolution_reason"),
+  },
+  (table) => [
+    check(
+      "lead_follow_up_exceptions_reason_check",
+      sql`(
+        char_length(${table.reason}) between 1 and 1000
+        and ${table.reason} = btrim(${table.reason}, chr(32) || chr(9) || chr(10) || chr(13) || chr(12) || chr(11))
+        and ${table.reason} ~ '[^[:space:]]'
+      ) is true`,
+    ),
+    check(
+      "lead_follow_up_exceptions_duration_check",
+      sql`(
+        extract(epoch from (${table.expiresAt} - ${table.createdAt})) >= 3600
+        and extract(epoch from (${table.expiresAt} - ${table.createdAt})) <= 604800
+        and mod(extract(epoch from (${table.expiresAt} - ${table.createdAt})), 3600) = 0
+      ) is true`,
+    ),
+    check(
+      "lead_follow_up_exceptions_resolution_check",
+      sql`(
+        (
+          ${table.resolvedAt} is null
+          and ${table.resolutionActor} is null
+          and ${table.resolvedBy} is null
+          and ${table.resolutionReason} is null
+        )
+        or (
+          ${table.resolvedAt} is not null
+          and ${table.resolutionActor} is not null
+          and ${table.resolutionReason} is not null
+          and ${table.createdAt} is not null
+          and ${table.expiresAt} is not null
+          and ${table.resolvedAt} >= ${table.createdAt}
+          and ${table.resolutionActor} in ('user', 'system')
+          and ${table.resolutionReason} in (
+            'reassigned',
+            'follow_up_scheduled',
+            'site_visit_scheduled',
+            'expired',
+            'status_changed',
+            'lead_archived'
+          )
+          and (
+            (${table.resolutionActor} = 'user' and ${table.resolvedBy} is not null)
+            or (${table.resolutionActor} = 'system' and ${table.resolvedBy} is null)
+          )
+          and (
+            ${table.resolutionReason} is distinct from 'expired'
+            or ${table.resolvedAt} >= ${table.expiresAt}
+          )
+        )
+      ) is true`,
+    ),
+    index("lead_follow_up_exceptions_lead_created_idx").on(
+      table.leadId,
+      table.createdAt.desc(),
+      table.id.desc(),
+    ),
+    uniqueIndex("lead_follow_up_exceptions_one_unresolved_uidx")
+      .on(table.leadId)
+      .where(sql`${table.resolvedAt} is null`),
   ],
 );
 

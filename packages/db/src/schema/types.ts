@@ -2,6 +2,7 @@ import type { InferInsertModel, InferSelectModel } from "drizzle-orm";
 import type {
   callRecords,
   leadActivities,
+  leadFollowUpExceptions,
   leads,
   organizations,
   projects,
@@ -21,6 +22,9 @@ export type NewUserRoleRecord = InferInsertModel<typeof userRoles>;
 
 export type Lead = InferSelectModel<typeof leads>;
 export type NewLead = InferInsertModel<typeof leads>;
+
+export type LeadFollowUpException = InferSelectModel<typeof leadFollowUpExceptions>;
+export type NewLeadFollowUpException = InferInsertModel<typeof leadFollowUpExceptions>;
 
 export type Project = InferSelectModel<typeof projects>;
 export type NewProject = InferInsertModel<typeof projects>;

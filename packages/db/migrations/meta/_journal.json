@@ -512,6 +512,13 @@
       "when": 1780632546760,
       "tag": "0072_calling_data_request_cap",
       "breakpoints": true
+    },
+    {
+      "idx": 73,
+      "version": "7",
+      "when": 1780632546761,
+      "tag": "0073_lead_follow_up_exceptions",
+      "breakpoints": true
     }
   ]
 }
