@@ -38,8 +38,12 @@ export function useColdLeads() {
 export function useUpdateLeadFollowUp(leadId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (payload: { nextFollowupAt: string; markComplete?: boolean }) =>
-      apiPatch(`/api/leads/${leadId}/follow-up`, payload),
+    mutationFn: (payload: {
+      nextFollowupAt: string;
+      markComplete?: boolean;
+      exceptionReason?: string;
+      exceptionDurationHours?: number;
+    }) => apiPatch(`/api/leads/${leadId}/follow-up`, payload),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["leads"] });
       void queryClient.invalidateQueries({ queryKey: ["leads", leadId] });

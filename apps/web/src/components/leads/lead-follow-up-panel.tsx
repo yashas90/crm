@@ -2,6 +2,7 @@
 
 import { useLeadFollowUpHistory, useUpdateLeadFollowUp } from "@/hooks/use-follow-ups";
 import { type SiteVisit, leadSiteVisitsParams, useSiteVisits } from "@/hooks/use-site-visits";
+import { apiGet } from "@/lib/apiClient";
 import { getErrorMessage } from "@/lib/errors";
 import { formatRelativeTime } from "@/lib/relative-time";
 import {
@@ -13,6 +14,7 @@ import { isEligibleUpcomingVisit, visitStart } from "@propninja/types/site-visit
 import { Button } from "@propninja/ui/button";
 import { Input } from "@propninja/ui/input";
 import { Label } from "@propninja/ui/label";
+import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
 type LeadFollowUpPanelProps = {
@@ -53,18 +55,44 @@ export function LeadFollowUpPanel({
   const [nextAt, setNextAt] = useState(toDatetimeLocalIst(nextFollowupAt));
   const [message, setMessage] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
-  const qualified = leadStatus === "qualified";
+  const [exceptionReason, setExceptionReason] = useState("");
+  const [exceptionHours, setExceptionHours] = useState("48");
+  const covered = leadStatus === "qualified" || leadStatus === "negotiation";
+  const exceptions = useQuery({
+    queryKey: ["leads", leadId, "follow-up-exceptions"],
+    queryFn: () =>
+      apiGet<{
+        currentException: {
+          reason: string;
+          expiresAt: string;
+        } | null;
+        items: Array<{
+          id: string;
+          reason: string;
+          createdAt: string;
+          expiresAt: string;
+          effective: boolean;
+          resolutionReason: string | null;
+        }>;
+      }>(`/api/leads/${leadId}/follow-up-exceptions`),
+    enabled: Boolean(leadId),
+  });
 
   async function saveFollowUp(markComplete: boolean) {
     if (!nextAt || updateFollowUp.isPending) return;
     setMessage(null);
     setSaved(false);
     try {
+      const hours = Number(exceptionHours);
       await updateFollowUp.mutateAsync({
         nextFollowupAt: parseDatetimeLocalAsIst(nextAt),
         markComplete,
+        ...(exceptionReason.trim()
+          ? { exceptionReason: exceptionReason.trim(), exceptionDurationHours: hours }
+          : {}),
       });
       setSaved(true);
+      void exceptions.refetch();
     } catch (error) {
       setMessage(getErrorMessage(error, "Could not save the follow-up."));
     }
@@ -130,14 +158,37 @@ export function LeadFollowUpPanel({
         )}
         <div className="space-y-1">
           <Label htmlFor="follow-up-exception">Exception reason</Label>
-          <Input id="follow-up-exception" value="" disabled placeholder="Not available" />
-          <p className="text-xs text-muted-foreground">
-            A durable exception record is not approved, so a reason cannot be saved.
-          </p>
+          <Input
+            id="follow-up-exception"
+            value={exceptionReason}
+            onChange={(event) => setExceptionReason(event.target.value)}
+            maxLength={1000}
+            placeholder="Required only when no future follow-up or visit"
+          />
+          <Label htmlFor="follow-up-hours">Duration (hours)</Label>
+          <Input
+            id="follow-up-hours"
+            type="number"
+            min={1}
+            max={168}
+            step={1}
+            value={exceptionHours}
+            onChange={(event) => setExceptionHours(event.target.value)}
+          />
+          {exceptions.data?.currentException ? (
+            <p className="text-xs text-muted-foreground">
+              Current exception expires{" "}
+              {formatDateTimeIst(exceptions.data.currentException.expiresAt, {
+                dateStyle: "medium",
+                timeStyle: "short",
+              })}
+              . {exceptions.data.currentException.reason}
+            </p>
+          ) : null}
         </div>
-        {qualified ? (
+        {covered ? (
           <p className="text-sm text-muted-foreground">
-            Completing this follow-up needs a future time or the upcoming visit.
+            Completing this follow-up needs a future time, an upcoming visit, or an exception.
           </p>
         ) : null}
         {message ? (

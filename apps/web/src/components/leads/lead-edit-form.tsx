@@ -87,6 +87,8 @@ export function LeadEditForm({ lead, onSuccess }: LeadEditFormProps) {
   const [projectId, setProjectId] = useState(lead.projectId ?? "");
   const [closeReason, setCloseReason] = useState("");
   const [closeReasonNote, setCloseReasonNote] = useState("");
+  const [exceptionReason, setExceptionReason] = useState("");
+  const [exceptionHours, setExceptionHours] = useState("48");
   const [error, setError] = useState<string | null>(null);
 
   const isTerminal = TERMINAL_STATUSES.includes(leadStatus as (typeof TERMINAL_STATUSES)[number]);
@@ -134,6 +136,12 @@ export function LeadEditForm({ lead, onSuccess }: LeadEditFormProps) {
               .filter(Boolean)
           : [],
         nextFollowupAt: nextFollowupAt ? parseDatetimeLocalAsIst(nextFollowupAt) : undefined,
+        ...(exceptionReason.trim()
+          ? {
+              exceptionReason: exceptionReason.trim(),
+              exceptionDurationHours: Number(exceptionHours),
+            }
+          : {}),
         estimatedValue: estimatedValue ? Number(estimatedValue) : undefined,
         projectId: projectId || null,
       }),
@@ -288,12 +296,31 @@ export function LeadEditForm({ lead, onSuccess }: LeadEditFormProps) {
           value={nextFollowupAt}
           onChange={(e) => setNextFollowupAt(e.target.value)}
         />
-        {leadStatus === "qualified" ? (
+        {leadStatus === "qualified" || leadStatus === "negotiation" ? (
           <p className="text-xs text-muted-foreground">
-            Qualifying this lead needs a future follow-up or an upcoming scheduled visit. Exception
-            reasons are not saved yet.
+            Qualifying or moving into negotiation needs a future follow-up, an upcoming visit, or an
+            exception reason.
           </p>
         ) : null}
+        <div className="space-y-2">
+          <Label htmlFor="exceptionReason">Exception reason</Label>
+          <Input
+            id="exceptionReason"
+            value={exceptionReason}
+            maxLength={1000}
+            onChange={(event) => setExceptionReason(event.target.value)}
+          />
+          <Label htmlFor="exceptionHours">Exception hours</Label>
+          <Input
+            id="exceptionHours"
+            type="number"
+            min={1}
+            max={168}
+            step={1}
+            value={exceptionHours}
+            onChange={(event) => setExceptionHours(event.target.value)}
+          />
+        </div>
       </div>
       <div className="space-y-2">
         <Label htmlFor="estimatedValue">Estimated value (₹)</Label>

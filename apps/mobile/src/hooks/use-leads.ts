@@ -414,8 +414,12 @@ export function useUpdateLeadFollowUp(leadId: string) {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: (payload: { nextFollowupAt: string; markComplete?: boolean }) =>
-      apiPatch(`/api/leads/${leadId}/follow-up`, payload),
+    mutationFn: (payload: {
+      nextFollowupAt: string;
+      markComplete?: boolean;
+      exceptionReason?: string;
+      exceptionDurationHours?: number;
+    }) => apiPatch(`/api/leads/${leadId}/follow-up`, payload),
     onMutate: async (payload) => {
       await queryClient.cancelQueries({ queryKey: ["leads"] });
       const previousInfinite = queryClient.getQueriesData<InfiniteLeadsData>({

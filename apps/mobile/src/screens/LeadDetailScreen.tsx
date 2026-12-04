@@ -120,6 +120,7 @@ export function LeadDetailScreen({ route, navigation }: Props) {
   const [scheduleVisitVisible, setScheduleVisitVisible] = useState(false);
   const [selectedVisit, setSelectedVisit] = useState<SiteVisit | null>(null);
   const [followUpAt, setFollowUpAt] = useState<string | null>(null);
+  const [exceptionReason, setExceptionReason] = useState("");
   const [savedToast, setSavedToast] = useState<string | null>(null);
   const [editVisible, setEditVisible] = useState(false);
   const [whatsappSheetVisible, setWhatsappSheetVisible] = useState(false);
@@ -520,9 +521,15 @@ export function LeadDetailScreen({ route, navigation }: Props) {
           <View style={styles.followUpCard}>
             <Text style={styles.followUpTitle}>Schedule follow-up</Text>
             <Text style={styles.followUpHint}>
-              A qualified lead needs a future follow-up or an upcoming scheduled visit. Exception
-              reasons are not saved yet.
+              Qualified and negotiation leads need a future follow-up, an upcoming visit, or an
+              exception reason. Duration defaults to 48 hours.
             </Text>
+            <TextInput
+              value={exceptionReason}
+              onChangeText={setExceptionReason}
+              placeholder="Exception reason"
+              style={styles.followUpHint}
+            />
             <FollowUpQuickPicker
               value={followUpAt ?? lead.nextFollowupAt}
               onChange={(iso) => {
@@ -541,7 +548,12 @@ export function LeadDetailScreen({ route, navigation }: Props) {
                   return;
                 }
                 updateFollowUp.mutate(
-                  { nextFollowupAt: iso },
+                  {
+                    nextFollowupAt: iso,
+                    ...(exceptionReason.trim()
+                      ? { exceptionReason: exceptionReason.trim(), exceptionDurationHours: 48 }
+                      : {}),
+                  },
                   {
                     onError: (err) =>
                       Alert.alert(
