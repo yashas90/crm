@@ -1,5 +1,32 @@
 # CRM Development Changelog
 
+## 2026-12-04 — Phase 3B follow-up enforcement
+
+Branch: `phase-3b-follow-up-management`.
+
+### Changed
+
+- Qualified leads need a future follow-up or an upcoming scheduled visit when they are qualified and when a follow-up is completed
+- Existing qualified leads missing that next action can be reviewed without blocking other workflows
+- Exception text is rejected until a durable record is approved
+
+### Not in this change
+
+- Schema, Phase 3C, production deployment, or a new refresh rate-limit threshold
+
+## 2026-12-04 — Phase 3A conditional development acceptance
+
+Branch: `phase-3b-follow-up-management`, created from `6b10b5a9ddb3bd6833fc3746976a162fb74235bc`.
+
+### Recorded
+
+- Management accepted Phase 3A for continued local development only
+- Production release blockers stay open, including refresh rate-limit policy and the misnamed Phase 3A screenshot frames
+
+### Not in this change
+
+- Production deployment, push, or merge
+
 ## 2026-12-03 — Phase 3A lead workspace implementation
 
 Branch: `phase-3-lead-management`.
