@@ -182,4 +182,15 @@ describe("leads URL filters", () => {
     expect(query.assignedTo).toBe("user-1");
     expect(query.excludeDuplicates).toBe("true");
   });
+
+  it("requests the missing-next-action review without a conflicting stage status", () => {
+    const filters = { ...defaultLeadsUrlFilters(), missingNextAction: true };
+    const params = buildLeadsSearchParams(filters, { scope: "all", stage: "active" });
+    expect(params).toContain("review=missing-next-action");
+
+    const query = leadsFiltersToQuery(filters, { scope: "all", stage: "qualified" });
+    expect(query.missingNextAction).toBe("true");
+    expect(query.status).toBeUndefined();
+    expect(query.activeOnly).toBeUndefined();
+  });
 });
