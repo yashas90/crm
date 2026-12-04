@@ -1,10 +1,12 @@
 # Phase 3A acceptance closure
 
-Current recommendation: **PHASE 3A PARTIALLY IMPLEMENTED**
+Current recommendation: **PHASE 3A READY FOR CONDITIONAL DEVELOPMENT ACCEPTANCE**
 
 Phase 3A is not marked accepted. Phase 3B and Phase 3C were not started.
 
-The sections below are the earlier closure. Current requirement status, screenshots, and measurements are in `18_PRODUCT_REQUIREMENTS_COMPLETENESS.md`.
+The current security gate, role checks, and regression results are in `19_FINAL_SECURITY_AND_ACCEPTANCE_GATE.md`. Requirement status remains in `18_PRODUCT_REQUIREMENTS_COMPLETENESS.md`.
+
+The sections below are the earlier closure. Where they say manager and agent sessions or screenshots were absent, the 2026-12-04 recovery supersedes that statement.
 
 ## Earlier closure
 

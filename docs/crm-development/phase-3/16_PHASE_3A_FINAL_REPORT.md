@@ -1,12 +1,14 @@
 # Phase 3A final report
 
-Recommendation: **PHASE 3A PARTIALLY IMPLEMENTED**
+Recommendation: **PHASE 3A READY FOR CONDITIONAL DEVELOPMENT ACCEPTANCE**
 
-Phase 3A is not accepted. Phase 3B and Phase 3C are not started.
+Phase 3A is not management-accepted. Phase 3B and Phase 3C are not started.
 
-The 2026-12-03 closure below recorded the duplicate-id rule and the missing visual and volume evidence. Later commits on this branch corrected site-visit error display, added authorized summary metrics, a customer overview, note validation, and mobile visit loading and error states. Admin browser evidence, screenshots, and the 1,000 and 10,000 lead measurements are in `18_PRODUCT_REQUIREMENTS_COMPLETENESS.md`.
+The 2026-12-04 recovery is recorded in `19_FINAL_SECURITY_AND_ACCEPTANCE_GATE.md`. The rate-limit correction is in `9536c6a`. Verified sessions skip the anonymous IP limit. Unverified cookies and bearer tokens still consume it. Administrator, manager, and agent browser checks were completed on the isolated app. The timeline ordering test passed.
 
-Signed-in manager and agent browser sessions were not repeated in that later pass. Native mobile was not launched. 100,000 leads were not loaded.
+Native mobile runtime, the 100,000-lead benchmark, a Linux standalone build, the full monorepo test suite, and concurrent production-like load were not run. Those remain production release checks for a management decision. They are not waived.
+
+The 2026-12-03 closure below recorded the duplicate-id rule and the evidence available at that time. Later commits corrected site-visit error display, added authorized summary metrics, a customer overview, note validation, and mobile visit loading and error states.
 
 ## Earlier closure
 

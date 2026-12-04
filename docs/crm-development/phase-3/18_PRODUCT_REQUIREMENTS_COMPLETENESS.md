@@ -1,6 +1,6 @@
 # Phase 3A product requirements completeness
 
-Status: **PHASE 3A PARTIALLY IMPLEMENTED**
+Status: **PHASE 3A READY FOR CONDITIONAL DEVELOPMENT ACCEPTANCE**
 
 Phase 3A is not management-accepted. Phase 3B and Phase 3C were not started. No schema or migration was added.
 
@@ -10,12 +10,12 @@ Starting HEAD: `55f6124709e6891215234d9231d1a59596a214dd` on `phase-3-lead-manag
 
 - Existing implementation: header and tab both call `GET /api/site-visits`.
 - Cause: a failed list, including the anonymous 100/minute limit applied to a signed-in cookie, was rendered as zero visits. The tab also used a different page size from the header, so the two queries did not share one result.
-- Change: both use `leadSiteVisitsParams` (`leadId`, page size 50). The tab shows loading, the error with retry, or the returned rows. A present `propninja_auth` cookie is not counted as anonymous traffic. Agent visit rows stay limited to that agent's own visits.
+- Change: both use `leadSiteVisitsParams` (`leadId`, page size 50). The tab shows loading, the error with retry, or the returned rows. Only a verified access token skips the anonymous IP limit. An unverified cookie or bearer token still consumes that limit. Agent visit rows stay limited to that agent's own visits.
 - Files: `apps/api/src/middleware/rateLimit.ts`, `apps/web/src/hooks/use-site-visits.ts`, `apps/web/src/components/site-visits/lead-site-visits-panel.tsx`, `apps/web/src/components/leads/lead-engagement-summary.tsx`.
-- Web: Implemented and verified. Admin on the Horizon Heights lead saw "Site visit booked" and "1 visit(s) for this lead".
+- Web: Implemented and verified after the rate-limit correction. Admin and the manager, on the same Horizon Heights lead, each saw "Site visit booked" together with "1 visit(s) for this lead". The agent's own lead showed no booked visit and "0 visit(s) for this lead".
 - Mobile: Implemented but runtime unverified. The visits tab distinguishes loading and error from an empty list.
 - API: Existing and verified by route tests for admin, manager, and agent filters.
-- Tests: API 35 passed across the rate-limit, site-visit, duplicate, notes, scheduler, and lock files. Web 5 passed. Database safety script 21 passed. Mobile API isolation 6 passed. `pnpm lint` exited 0 with existing web warnings. `tsc --noEmit` exited 0 for types, database, API, web, and mobile. The full `pnpm test` suite was not run.
+- Tests on 2026-12-04: API 50 passed, web 4 passed, database safety 21 passed, mobile API isolation 6 passed. `pnpm lint` exited 0 with 44 existing web warnings. `tsc --noEmit` exited 0 for types, database, API, web, and mobile. The full `pnpm test` suite was not run.
 - Limitation: completed and cancelled rows are shown when the API returns them. Confirmation and attribution rules were not changed.
 
 ## Lead command centre
@@ -34,7 +34,7 @@ Starting HEAD: `55f6124709e6891215234d9231d1a59596a214dd` on `phase-3-lead-manag
 - Existing implementation: detail page, activity timeline, notes `POST /api/leads/:id/notes`, follow-ups, calls, and site visits.
 - Change: a customer overview for status, owner, source, project, next action, and location. Notes require text, ignore a second submit while saving, and show a save error. Timeline events are ordered by stored timestamp, then id. Timeline colors use theme tokens.
 - Files: `apps/web/src/app/(dashboard)/leads/[id]/page.tsx`, `apps/web/src/components/leads/lead-activity-timeline.tsx`.
-- Web: Implemented and verified for the overview, note helper, and site-visit section in the admin session. Timeline ordering was not exercised with a reversed fixture.
+- Web: Implemented and verified for the overview, note helper, and site-visit section. The timeline test renders a reversed fixture and the same fixture again. Newest time comes first. Equal timestamps break by id. The second render matches the first.
 - Mobile: Existing notes already refuse an empty or in-flight save. Site-visit loading and error states were added and not run on a device.
 - API: Existing. No new timeline table. Events are the lead's stored activities plus the existing section queries.
 - Limitation: history that was never stored is not invented. Campaign detail stays in the existing ad panel. The calls chart remains a dynamic import.
@@ -43,9 +43,9 @@ Starting HEAD: `55f6124709e6891215234d9231d1a59596a214dd` on `phase-3-lead-manag
 
 - Existing implementation: 409 `LEAD_DUPLICATE_PHONE`, and `existingLeadId` only when `canViewLead` allows it.
 - Change: none in this batch. The duplicate form link remains.
-- Web: Existing. Not re-tested with a new duplicate submit in this pass.
-- API: Anonymous `GET` of a lead returned 401. Admin login during the benchmark returned 200. A repeated manager and agent login script was blocked by workstation antivirus, so those two live calls were not repeated. Route tests still cover the site-visit role filter.
-- Limitation: this pass did not complete separate signed-in manager and agent browser sessions.
+- Web: Existing. A new duplicate submit was not repeated in the 2026-12-04 recovery. The 409 contract test passed.
+- API: Anonymous requests without a verified token receive 401 and consume the anonymous limit. Admin saw 100 leads and 0 own leads. The manager saw the same 100 and 0, which is the existing org-wide manager view, not a team restriction. Agent One saw 34 and 34. Opening another agent's lead showed "Lead not found." The assigned lead opened with overview, notes validation, and timeline.
+- Limitation: no teams table was added. Manager visibility was not narrowed.
 
 ## Performance
 
