@@ -574,6 +574,8 @@ export default function LeadDetailPage() {
 
           <LeadFollowUpPanel
             leadId={leadId}
+            customerName={`${lead.firstName} ${lead.lastName ?? ""}`.trim()}
+            leadStatus={lead.leadStatus}
             lastContactedAt={lead.lastContactedAt}
             nextFollowupAt={lead.nextFollowupAt ?? null}
             followUpCount={lead.followUpCount ?? 0}

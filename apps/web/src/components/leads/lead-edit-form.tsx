@@ -288,6 +288,12 @@ export function LeadEditForm({ lead, onSuccess }: LeadEditFormProps) {
           value={nextFollowupAt}
           onChange={(e) => setNextFollowupAt(e.target.value)}
         />
+        {leadStatus === "qualified" ? (
+          <p className="text-xs text-muted-foreground">
+            Qualifying this lead needs a future follow-up or an upcoming scheduled visit. Exception
+            reasons are not saved yet.
+          </p>
+        ) : null}
       </div>
       <div className="space-y-2">
         <Label htmlFor="estimatedValue">Estimated value (₹)</Label>

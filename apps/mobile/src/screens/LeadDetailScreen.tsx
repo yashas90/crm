@@ -519,6 +519,10 @@ export function LeadDetailScreen({ route, navigation }: Props) {
 
           <View style={styles.followUpCard}>
             <Text style={styles.followUpTitle}>Schedule follow-up</Text>
+            <Text style={styles.followUpHint}>
+              A qualified lead needs a future follow-up or an upcoming scheduled visit. Exception
+              reasons are not saved yet.
+            </Text>
             <FollowUpQuickPicker
               value={followUpAt ?? lead.nextFollowupAt}
               onChange={(iso) => {
@@ -1380,6 +1384,11 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: "800",
     textTransform: "uppercase",
+    marginBottom: spacing.sm,
+  },
+  followUpHint: {
+    color: colors.textMuted,
+    fontSize: 12,
     marginBottom: spacing.sm,
   },
   scheduleVisitBtn: {

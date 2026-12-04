@@ -1,12 +1,15 @@
 "use client";
 
 import { useLeadFollowUpHistory, useUpdateLeadFollowUp } from "@/hooks/use-follow-ups";
+import { type SiteVisit, leadSiteVisitsParams, useSiteVisits } from "@/hooks/use-site-visits";
+import { getErrorMessage } from "@/lib/errors";
 import { formatRelativeTime } from "@/lib/relative-time";
 import {
   formatDateTimeIst,
   parseDatetimeLocalAsIst,
   toDatetimeLocalIst,
 } from "@propninja/types/ist";
+import { isEligibleUpcomingVisit, visitStart } from "@propninja/types/site-visit-tracking";
 import { Button } from "@propninja/ui/button";
 import { Input } from "@propninja/ui/input";
 import { Label } from "@propninja/ui/label";
@@ -14,27 +17,57 @@ import { useState } from "react";
 
 type LeadFollowUpPanelProps = {
   leadId: string;
+  customerName: string;
+  leadStatus: string;
   lastContactedAt: string | null;
   nextFollowupAt: string | null;
   followUpCount?: number;
 };
 
+function upcomingVisit(leadId: string, visits: SiteVisit[] | undefined) {
+  return (visits ?? []).find((visit) =>
+    isEligibleUpcomingVisit(
+      {
+        leadId: visit.leadId,
+        status: visit.status,
+        visitDate: visit.visitDate,
+        visitTime: visit.visitTime,
+      },
+      leadId,
+    ),
+  );
+}
+
 export function LeadFollowUpPanel({
   leadId,
+  customerName,
+  leadStatus,
   lastContactedAt,
   nextFollowupAt,
   followUpCount = 0,
 }: LeadFollowUpPanelProps) {
   const updateFollowUp = useUpdateLeadFollowUp(leadId);
   const { data: history } = useLeadFollowUpHistory(leadId);
+  const visits = useSiteVisits(leadSiteVisitsParams(leadId));
+  const eligible = upcomingVisit(leadId, visits.data?.items);
   const [nextAt, setNextAt] = useState(toDatetimeLocalIst(nextFollowupAt));
+  const [message, setMessage] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
+  const qualified = leadStatus === "qualified";
 
   async function saveFollowUp(markComplete: boolean) {
-    if (!nextAt) return;
-    await updateFollowUp.mutateAsync({
-      nextFollowupAt: parseDatetimeLocalAsIst(nextAt),
-      markComplete,
-    });
+    if (!nextAt || updateFollowUp.isPending) return;
+    setMessage(null);
+    setSaved(false);
+    try {
+      await updateFollowUp.mutateAsync({
+        nextFollowupAt: parseDatetimeLocalAsIst(nextAt),
+        markComplete,
+      });
+      setSaved(true);
+    } catch (error) {
+      setMessage(getErrorMessage(error, "Could not save the follow-up."));
+    }
   }
 
   return (
@@ -42,7 +75,7 @@ export function LeadFollowUpPanel({
       <div>
         <h3 className="text-sm font-semibold">Follow-up</h3>
         <p className="text-xs text-muted-foreground">
-          {followUpCount} completed follow-up{followUpCount === 1 ? "" : "s"}
+          {customerName} · {leadStatus.replaceAll("_", " ")} · {followUpCount} completed
         </p>
       </div>
 
@@ -69,19 +102,65 @@ export function LeadFollowUpPanel({
           id="next-followup"
           type="datetime-local"
           value={nextAt}
-          onChange={(e) => setNextAt(e.target.value)}
+          onChange={(event) => {
+            setNextAt(event.target.value);
+            setSaved(false);
+          }}
         />
+        {eligible ? (
+          <div className="space-y-2">
+            <p className="text-sm text-muted-foreground">
+              Upcoming visit {eligible.visitDate} {eligible.visitTime} can satisfy a qualified lead.
+            </p>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                const start = visitStart(eligible.visitDate, eligible.visitTime);
+                setNextAt(toDatetimeLocalIst(start.toISOString()));
+                setSaved(false);
+              }}
+            >
+              Use upcoming visit
+            </Button>
+          </div>
+        ) : (
+          <p className="text-sm text-muted-foreground">No upcoming scheduled visit on this lead.</p>
+        )}
+        <div className="space-y-1">
+          <Label htmlFor="follow-up-exception">Exception reason</Label>
+          <Input id="follow-up-exception" value="" disabled placeholder="Not available" />
+          <p className="text-xs text-muted-foreground">
+            A durable exception record is not approved, so a reason cannot be saved.
+          </p>
+        </div>
+        {qualified ? (
+          <p className="text-sm text-muted-foreground">
+            Completing this follow-up needs a future time or the upcoming visit.
+          </p>
+        ) : null}
+        {message ? (
+          <p role="alert" className="text-sm text-destructive">
+            {message}
+          </p>
+        ) : null}
+        {saved ? <p className="text-sm text-emerald-700 dark:text-emerald-300">Saved.</p> : null}
         <div className="flex flex-wrap gap-2">
           <Button
             size="sm"
             variant="secondary"
             onClick={() => void saveFollowUp(false)}
-            disabled={!nextAt}
+            disabled={!nextAt || updateFollowUp.isPending}
           >
-            Save
+            {updateFollowUp.isPending ? "Saving..." : "Save"}
           </Button>
-          <Button size="sm" onClick={() => void saveFollowUp(true)} disabled={!nextAt}>
-            Mark done + set next
+          <Button
+            size="sm"
+            onClick={() => void saveFollowUp(true)}
+            disabled={!nextAt || updateFollowUp.isPending}
+          >
+            {updateFollowUp.isPending ? "Saving..." : "Mark done + set next"}
           </Button>
         </div>
       </div>

@@ -42,6 +42,8 @@ export type LeadsUrlFilters = LeadsAdvancedFilters & {
   importBatchLabel: string;
   /** Inactivity threshold (days) when scope is SLA. */
   slaInactiveDays: number;
+  /** Qualified leads with no future follow-up and no upcoming visit. */
+  missingNextAction: boolean;
 };
 
 export const defaultLeadsUrlFilters = (): LeadsUrlFilters => ({
@@ -60,6 +62,7 @@ export const defaultLeadsUrlFilters = (): LeadsUrlFilters => ({
   importBatchId: "",
   importBatchLabel: "",
   slaInactiveDays: SLA_DEFAULT_INACTIVE_DAYS,
+  missingNextAction: false,
 });
 
 /** Filters applied after CSV import — show the upload batch, no source/date filters. */
@@ -134,6 +137,7 @@ export function parseLeadsSearchParams(params: URLSearchParams): LeadsUrlFilters
     importBatchId: params.get("import_batch") ?? "",
     importBatchLabel: params.get("import_batch_label") ?? "",
     slaInactiveDays: parseSlaInactiveDays(params.get("inactive_days")),
+    missingNextAction: params.get("review") === "missing-next-action",
   };
 }
 
@@ -192,6 +196,7 @@ export function buildLeadsSearchParams(
       params.set("import_batch_label", filters.importBatchLabel.trim());
     }
   }
+  if (filters.missingNextAction) params.set("review", "missing-next-action");
 
   if (scope === "sla") {
     params.set("inactive_days", String(filters.slaInactiveDays || SLA_DEFAULT_INACTIVE_DAYS));
@@ -325,7 +330,9 @@ export function leadsFiltersToQuery(
   const hasSearch = Boolean(filters.search.trim());
   // Phone / name lookup must not stay trapped on Active (excludes New, NA, won, lost).
   const stageParams =
-    !hasSearch && scopeUsesStageFilters(scope) ? stageToQueryParams(stage, scope) : {};
+    !hasSearch && !filters.missingNextAction && scopeUsesStageFilters(scope)
+      ? stageToQueryParams(stage, scope)
+      : {};
   const base = leadsBaseFiltersToQuery(filters, options);
 
   return {
@@ -337,6 +344,7 @@ export function leadsFiltersToQuery(
     followUpDueBefore: stageParams.followUpDueBefore,
     followUpDueAfter: stageParams.followUpDueAfter,
     orderByFollowUp: stageParams.orderByFollowUp,
+    missingNextAction: filters.missingNextAction ? "true" : undefined,
     page: String(options?.page ?? 1),
     pageSize: String(options?.pageSize ?? DEFAULT_LEADS_PAGE_SIZE),
     ...advancedFiltersToFlatApiParams(filters),

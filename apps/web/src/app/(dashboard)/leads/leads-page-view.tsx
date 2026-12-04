@@ -365,6 +365,11 @@ export function LeadsPageView() {
         isLoading={scopeCountsLoading}
         onScopeChange={setScope}
         onStageChange={setStage}
+        reviewSelected={filters.missingNextAction}
+        reviewCount={tabCounts.data?.stage.needsFollowUpReview}
+        onReviewChange={(selected) =>
+          setFilters((current) => ({ ...current, missingNextAction: selected }))
+        }
       />
 
       <LeadsListFilters

@@ -13,6 +13,9 @@ type LeadWorkspaceMetricsProps = {
   isLoading?: boolean;
   onScopeChange: (scope: LeadsScope) => void;
   onStageChange: (stage: LeadsStage) => void;
+  reviewSelected?: boolean;
+  reviewCount?: number;
+  onReviewChange?: (selected: boolean) => void;
 };
 
 type Metric = {
@@ -31,6 +34,9 @@ export function LeadWorkspaceMetrics({
   isLoading = false,
   onScopeChange,
   onStageChange,
+  reviewSelected = false,
+  reviewCount,
+  onReviewChange,
 }: LeadWorkspaceMetricsProps) {
   const stageScope = scopeUsesStageFilters(scope) ? scope : "all";
 
@@ -96,6 +102,25 @@ export function LeadWorkspaceMetrics({
           </span>
         </button>
       ))}
+      {onReviewChange ? (
+        <button
+          type="button"
+          aria-pressed={reviewSelected}
+          onClick={() => onReviewChange(!reviewSelected)}
+          className={cn(
+            "rounded-xl border bg-card px-4 py-3 text-left shadow-sm transition-colors",
+            "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+            reviewSelected ? "border-primary" : "border-border hover:bg-muted/40",
+          )}
+        >
+          <span className="block text-xs font-medium uppercase tracking-wide text-muted-foreground">
+            Needs next action
+          </span>
+          <span className="mt-1 block text-2xl font-semibold tabular-nums text-foreground">
+            {isLoading || reviewCount === undefined ? "—" : reviewCount.toLocaleString("en-IN")}
+          </span>
+        </button>
+      ) : null}
     </div>
   );
 }

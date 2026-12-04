@@ -127,6 +127,7 @@ export type LeadsQueryParams = {
   followUpDueBefore?: string;
   followUpDueAfter?: string;
   orderByFollowUp?: string;
+  missingNextAction?: string;
   page?: string;
   pageSize?: string;
 };
@@ -186,6 +187,7 @@ export type LeadStageCounts = {
   scheduled: number;
   overdue: number;
   eoi: number;
+  needsFollowUpReview?: number;
 };
 
 export type { LeadScopeCounts } from "@/lib/leads-scope";
