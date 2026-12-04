@@ -51,14 +51,18 @@ Recorded from the Phase 3 instruction. Historical option text above is unchanged
 | D-COMM-03 | Keep Meta WhatsApp. Do not add a provider | Inbox and automation scale stay on their own IDs |
 | D-AI-02 | Suggestions and drafts need a person. No autonomous material action | Provider and recording consent |
 
-## Approved for a future Phase 3B batch, not implemented
+## Phase 3A conditional development acceptance
 
-There is no separate decision ID for follow-ups. The earlier proposal that a manager must approve an exception is superseded.
+Management accepted Phase 3A for continued local development on 2026-12-04 at commit `6b10b5a9ddb3bd6833fc3746976a162fb74235bc` on `phase-3-lead-management`. Production deployment is not authorized. The production release blockers in `product-roadmap/RELEASE_BLOCKERS.md` stay open.
+
+## Phase 3B follow-up rulings
+
+There is no separate decision ID for follow-ups. The earlier proposal that a manager must approve an exception is superseded. Local implementation is recorded in `phase-3b/`. Exception storage is not approved.
 
 - Active qualified leads need a valid next action or a recorded exception.
 - Enforce that rule when a lead is qualified and when a follow-up is completed.
 - An upcoming scheduled site visit counts as a valid next action.
-- A sales executive may record an exception reason. Manager approval is not required.
+- A sales executive may enter an exception reason. Manager approval is not required. The reason is not saved until a durable record is approved.
 - Existing leads without a follow-up are listed for review. Unrelated existing workflows stay available.
 
 ## Approved for a future Phase 3C batch, not implemented

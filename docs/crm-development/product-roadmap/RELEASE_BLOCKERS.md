@@ -18,3 +18,18 @@ Production deployment is not authorized. These items stay open until evidence ex
 - No marketplace connection.
 - Historical migrations are immutable.
 - Feature-branch push can start `.github/workflows/ci.yml` (test and build, not hosting deploy). Push still needs explicit approval (`phase-2.1/03_CI_READINESS.md`).
+
+## Phase 3 production release blockers
+
+Management's conditional acceptance of Phase 3A does not close these. They remain open after Phase 3B as well.
+
+| Item | Status |
+|------|--------|
+| Native mobile runtime and visual verification | Open. Jest API-isolation tests are not native evidence |
+| 100,000-lead benchmark | Open. Not run |
+| Linux standalone build | Open. Same as RB-01 |
+| Full monorepo regression suite | Open. Focused suites are not a full `pnpm test` |
+| Concurrent production-like load testing | Open. Not run |
+| Refresh endpoint rate-limit policy | Open. No new threshold was added |
+| Final integrated screenshot evidence | Open. Phase 3A frames include misnamed and emulation artifacts. See `phase-3/screenshots/final-acceptance/README.md` |
+| Final live duplicate-form verification | Open. The 409 contract test is not a live form submission |

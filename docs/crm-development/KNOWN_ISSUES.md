@@ -18,6 +18,8 @@ Synced with Phase 0.1 errata. Prefer this list for active engineering; full risk
 | KI-09 | Repo-wide CRLF / mobile android Biome lint | Fixed | Phase 1C: ignore Expo `android`/`ios` trees; `pnpm lint` exit 0 |
 | KI-10 | Windows `next build` standalone symlink `EPERM` | Medium | Still blocked locally; Linux CI workflow prepared (needs push) |
 | KI-11 | Unsigned portal/webhook ingest in local dev without secret | Low | Deferred; signature verification preserved when secrets configured |
+| KI-12 | Refresh endpoint has no dedicated rate limit | Medium | Existing gap. Do not invent a threshold. Production release blocker |
+| KI-13 | Qualified-lead exception reason has no durable column | Open | Phase 3B rejects the text. Schema proposal is in `phase-3b/04_SCHEMA_AND_POLICY_DECISIONS.md`. Do not store it in notes |
 
 ## Closed / superseded
 

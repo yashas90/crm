@@ -4,8 +4,8 @@
 - 3A duplicate visibility: implemented at `7bcb034`.
 - 3A site-visit visibility, lead summary metrics, customer overview, notes, and mobile visit states: implemented after `55f6124`. See `18_PRODUCT_REQUIREMENTS_COMPLETENESS.md`.
 - 3A list, detail, notes, round-robin, SLA, and status rules: reused.
-- 3A result: ready for conditional development acceptance. Not management-accepted. Security correction `9536c6a`, role browser checks, and the timeline test are recorded in `19_FINAL_SECURITY_AND_ACCEPTANCE_GATE.md`.
-- 3A production checks still open: native mobile, 100,000 leads, Linux standalone build, full test suite, and concurrent load. Not waived.
-- 3B and 3C policies: approved for later batches and not implemented.
-- Schema: none.
-- Acceptance: not granted.
+- 3A result: management granted conditional development acceptance on 2026-12-04 at `6b10b5a9ddb3bd6833fc3746976a162fb74235bc`. That acceptance is local development only. It is not a production release.
+- 3A production checks still open: native mobile, 100,000 leads, Linux standalone build, full test suite, concurrent load, refresh rate-limit policy, final integrated screenshots, and final live duplicate-form verification. Not waived.
+- 3B: local implementation is on `phase-3b-follow-up-management`. See `phase-3b/PROGRESS.md`. Phase 3C is not started.
+- Schema: none added in 3A or 3B. Exception persistence still needs a separate approval.
+- Production acceptance: not granted.

@@ -1,6 +1,6 @@
 # Phase 3B follow-up policy proposal
 
-Not implemented. Management has approved the shorter policy in `16_BUSINESS_DECISION_REGISTER.md` for a future batch. The line below that required manager approval is superseded. Do not build it during Phase 3A closure.
+Superseded for implementation by `docs/crm-development/phase-3b/`. Management authorized local Phase 3B work on 2026-12-04. The approved enforcement status is `qualified` only. An upcoming visit must be `scheduled` or `reminder_sent` and strictly in the future. A completed visit does not qualify. Exception text is not stored until a schema is approved. The bullets below are the original proposal and are not the implementation.
 
 Management approved the objective: active qualified leads need a follow-up, with exceptions. The existing task and `nextFollowupAt` fields are enough. Do not add a second follow-up table.
 

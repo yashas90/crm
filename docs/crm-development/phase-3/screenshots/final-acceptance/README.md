@@ -23,11 +23,13 @@ Lead detail was opened again on 2026-12-04. Contact digits in the stored detail 
 
 | File | Theme | Width | Screen |
 |------|-------|-------|--------|
-| `manager-leads-light-1440.png` | Light | 1440 | Manager lead inbox |
-| `manager-detail-light-1440.png` | Light | 1440 | Manager customer detail. Capture includes a side-by-side emulation artifact. Phone digits are masked. |
-| `manager-site-visits-light-1440.png` | Light | 1440 | Manager site-visit area. Same capture artifact. The visit row is visible and the phone is masked. |
-| `admin-site-visits-light-1440.png` | Dark | 1440 | Admin detail scrolled to follow-up and ownership. It does not show the visit tab. The visit tab was confirmed in the page text. |
-| `agent-detail-light.png` | Light | 941 | Agent customer detail for an assigned lead. Narrow viewport. Phone digits are masked. |
+| `manager-leads-light-1440.png` | Light | 1440 | Manager lead inbox. Filename matches a light 1440 inbox frame. |
+| `manager-detail-light-1440.png` | Mixed | 1440 | Filename says a light manager detail frame. The pixels are a side-by-side device-emulation duplicate, not one clean product frame. Phone digits are masked. No replacement was captured. |
+| `manager-site-visits-light-1440.png` | Mixed | 1440 | Filename says a light site-visit frame. The pixels contain the same side-by-side emulation duplicate. A visit row is visible and the phone is masked. No clean replacement was captured. |
+| `admin-site-visits-light-1440.png` | Dark | 1440 | Filename says light and site visits. The pixels are a dark follow-up and ownership frame. They do not show the visit tab. No replacement was captured. |
+| `agent-detail-light.png` | Light | 941 | Filename says a light detail frame. The pixels are a narrow 941×1016 viewport, not a desktop visit tab and not a native phone capture. Phone digits are masked. The frame shows Agent One and a "Return to admin" control. |
+
+These four filenames are misleading relative to the pixels. The twelve inbox files above are the frames whose names match the capture. Do not treat the emulation or misnamed frames as replacement evidence.
 
 The inbox frames above do not show phone numbers.
 

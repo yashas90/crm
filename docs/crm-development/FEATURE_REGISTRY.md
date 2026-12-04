@@ -14,7 +14,8 @@ Do not fork a second full matrix here. When implementing a phase:
 | LEAD-006 | Duplicate create still returns 409 `LEAD_DUPLICATE_PHONE`. `details.existingLeadId` is added only when `canViewLead` is true. No merge. |
 | LEAD-001 | List, filters, counts, and detail stay on the existing routes. Summary metrics use the existing tab counts. |
 | LEAD site visits | A failed visit list is an error with retry, not an empty list. Signed-in web cookies are not counted on the anonymous IP limit. |
-| D-LEAD-08 / follow-ups | Policies are approved for later batches and are not built. Phase 3A closure did not add schema or enforcement. |
+| D-LEAD-08 | Existing first-contact SLA is unchanged. The 30-minute escalation is still Phase 3C and is not built. |
+| Follow-ups | Phase 3B enforces a next action for `qualified` leads at qualification and follow-up completion. Exception text is rejected until a schema is approved. |
 
 ## Phase 2.1 notes
 
