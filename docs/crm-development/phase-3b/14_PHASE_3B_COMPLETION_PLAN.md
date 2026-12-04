@@ -1,43 +1,37 @@
 # Phase 3B completion plan
 
-Status: **PHASE 3B EXACT SCHEMA APPROVAL REQUIRED**
+Status: **PHASE 3B FINAL SCHEMA READY FOR MANAGEMENT APPROVAL**
 
-Do not start this work until management approves the exact table in `12_EXACT_SCHEMA_APPROVAL_PROPOSAL.md` and the lifecycle in `13_EXCEPTION_LIFECYCLE_AND_CONCURRENCY_DESIGN.md`. This batch does not implement it.
+Do not start the work in this file until management approves the SQL in `15_FINAL_SCHEMA_APPROVAL_CANDIDATE.md`. This batch does not implement it.
 
-## What the shipped code still does
+## Shipped code that stays until that approval
 
-- Covered status is only `lead_status = qualified`. `negotiation` is not enforced.
+- Enforcement covers only `qualified`.
 - A nonblank `exceptionReason` returns `EXCEPTION_NOT_SUPPORTED` and is not stored.
-- Review is `missingNextAction` for qualified leads with no future follow-up and no eligible visit.
-- `updateFollowUp` locks the lead row. Assignment and site-visit writes do not share that protocol.
+- Review is future follow-up and eligible visit only.
+- `updateFollowUp` locks the lead. Assignment, visit, create, and NA-pool release do not share that protocol.
+- `autoAssignLead` advances `assignment_rule_state` before `createLead`, outside the insert.
+- `createLead` does not write `lead_assignments`.
+- `callingDataService.reassignLead` changes `assigned_to` without an episode.
 
-## Approved batch, after the schema is accepted
+## After the SQL is approved
 
-1. Add migration `0073_lead_follow_up_exceptions` exactly as proposed. No other table changes.
-2. Extend the next-action decision so `qualified` and `negotiation` are both covered at entry into either status and at follow-up completion.
-3. Replace `EXCEPTION_NOT_SUPPORTED` with an insert into `lead_follow_up_exceptions` inside the same transaction as the lead change.
-4. Accept `exceptionDurationHours` 1 to 168, default 48 elapsed hours.
-5. Close an unresolved row before inserting another, using the lock order in document 13.
-6. Close the unresolved row when a future follow-up is saved, when an eligible visit is saved, and on every `assigned_to` change listed in document 12, including NA-pool release and calling-data reassignment.
-7. Treat an effective exception as a valid next action in the review query. An expired unresolved row does not count. Include `negotiation` in that query.
-8. Return `currentException` on the lead payload the caller can already view. History stays behind the existing view permission.
-9. Enable the exception reason and duration on the web follow-up panel. Mobile shows the same requirement text it shows today until a mobile form batch is separately approved.
-10. Run the two-connection tests in document 13 on `127.0.0.1:5434` / `propninja_phase3a_test` only.
+1. Add migration `0073_lead_follow_up_exceptions` exactly as in document 15. Touch no other table.
+2. Extend the decision helper to `qualified` and `negotiation`.
+3. Replace `EXCEPTION_NOT_SUPPORTED` with an insert that uses the post-lock clock, whole hours 1 to 168, default 48, and the authenticated user as `created_by`.
+4. On create, keep duplicate rejection as 409. Move the round-robin cursor update into that same transaction, after the duplicate check, with the existing index formula. Roll back the cursor, the lead, the episode, and the exception together. Portal create uses the same helper.
+5. When `createLead` or calling-data reassign sets a non-null owner, insert the current episode in that transaction. Do not change who was selected.
+6. Close the open exception on follow-up, eligible visit, every `assigned_to` change, a new episode, exit from a covered status, and soft delete. NA-pool release uses actor `system` and does not write an episode.
+7. Leave `assignWithHistory: false` as it is. Close the exception. Return `EXCEPTION_ASSIGNMENT_EPISODE_INVALID` for a later create until a real episode exists.
+8. Teach visit create, update, cancel, and the public cancel to lock the lead before the visit.
+9. Extend the review SQL in document 15. Counts stay in the database.
+10. Return `currentException` and `GET /api/leads/:id/follow-up-exceptions` under `canViewLead`.
+11. Run scenarios A through S on `127.0.0.1:5434` / `propninja_phase3a_test` only.
 
-## Stays out of that batch
+## Stays out
 
-- New routes beyond the history read if management has not accepted it. The contract is specified, not built.
-- A background expiry job.
-- Automatic customer contact, WhatsApp, email, SMS, or push.
-- Auto-resolving an exception when status leaves the covered set, or when `deleted_at` is set, until a resolution reason is approved.
-- Changes to round-robin, duplicate 409, first-contact SLA, talk-time, incentives, attendance, or pipeline transitions other than the next-action check.
-- Phase 3C.
-- Production deploy, push, or merge.
+A new role, an expiry scheduler, customer messages, changes to round-robin order, duplicate merge, first-contact SLA, talk-time, incentives, sales attribution, manual visit confirmation, auth, rate limits, and scheduler ownership. Phase 3C is not part of this plan. No production deploy.
 
-## Existing data
+Existing covered leads are not backfilled and are not blocked outside the approved enforcement operations.
 
-No backfill. Covered leads that already lack a next action stay in review until an approved enforcement operation. A later code deploy must not rewrite their status or send a message.
-
-## Order
-
-Migrate first, then deploy the API that writes the table. Web copy that offers a duration ships with that API. Rollback before any row exists is `DROP TABLE lead_follow_up_exceptions`. After rows exist, fix forward.
+Migrate before the API that inserts. Before any exception row exists, rollback is `DROP TABLE lead_follow_up_exceptions`. After a row exists, fix forward.

@@ -1,6 +1,6 @@
 # Approved requirements
 
-Phase 3B.1 records a later policy. The list below is what the shipped code implements. Covered statuses now include `negotiation`, exceptions have a 48-hour default and a 168-hour maximum, and a dedicated table is approved in principle. The exact schema is not approved, and this code was not changed. See `04_SCHEMA_AND_POLICY_DECISIONS.md`.
+Phase 3B.1 records a later policy. The numbered list is what the shipped code implements. The approved policy now covers `negotiation`, whole-hour exceptions from 1 to 168 with a 48-hour default, and the closes in `04_SCHEMA_AND_POLICY_DECISIONS.md`. The SQL candidate is not approved. See `15_FINAL_SCHEMA_APPROVAL_CANDIDATE.md`.
 
 Management authorized these rules for local Phase 3B development:
 
@@ -16,6 +16,6 @@ Management authorized these rules for local Phase 3B development:
 10. Site-visit confirmation stays manual.
 11. No new database schema is approved.
 
-The shipped code does not treat `negotiation` as covered. Phase 3B.1 policy does. That code change waits for exact schema approval.
+The shipped code does not yet enforce `negotiation`, and it still rejects a stored reason. Phase 3B.1 policy covers both statuses, a 1 to 168 hour exception, and the closes in `04_SCHEMA_AND_POLICY_DECISIONS.md`. The SQL candidate is `15_FINAL_SCHEMA_APPROVAL_CANDIDATE.md` and is not migrated.
 
 A time equal to server now is not a future follow-up and is not an upcoming visit.

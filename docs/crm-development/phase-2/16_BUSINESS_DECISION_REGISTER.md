@@ -59,17 +59,17 @@ Management accepted Phase 3A for continued local development on 2026-12-04 at co
 
 There is no separate decision ID for follow-ups. The earlier proposal that a manager must approve an exception is superseded. Local implementation is recorded in `phase-3b/`.
 
-Approved on 2026-12-04. The exact table and migration are not approved, and exception rows are not implemented.
+Approved on 2026-12-04, including the later duration and lifecycle rulings. The SQL in `phase-3b/15_FINAL_SCHEMA_APPROVAL_CANDIDATE.md` is not approved to run, and exception rows are not implemented.
 
 - A dedicated `lead_follow_up_exceptions` table is approved in principle.
-- An exception lasts a defined period. Default 48 elapsed hours. Maximum 168 elapsed hours. The reason is mandatory.
-- Manager approval is not required. Existing authorized managers can review exceptions.
-- Reassignment invalidates the current exception. A valid follow-up or an eligible upcoming site visit resolves it.
-- Enforcement applies to `qualified` and `negotiation`, at qualification, at a transition into either status, and at follow-up completion for a covered status.
-- An expired exception returns the lead to review when no valid next action remains. A later exception needs a new reason. History is retained and visible to managers.
-- No automatic customer contact.
-- Existing leads without a next action stay review-only until an approved enforcement operation.
-- The shipped code still enforces only `qualified` and still rejects a nonblank reason. Extending it waits for exact schema approval. Soft-delete and leaving a covered status are not approved closers.
+- Duration is a whole number of elapsed hours from 1 to 168. Default 48. The server sets the timestamps. The reason is mandatory.
+- An authorized executive may record an exception. Manager approval is not required. Existing viewers can read history. No new role.
+- Enforcement applies to `qualified` and `negotiation` on create, on entry, on a move between them, and on follow-up completion.
+- Reassignment invalidates the current exception. A valid follow-up or an eligible visit resolves it. Leaving either covered status closes it. Soft delete closes it. A move between the two does not.
+- Overlapping active exceptions are rejected. A later exception needs a new reason. History is kept. A closed row is not reopened.
+- At exactly expiry the exception is invalid and the lead returns to review if nothing else is valid. No expiry job, customer message, or automatic reassignment.
+- Existing leads without a next action stay review-only.
+- The shipped code still enforces only `qualified` and still rejects a nonblank reason. `assignWithHistory: false` still will not write an episode. That limitation is recorded in the candidate.
 
 ## Approved for a future Phase 3C batch, not implemented
 

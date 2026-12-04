@@ -1,5 +1,18 @@
 # CRM Development Changelog
 
+## 2026-12-04 — Phase 3B.1 schema candidate
+
+Branch: `phase-3b-follow-up-management`.
+
+### Recorded
+
+- Management approved whole-hour exceptions from 1 to 168, server timestamps, and closes for status exit and soft delete
+- The corrected `lead_follow_up_exceptions` SQL is proposed for approval and was not executed
+
+### Not in this change
+
+- Schema, migration, exception persistence, Phase 3C, push, merge, or deploy
+
 ## 2026-12-04 — Phase 3B.1 exact schema proposal
 
 Branch: `phase-3b-follow-up-management`.
