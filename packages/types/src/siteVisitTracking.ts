@@ -148,6 +148,37 @@ export function visitStart(visitDate: string, visitTime: string, scheduledAt?: s
   return parseVisitStartIst(visitDate, visitTime);
 }
 
+/** Statuses that still mean a visit is scheduled and has not started or finished. */
+export const UPCOMING_SCHEDULED_VISIT_STATUSES = ["scheduled", "reminder_sent"] as const;
+
+export type UpcomingScheduledVisitStatus = (typeof UPCOMING_SCHEDULED_VISIT_STATUSES)[number];
+
+/**
+ * A visit counts as the next action only when it belongs to this lead,
+ * is still scheduled, and starts strictly after the server clock.
+ * Cancelled, completed, in-progress, no-show, rescheduled, and past visits do not.
+ */
+export function isEligibleUpcomingVisit(
+  visit: {
+    leadId?: string | null;
+    status: string;
+    visitDate: string;
+    visitTime: string;
+    scheduledAt?: string | Date | null;
+  },
+  leadId: string,
+  now = new Date(),
+): boolean {
+  if (visit.leadId && visit.leadId !== leadId) return false;
+  if (!UPCOMING_SCHEDULED_VISIT_STATUSES.includes(visit.status as UpcomingScheduledVisitStatus)) {
+    return false;
+  }
+  const scheduledAt =
+    visit.scheduledAt instanceof Date ? visit.scheduledAt.toISOString() : visit.scheduledAt;
+  const start = visitStart(visit.visitDate, visit.visitTime, scheduledAt);
+  return start.getTime() > now.getTime();
+}
+
 /** Null when check-in is allowed. Otherwise the 400 message. */
 export function checkInTooEarlyMessage(
   visitDate: string,

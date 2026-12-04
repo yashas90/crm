@@ -11,6 +11,7 @@ import {
   stripMaskedContactUpdates,
 } from "../lib/leadMasking.js";
 import { normalizeStoredPhone } from "../lib/leadPhone.js";
+import { NextActionRequiredError, decideQualification } from "../lib/nextActionRequirement.js";
 import { listPaginationSchema } from "../lib/pagination.js";
 import {
   canAssignLead,
@@ -23,6 +24,7 @@ import {
   isAdmin,
   leadNotFoundResponse,
 } from "../lib/permissions.js";
+import { jsonError } from "../lib/response.js";
 import { validate } from "../lib/validate.js";
 import {
   type ListLeadsQuery,
@@ -416,6 +418,7 @@ leadsRoute.get("/", async (c) => {
     naLeadsOnly: authUser.role === "admin" ? query.naLeadsOnly : false,
     slaOnly: query.slaOnly,
     slaInactiveDays: query.slaInactiveDays,
+    missingNextAction: query.missingNextAction,
     ...leadDuplicateFilters(query),
     ...advancedListQueryToServiceParams(query),
   });
@@ -512,6 +515,8 @@ const followUpPatchSchema = z.preprocess(
     .object({
       nextFollowupAt: z.string().datetime({ offset: true }),
       markComplete: z.boolean().optional(),
+      /** Accepted and rejected. Not stored. A durable exception record is not approved. */
+      exceptionReason: z.string().optional(),
     })
     .strict(),
 );
@@ -726,6 +731,16 @@ leadsRoute.post("/", leadsCreateRateLimit, validate("json", createLeadBodySchema
   const authUser = c.get("authUser") as AuthUser;
   try {
     const body = c.req.valid("json");
+    const qualification = decideQualification({
+      resultingStatus: body.leadStatus,
+      followUpAt: body.nextFollowupAt,
+      visits: [],
+      leadId: "pending",
+      exceptionReason: body.exceptionReason,
+    });
+    if (qualification && !qualification.ok) {
+      return jsonError(c, qualification.code, qualification.message, 422);
+    }
 
     // Agents always own leads they create. Admins/managers may pass assignedTo;
     // otherwise fall back to auto-assign rules.
@@ -744,6 +759,9 @@ leadsRoute.post("/", leadsCreateRateLimit, validate("json", createLeadBodySchema
   } catch (err) {
     if (err instanceof LeadDuplicatePhoneError) {
       return jsonDuplicatePhone(c, authUser, err);
+    }
+    if (err instanceof NextActionRequiredError) {
+      return jsonError(c, err.code, err.message, 422);
     }
 
     throw err;
@@ -910,12 +928,21 @@ leadsRoute.patch("/:id/follow-up", leadsPatchRateLimit, async (c) => {
     );
   }
 
-  const updated = await leadService.updateFollowUp({
-    leadId: lead!.id,
-    actingUserId: authUser.id,
-    nextFollowupAt: parsed.data.nextFollowupAt,
-    markComplete: parsed.data.markComplete,
-  });
+  let updated: Awaited<ReturnType<typeof leadService.updateFollowUp>>;
+  try {
+    updated = await leadService.updateFollowUp({
+      leadId: lead!.id,
+      actingUserId: authUser.id,
+      nextFollowupAt: parsed.data.nextFollowupAt,
+      markComplete: parsed.data.markComplete,
+      exceptionReason: parsed.data.exceptionReason,
+    });
+  } catch (err) {
+    if (err instanceof NextActionRequiredError) {
+      return jsonError(c, err.code, err.message, 422);
+    }
+    throw err;
+  }
 
   if (!updated) {
     return c.json({ ok: false, error: { code: "NOT_FOUND", message: "Lead not found" } }, 404);
@@ -1003,6 +1030,9 @@ leadsRoute.patch("/:id", leadsPatchRateLimit, async (c) => {
   } catch (err) {
     if (err instanceof LeadDuplicatePhoneError) {
       return jsonDuplicatePhone(c, authUser, err);
+    }
+    if (err instanceof NextActionRequiredError) {
+      return jsonError(c, err.code, err.message, 422);
     }
 
     throw err;

@@ -5,6 +5,7 @@ import {
   leadImportBatchItems,
   leads,
   projects,
+  siteVisits,
   users,
 } from "@propninja/db";
 import { getIstDayBounds } from "@propninja/types/ist";
@@ -48,6 +49,13 @@ import { orderRowsByIds } from "../lib/leadListRows.js";
 import { normalizeStoredPhone, phoneLast10Digits, phoneMatchVariants } from "../lib/leadPhone.js";
 import { canonicalizeLeadSource, expandLeadSourceFilter } from "../lib/leadSourceAliases.js";
 import { logger } from "../lib/logger.js";
+import {
+  type VisitCandidate,
+  assertNextAction,
+  decideFollowUpCompletion,
+  decideQualification,
+  exceptionDecision,
+} from "../lib/nextActionRequirement.js";
 import {
   promoteNewLeadToContacted,
   resolvedStatusForNewLeadUpdate,
@@ -103,6 +111,8 @@ export type ListLeadsParams = {
   /** Inactivity threshold in days when `slaOnly` is set (default 3). */
   slaInactiveDays?: number;
   activeOnly?: boolean;
+  /** Qualified leads with no future follow-up and no upcoming scheduled visit. */
+  missingNextAction?: boolean;
   /** Active Leads stage: open pipeline excluding untouched `new` leads. */
   excludeNew?: boolean;
   deletedOnly?: boolean;
@@ -152,6 +162,7 @@ export interface UpdateLeadInput {
     reason: string;
     closeReason: string;
     closeReasonNote: string;
+    exceptionReason?: string | null;
   }>;
 }
 
@@ -289,6 +300,54 @@ function reEnquiredLeadSql() {
   )`;
 }
 
+function missingQualifiedNextActionSql(nowIso: string) {
+  return sql`${leads.leadStatus} = 'qualified'
+    and (${leads.nextFollowupAt} is null or ${leads.nextFollowupAt} <= ${nowIso}::timestamptz)
+    and not exists (
+      select 1 from site_visits sv
+      where sv.lead_id = ${leads.id}
+        and sv.status in ('scheduled', 'reminder_sent')
+        and coalesce(
+          sv.scheduled_at,
+          ((sv.visit_date::text || ' ' || sv.visit_time)::timestamp at time zone 'Asia/Kolkata')
+        ) > ${nowIso}::timestamptz
+    )`;
+}
+
+async function countMissingNextActions(
+  whereClause: ReturnType<typeof and>,
+  nowIso: string,
+): Promise<number> {
+  const [row] = await db
+    .select({ count: sql<number>`count(*)::int` })
+    .from(leads)
+    .where(and(whereClause, missingQualifiedNextActionSql(nowIso)));
+  return Number(row?.count ?? 0);
+}
+
+async function visitsForLead(leadId: string): Promise<VisitCandidate[]> {
+  const rows = await db
+    .select({
+      id: siteVisits.id,
+      leadId: siteVisits.leadId,
+      status: siteVisits.status,
+      visitDate: siteVisits.visitDate,
+      visitTime: siteVisits.visitTime,
+      scheduledAt: siteVisits.scheduledAt,
+    })
+    .from(siteVisits)
+    .where(eq(siteVisits.leadId, leadId));
+
+  return rows.map((row) => ({
+    id: row.id,
+    leadId: row.leadId,
+    status: row.status,
+    visitDate: row.visitDate,
+    visitTime: row.visitTime,
+    scheduledAt: row.scheduledAt ? row.scheduledAt.toISOString() : null,
+  }));
+}
+
 function buildListWhere(params: ListLeadsParams) {
   const whereClauses = [eq(leads.orgId, SINGLE_TENANT_ORG_ID)];
 
@@ -332,6 +391,10 @@ function buildListWhere(params: ListLeadsParams) {
 
   if (params.activeOnly) {
     whereClauses.push(sql`${leads.leadStatus} not in ('lost', 'won', 'not_interested', 'dropped')`);
+  }
+
+  if (params.missingNextAction) {
+    whereClauses.push(missingQualifiedNextActionSql(new Date().toISOString()));
   }
 
   if (params.excludeNew) {
@@ -453,6 +516,7 @@ const EMPTY_STAGE_COUNTS = {
   scheduled: 0,
   overdue: 0,
   eoi: 0,
+  needsFollowUpReview: 0,
 };
 
 const EMPTY_SCOPE_COUNTS = {
@@ -565,6 +629,7 @@ export const leadService = {
         scheduled: asCount(row?.scheduled),
         overdue: asCount(row?.overdue),
         eoi: asCount(row?.eoi),
+        needsFollowUpReview: await countMissingNextActions(whereClause, nowIso),
       };
     } catch (err) {
       logger.error("Lead stage count query failed", {
@@ -840,6 +905,16 @@ export const leadService = {
 
     const resolvedStatus = leadStatus ?? "new";
     const now = new Date();
+    assertNextAction(
+      decideQualification({
+        resultingStatus: resolvedStatus,
+        followUpAt: nextFollowupAt,
+        visits: [],
+        leadId: "pending",
+        exceptionReason: input.exceptionReason,
+        now,
+      }),
+    );
     const isNaStatus = (NA_STATUSES as string[]).includes(resolvedStatus);
 
     return withAllocatedLeadCode(async (leadCode) => {
@@ -1366,6 +1441,26 @@ export const leadService = {
       FOLLOW_UP_CLEARING_STATUSES.includes(payload.leadStatus);
     if (statusClearsFollowUp && existing.nextFollowupAt) {
       update.nextFollowupAt = null;
+    }
+
+    if (resolvedStatus === "qualified" && existing.leadStatus !== "qualified") {
+      const proposedFollowUp =
+        payload.nextFollowupAt === undefined
+          ? existing.nextFollowupAt
+          : payload.nextFollowupAt == null
+            ? null
+            : new Date(payload.nextFollowupAt);
+      const visits = await visitsForLead(existing.id);
+      assertNextAction(
+        decideQualification({
+          resultingStatus: "qualified",
+          previousStatus: existing.leadStatus,
+          followUpAt: proposedFollowUp,
+          visits,
+          leadId: existing.id,
+          exceptionReason: payload.exceptionReason,
+        }),
+      );
     }
 
     const assignmentChanged =
@@ -1942,6 +2037,7 @@ export const leadService = {
     actingUserId: string;
     nextFollowupAt: string;
     markComplete?: boolean;
+    exceptionReason?: string | null;
   }) {
     const [existing] = await db
       .select()
@@ -1959,37 +2055,70 @@ export const leadService = {
       return null;
     }
 
-    const nextFollowupAt = new Date(input.nextFollowupAt);
-    const update: Record<string, unknown> = {
-      nextFollowupAt,
-      updatedAt: new Date(),
-    };
+    const requestedFollowUpAt = new Date(input.nextFollowupAt);
+    const now = new Date();
 
-    if (input.markComplete) {
-      update.followUpCount = (existing.followUpCount ?? 0) + 1;
-    }
+    const updated = await db.transaction(async (tx) => {
+      await tx.execute(sql`select id from leads where id = ${input.leadId} for update`);
+      const [locked] = await tx.select().from(leads).where(eq(leads.id, input.leadId)).limit(1);
+      if (!locked) return null;
 
-    const [updated] = await db.transaction(async (tx) => {
+      const [latest] = await tx
+        .select({ metadata: leadActivities.metadata })
+        .from(leadActivities)
+        .where(and(eq(leadActivities.leadId, input.leadId), eq(leadActivities.type, "follow_up")))
+        .orderBy(desc(leadActivities.createdAt))
+        .limit(1);
+      const latestFollowUpAt =
+        latest?.metadata &&
+        typeof latest.metadata === "object" &&
+        "nextFollowupAt" in latest.metadata &&
+        typeof latest.metadata.nextFollowupAt === "string"
+          ? latest.metadata.nextFollowupAt
+          : null;
+
+      const visits = input.markComplete ? await visitsForLead(input.leadId) : [];
+      const decision = input.markComplete
+        ? decideFollowUpCompletion({
+            leadStatus: locked.leadStatus,
+            requestedFollowUpAt,
+            visits,
+            leadId: input.leadId,
+            exceptionReason: input.exceptionReason,
+            latestCompletedFollowUpAt: latestFollowUpAt,
+            now,
+          })
+        : exceptionDecision(input.exceptionReason);
+      assertNextAction(decision);
+
+      const persistFollowUp =
+        !decision || decision.ok === false || decision.persistRequestedFollowUp;
+      const update: Record<string, unknown> = { updatedAt: now };
+      if (persistFollowUp) update.nextFollowupAt = requestedFollowUpAt;
+      if (input.markComplete) update.followUpCount = (locked.followUpCount ?? 0) + 1;
+
       const [row] = await tx
         .update(leads)
         .set(update)
         .where(eq(leads.id, input.leadId))
         .returning();
 
-      if (row && input.markComplete) {
+      if (row && input.markComplete && decision?.ok) {
         await tx.insert(leadActivities).values({
           orgId: SINGLE_TENANT_ORG_ID,
           leadId: input.leadId,
           userId: input.actingUserId,
           type: "follow_up",
           metadata: {
-            nextFollowupAt: nextFollowupAt.toISOString(),
-            completedAt: new Date().toISOString(),
+            nextFollowupAt: requestedFollowUpAt.toISOString(),
+            completedAt: now.toISOString(),
+            satisfiedBy: decision.satisfiedBy,
+            ...(decision.visitId ? { siteVisitId: decision.visitId } : {}),
           },
         });
       }
 
-      return [row];
+      return row ?? null;
     });
 
     return updated ?? null;
