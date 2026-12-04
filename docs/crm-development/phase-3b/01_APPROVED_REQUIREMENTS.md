@@ -1,5 +1,7 @@
 # Approved requirements
 
+Phase 3B.1 records a later policy. The list below is what the shipped code implements. Covered statuses now include `negotiation`, exceptions have a 48-hour default and a 168-hour maximum, and a dedicated table is approved in principle. The exact schema is not approved, and this code was not changed. See `04_SCHEMA_AND_POLICY_DECISIONS.md`.
+
 Management authorized these rules for local Phase 3B development:
 
 1. Lead allocation stays round-robin.
@@ -14,6 +16,6 @@ Management authorized these rules for local Phase 3B development:
 10. Site-visit confirmation stays manual.
 11. No new database schema is approved.
 
-`negotiation` is a later status. This phase does not treat it as active qualified. Whether it should require a next action is unresolved.
+The shipped code does not treat `negotiation` as covered. Phase 3B.1 policy does. That code change waits for exact schema approval.
 
 A time equal to server now is not a future follow-up and is not an upcoming visit.

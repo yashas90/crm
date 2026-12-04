@@ -57,13 +57,19 @@ Management accepted Phase 3A for continued local development on 2026-12-04 at co
 
 ## Phase 3B follow-up rulings
 
-There is no separate decision ID for follow-ups. The earlier proposal that a manager must approve an exception is superseded. Local implementation is recorded in `phase-3b/`. Exception storage is not approved.
+There is no separate decision ID for follow-ups. The earlier proposal that a manager must approve an exception is superseded. Local implementation is recorded in `phase-3b/`.
 
-- Active qualified leads need a valid next action or a recorded exception.
-- Enforce that rule when a lead is qualified and when a follow-up is completed.
-- An upcoming scheduled site visit counts as a valid next action.
-- A sales executive may enter an exception reason. Manager approval is not required. The reason is not saved until a durable record is approved.
-- Existing leads without a follow-up are listed for review. Unrelated existing workflows stay available.
+Approved on 2026-12-04. The exact table and migration are not approved, and exception rows are not implemented.
+
+- A dedicated `lead_follow_up_exceptions` table is approved in principle.
+- An exception lasts a defined period. Default 48 elapsed hours. Maximum 168 elapsed hours. The reason is mandatory.
+- Manager approval is not required. Existing authorized managers can review exceptions.
+- Reassignment invalidates the current exception. A valid follow-up or an eligible upcoming site visit resolves it.
+- Enforcement applies to `qualified` and `negotiation`, at qualification, at a transition into either status, and at follow-up completion for a covered status.
+- An expired exception returns the lead to review when no valid next action remains. A later exception needs a new reason. History is retained and visible to managers.
+- No automatic customer contact.
+- Existing leads without a next action stay review-only until an approved enforcement operation.
+- The shipped code still enforces only `qualified` and still rejects a nonblank reason. Extending it waits for exact schema approval. Soft-delete and leaving a covered status are not approved closers.
 
 ## Approved for a future Phase 3C batch, not implemented
 

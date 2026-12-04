@@ -1,5 +1,18 @@
 # CRM Development Changelog
 
+## 2026-12-04 — Phase 3B.1 exact schema proposal
+
+Branch: `phase-3b-follow-up-management`.
+
+### Recorded
+
+- Management approved a temporary follow-up exception for `qualified` and `negotiation`, with a 48-hour default and a 168-hour maximum
+- The exact `lead_follow_up_exceptions` table is proposed and is not approved
+
+### Not in this change
+
+- Schema, migration, exception persistence, Phase 3C, push, merge, or deploy
+
 ## 2026-12-04 — Phase 3B follow-up enforcement
 
 Branch: `phase-3b-follow-up-management`.

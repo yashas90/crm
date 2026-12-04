@@ -1,47 +1,43 @@
 # Schema and policy decisions
 
-No migration was created or executed.
+No migration was created or executed. The Drizzle schema was not modified.
+
+## Approved on 2026-12-04
+
+Management approved these policies. The exact table and the migration are not approved. Persistence is not implemented. The shipped API still returns `EXCEPTION_NOT_SUPPORTED` for a nonblank reason and still enforces only `qualified`.
+
+- A dedicated `lead_follow_up_exceptions` table is approved in principle.
+- An exception is temporary. The default is 48 elapsed hours. The maximum is 168 elapsed hours.
+- The reason is mandatory. Manager approval is not required. An authorized manager can review exceptions with the existing organization-wide lead visibility.
+- Reassignment invalidates the current exception, including a later return to the same executive.
+- Scheduling a valid follow-up resolves it. Scheduling an eligible upcoming site visit resolves it.
+- Mandatory next-action enforcement applies to `qualified` and `negotiation`.
+- Enforcement runs at qualification, at a transition into either covered status, and at follow-up completion for a covered status.
+- An expired exception returns the lead to the review queue when no valid next action remains.
+- A later exception is allowed with a new reason. History is kept and is visible to managers.
+- No automatic customer contact.
+- Existing leads without a next action stay review-only until an approved enforcement operation.
+- Every other business rule stays as it is.
+
+The exact columns, checks, indexes, and SQL are in `12_EXACT_SCHEMA_APPROVAL_PROPOSAL.md`. Lifecycle and locks are in `13_EXCEPTION_LIFECYCLE_AND_CONCURRENCY_DESIGN.md`. The implementation sequence is in `14_PHASE_3B_COMPLETION_PLAN.md`.
+
+The earlier draft of this file, with `recorded_by`, `applies_to`, `invalidated_at`, and a nullable `expires_at`, is withdrawn.
 
 ## Why the current schema cannot store an exception
 
-A durable exception must identify the lead, the actor, a nonblank reason, and a lifecycle. The existing fields do not do that:
+A durable exception must identify the lead, the actor, a nonblank reason, the assignment episode, and a lifecycle. The existing fields do not do that:
 
 - `leads.notes` is a free-text customer note.
 - `leads.custom_fields` is an unstructured bag and would hide the reason from audit and review.
 - `leads.close_reason` and `close_reason_note` belong to a closed outcome.
 - `site_visits.next_action` is visit outcome text, not a lead-level exemption.
+- `leads.assigned_to` is only the current owner. It cannot distinguish a later assignment back to the same executive. The episode is `lead_assignments.id`.
 
-Using any of those fields would misrepresent existing data. Phase 3B therefore rejects both a blank reason (`EXCEPTION_REASON_REQUIRED`) and a nonblank reason (`EXCEPTION_NOT_SUPPORTED`). The submitted text is not written.
+Using any of those fields would misrepresent existing data. Until the exact schema is approved and migrated, a blank reason returns `EXCEPTION_REASON_REQUIRED` and a nonblank reason returns `EXCEPTION_NOT_SUPPORTED`. The submitted text is not written.
 
-## Proposed table, not approved
+## Still not approved
 
-`lead_follow_up_exceptions`
-
-| Column | Type | Constraint |
-|--------|------|------------|
-| `id` | uuid | primary key |
-| `org_id` | uuid | not null, references `organizations` |
-| `lead_id` | uuid | not null, references `leads` |
-| `recorded_by` | uuid | not null, references `users` |
-| `reason` | text | not null, `char_length(btrim(reason)) > 0` |
-| `applies_to` | text | not null, check constraint deferred until the lifecycle is decided |
-| `created_at` | timestamptz | not null, default now |
-| `expires_at` | timestamptz | nullable until expiry is decided |
-| `invalidated_at` | timestamptz | nullable |
-| `invalidation_reason` | text | nullable |
-| `assignee_at_recording` | uuid | nullable, references `users` |
-
-Indexes, if approved later: `(org_id, lead_id, created_at desc)` and a partial index where `invalidated_at` is null. No index was created.
-
-Authorization would reuse `canEditLead` to insert and `canViewLead` to read. The insert would also write the existing audit event for the acting user. Rollback is dropping the new table. Existing rows would not change.
-
-## Unresolved lifecycle
-
-These questions are not answered by a default:
-
-- Does one exception cover a single qualification or completion, or a longer period?
-- Does an exception expire?
-- What invalidates it: a new follow-up, a visit, a status change, or an explicit action?
-- Does it remain valid after the lead is reassigned?
-
-Until those answers exist, the product does not grant a permanent exemption.
+- The exact `CREATE TABLE` statement and migration `0073_lead_follow_up_exceptions`.
+- Writing exception rows.
+- Extending the shipped enforcement from `qualified` to `negotiation`.
+- A resolution reason for soft delete, archival, or leaving a covered status. Those questions are listed in document 13 and are not given a default closer.

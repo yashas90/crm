@@ -19,7 +19,7 @@ Synced with Phase 0.1 errata. Prefer this list for active engineering; full risk
 | KI-10 | Windows `next build` standalone symlink `EPERM` | Medium | Still blocked locally; Linux CI workflow prepared (needs push) |
 | KI-11 | Unsigned portal/webhook ingest in local dev without secret | Low | Deferred; signature verification preserved when secrets configured |
 | KI-12 | Refresh endpoint has no dedicated rate limit | Medium | Existing gap. Do not invent a threshold. Production release blocker |
-| KI-13 | Qualified-lead exception reason has no durable column | Open | Phase 3B rejects the text. Schema proposal is in `phase-3b/04_SCHEMA_AND_POLICY_DECISIONS.md`. Do not store it in notes |
+| KI-13 | Qualified-lead exception reason has no durable column | Open | Phase 3B rejects the text. The exact table is proposed in `phase-3b/12_EXACT_SCHEMA_APPROVAL_PROPOSAL.md` and is not approved. Do not store it in notes |
 
 ## Closed / superseded
 
