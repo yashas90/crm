@@ -15,7 +15,7 @@ Do not fork a second full matrix here. When implementing a phase:
 | LEAD-001 | List, filters, counts, and detail stay on the existing routes. Summary metrics use the existing tab counts. |
 | LEAD site visits | A failed visit list is an error with retry, not an empty list. Signed-in web cookies are not counted on the anonymous IP limit. |
 | D-LEAD-08 | Existing first-contact SLA is unchanged. The 30-minute escalation is still Phase 3C and is not built. |
-| Follow-ups | Phase 3B enforces a next action for `qualified` leads. Policy now also covers `negotiation` and a 1 to 168 hour exception. The SQL candidate is not approved, and the reason is still rejected. |
+| Follow-ups | Phase 3B stores exceptions and rotates `assignment_episode_id` on the isolated test database. Qualified and negotiation are both enforced. The full concurrency matrix and signed-in sessions are not done. |
 
 ## Phase 2.1 notes
 

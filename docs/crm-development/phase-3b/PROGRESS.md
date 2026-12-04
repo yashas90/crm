@@ -7,5 +7,5 @@
 - Web follow-up panel, edit hint, and inbox review control: implemented.
 - Mobile: requirement text on the existing follow-up card. No native runtime.
 - Tests and the isolated admin, manager, and agent session notes: `09_TEST_AND_RUNTIME_EVIDENCE.md`.
-- Classification: PHASE 3B ASSIGNMENT EPISODE BLOCKER RESOLVED — EXACT MIGRATION APPROVAL REQUIRED. `leads.assignment_episode_id` is approved in principle and is not migrated. History-less reassignment allocates a new UUID without a history row.
+- Classification: PHASE 3B PARTIALLY IMPLEMENTED. Migration 0073 is applied on the isolated test database. History-less `assignLead` rotated three episode UUIDs. The full A–Z concurrency matrix and signed-in browser sessions were not run.
 - Phase 3C: not started.

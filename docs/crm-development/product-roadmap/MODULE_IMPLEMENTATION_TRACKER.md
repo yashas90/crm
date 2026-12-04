@@ -7,7 +7,7 @@ Lead Management has a local implementation branch. Do not start another module f
 
 | Module | State | Branch | Open decisions before build | Notes |
 |--------|-------|--------|-----------------------------|-------|
-| Lead Management | 3A CONDITIONALLY ACCEPTED FOR LOCAL DEVELOPMENT. 3B EPISODE ARCHITECTURE APPROVED IN PRINCIPLE | `phase-3b-follow-up-management` | Exact migration SQL in `phase-3b/15_FINAL_SCHEMA_APPROVAL_CANDIDATE.md` is not approved to run. Phase 3C is not approved to start | `leads.assignment_episode_id` resolves history-less round trips without new history rows. No schema file was changed |
+| Lead Management | 3A CONDITIONALLY ACCEPTED FOR LOCAL DEVELOPMENT. 3B PARTIALLY IMPLEMENTED | `phase-3b-follow-up-management` | Migration 0073 is on the isolated test database. Full concurrency and signed-in sessions are not done. Phase 3C is not started | Episode rotation and exception constraints ran on port 5434. Production blockers stay open |
 | Sales Executive Workspace | NOT STARTED | — | Talk-time formula frozen (D-CALL-02). Exotel excluded | Reuse dialer, contact pool, combined reports |
 | Projects and Developers | NOT STARTED | — | D-PROJ items in Phase 2 PRD; no marketplace | Reuse `projects`, `project_units`, documents |
 | Site Visit Management | NOT STARTED | — | D-VISIT-02 keep GPS rules. D-SALE-01 open for credit | Reuse visit APIs |

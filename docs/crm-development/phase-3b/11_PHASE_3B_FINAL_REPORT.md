@@ -1,5 +1,7 @@
 # Phase 3B final report
 
+Later closure: `23_FINAL_PHASE_3B_ACCEPTANCE_CLOSURE.md`. The migration is now applied on the isolated test database. The classification remains **PHASE 3B PARTIALLY IMPLEMENTED** because the full concurrency matrix and signed-in sessions were not run.
+
 Classification: **PHASE 3B PARTIALLY IMPLEMENTED**
 
 This is not management acceptance. Exception text cannot be stored until a schema and a lifecycle are approved. The next-action rule for future follow-ups and upcoming visits is implemented on the server and on the existing web forms. Phase 3C was not started. Nothing was pushed, merged, or deployed.

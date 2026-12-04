@@ -1,5 +1,19 @@
 # CRM Development Changelog
 
+## 2026-12-04 — Phase 3B exception migration
+
+Branch: `phase-3b-follow-up-management`.
+
+### Implemented
+
+- Migration 0073 on the isolated test database only
+- Operational assignment episode maintenance and follow-up exception persistence
+- Qualified and negotiation next-action enforcement
+
+### Not in this change
+
+- Full concurrency matrix A–Z, signed-in browser evidence, Phase 3C, push, merge, or deploy
+
 ## 2026-12-04 — Phase 3B assignment episode
 
 Branch: `phase-3b-follow-up-management`.
