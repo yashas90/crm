@@ -28,7 +28,6 @@ import {
 import { logger } from "../lib/logger.js";
 import { type GraphLeadDetails, getLeadDetails } from "../lib/metaGraphClient.js";
 import { publishMetaLiveLead } from "../lib/metaRealtimeBus.js";
-import { autoAssignLead } from "../routes/assignmentRules.js";
 import { adLeadService } from "./adLeadService.js";
 import { enqueueConversionForLeadStatusChange } from "./metaConversionService.js";
 import { pickMetaFormAssignee } from "./metaFormAssignment.js";
@@ -267,17 +266,32 @@ export async function processLeadgenWebhook(
     let assigneeId = lead.assignedTo;
     if (!assigneeId) {
       try {
-        const formAssigneeId = await pickMetaFormAssignee(orgId, change.form_id);
-        assigneeId =
-          formAssigneeId ??
-          (await autoAssignLead(db, {
-            leadSource: lead.leadSource,
-            city: lead.city,
-            zone: lead.zone,
-          }));
-        if (assigneeId) {
-          await db.update(leads).set({ assignedTo: assigneeId }).where(eq(leads.id, lead.id));
-        }
+        const { allocateAssigneeInTransaction } = await import("../lib/allocateAssignee.js");
+        const { applyEpisodeChange, lockLead, readAuthoritativeClock } = await import(
+          "./followUpExceptionService.js"
+        );
+        assigneeId = await db.transaction(async (tx) => {
+          const locked = await lockLead(tx, lead.id);
+          if (!locked || locked.assignedTo) return locked?.assignedTo ?? null;
+          const formAssigneeId = await pickMetaFormAssignee(orgId, change.form_id);
+          const next =
+            formAssigneeId ??
+            (await allocateAssigneeInTransaction(tx, {
+              leadSource: lead.leadSource,
+              city: lead.city,
+              zone: lead.zone,
+            }));
+          if (!next) return null;
+          const at = await readAuthoritativeClock(tx);
+          await applyEpisodeChange(tx, locked, {
+            nextAssignedTo: next,
+            mode: "explicit_assign",
+            actor: "system",
+            userId: null,
+            at,
+          });
+          return next;
+        });
       } catch (error) {
         logger.error("Meta lead auto-assign failed", {
           leadId: lead.id,

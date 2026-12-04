@@ -1,5 +1,6 @@
 import { leads, organizations, projectUnits, projects, siteVisits, users } from "@propninja/db";
 import { getIstDateKey, parseVisitStartIst } from "@propninja/types/ist";
+import { isEligibleUpcomingVisit } from "@propninja/types/site-visit-tracking";
 import { and, asc, count, desc, eq, gte, inArray, lte, ne, sql } from "drizzle-orm";
 import { SINGLE_TENANT_ORG_ID } from "../lib/constants.js";
 import { db } from "../lib/db.js";
@@ -20,6 +21,7 @@ import {
   siteVisitRangesOverlap,
   siteVisitTimeRange,
 } from "../lib/siteVisitTime.js";
+import { closeForReason, lockLead, readAuthoritativeClock } from "./followUpExceptionService.js";
 
 export type { SiteVisitStatus };
 export { SiteVisitProjectRequiredError } from "../lib/siteVisitTime.js";
@@ -429,34 +431,61 @@ export const siteVisitService = {
     let publicToken = generateSiteVisitPublicToken();
     for (let attempt = 0; attempt < 5; attempt += 1) {
       try {
-        const [row] = await db
-          .insert(siteVisits)
-          .values({
-            orgId: SINGLE_TENANT_ORG_ID,
-            leadId: input.leadId,
-            projectId: input.projectId ?? null,
-            unitId: input.unitId ?? null,
-            tower: input.tower ?? null,
-            agentId: input.agentId,
-            visitDate: input.visitDate,
-            visitTime,
-            duration,
-            notes: input.notes ?? null,
-            propertyAddress: input.propertyAddress ?? null,
-            meetingLocation: input.meetingLocation ?? null,
-            mapsLink: input.mapsLink ?? null,
-            customerEmail: input.customerEmail ?? null,
-            propertyName: input.propertyName ?? null,
-            propertyLat: input.propertyLat != null ? String(input.propertyLat) : null,
-            propertyLng: input.propertyLng != null ? String(input.propertyLng) : null,
-            companions: input.companions ?? "just_customer",
-            scheduledBy: input.scheduledBy ?? input.agentId,
-            scheduledAt: parseVisitStartIst(input.visitDate, visitTime),
-            publicToken,
-            status: "scheduled",
-            remindersSent: [],
-          })
-          .returning();
+        const row = await db.transaction(async (tx) => {
+          if (input.leadId) await lockLead(tx, input.leadId);
+          const [created] = await tx
+            .insert(siteVisits)
+            .values({
+              orgId: SINGLE_TENANT_ORG_ID,
+              leadId: input.leadId,
+              projectId: input.projectId ?? null,
+              unitId: input.unitId ?? null,
+              tower: input.tower ?? null,
+              agentId: input.agentId,
+              visitDate: input.visitDate,
+              visitTime,
+              duration,
+              notes: input.notes ?? null,
+              propertyAddress: input.propertyAddress ?? null,
+              meetingLocation: input.meetingLocation ?? null,
+              mapsLink: input.mapsLink ?? null,
+              customerEmail: input.customerEmail ?? null,
+              propertyName: input.propertyName ?? null,
+              propertyLat: input.propertyLat != null ? String(input.propertyLat) : null,
+              propertyLng: input.propertyLng != null ? String(input.propertyLng) : null,
+              companions: input.companions ?? "just_customer",
+              scheduledBy: input.scheduledBy ?? input.agentId,
+              scheduledAt: parseVisitStartIst(input.visitDate, visitTime),
+              publicToken,
+              status: "scheduled",
+              remindersSent: [],
+            })
+            .returning();
+          if (created?.leadId && created.status === "scheduled") {
+            const at = await readAuthoritativeClock(tx);
+            if (
+              isEligibleUpcomingVisit(
+                {
+                  status: created.status,
+                  visitDate: created.visitDate,
+                  visitTime: created.visitTime,
+                  scheduledAt: created.scheduledAt,
+                  leadId: created.leadId,
+                },
+                created.leadId,
+                at,
+              )
+            ) {
+              await closeForReason(tx, created.leadId, {
+                reason: "site_visit_scheduled",
+                actor: "user",
+                userId: input.scheduledBy ?? input.agentId,
+                at,
+              });
+            }
+          }
+          return created;
+        });
 
         if (!row) throw new Error("Failed to create site visit");
         return this.getById(row.id);
@@ -520,42 +549,68 @@ export const siteVisitService = {
 
     const resetReminder = scheduleChanged || nextStatus !== existing.status;
 
-    await db
-      .update(siteVisits)
-      .set({
-        projectId: nextProjectId,
-        unitId: input.unitId !== undefined ? input.unitId : existing.unitId,
-        tower: input.tower !== undefined ? input.tower : existing.tower,
-        agentId,
-        visitDate,
-        visitTime,
-        duration,
-        status: nextStatus,
-        notes: input.notes !== undefined ? input.notes : existing.notes,
-        propertyAddress:
-          input.propertyAddress !== undefined ? input.propertyAddress : existing.propertyAddress,
-        meetingLocation:
-          input.meetingLocation !== undefined ? input.meetingLocation : existing.meetingLocation,
-        mapsLink: input.mapsLink !== undefined ? input.mapsLink : existing.mapsLink,
-        customerEmail:
-          input.customerEmail !== undefined ? input.customerEmail : existing.customerEmail,
-        outcome: input.outcome !== undefined ? input.outcome : existing.outcome,
-        outcomeNote: input.outcomeNote !== undefined ? input.outcomeNote : existing.outcomeNote,
-        confirmedByClient:
-          input.confirmedByClient !== undefined
-            ? input.confirmedByClient
-            : existing.confirmedByClient,
-        confirmedByClientAt:
-          input.confirmedByClientAt !== undefined
-            ? input.confirmedByClientAt
-            : existing.confirmedByClientAt
-              ? new Date(existing.confirmedByClientAt)
-              : null,
-        reminderSent: resetReminder ? false : existing.reminderSent,
-        remindersSent: resetReminder ? [] : existing.remindersSent,
-        updatedAt: new Date(),
-      })
-      .where(eq(siteVisits.id, id));
+    await db.transaction(async (tx) => {
+      if (existing.leadId) await lockLead(tx, existing.leadId);
+      await tx
+        .update(siteVisits)
+        .set({
+          projectId: nextProjectId,
+          unitId: input.unitId !== undefined ? input.unitId : existing.unitId,
+          tower: input.tower !== undefined ? input.tower : existing.tower,
+          agentId,
+          visitDate,
+          visitTime,
+          duration,
+          status: nextStatus,
+          notes: input.notes !== undefined ? input.notes : existing.notes,
+          propertyAddress:
+            input.propertyAddress !== undefined ? input.propertyAddress : existing.propertyAddress,
+          meetingLocation:
+            input.meetingLocation !== undefined ? input.meetingLocation : existing.meetingLocation,
+          mapsLink: input.mapsLink !== undefined ? input.mapsLink : existing.mapsLink,
+          customerEmail:
+            input.customerEmail !== undefined ? input.customerEmail : existing.customerEmail,
+          outcome: input.outcome !== undefined ? input.outcome : existing.outcome,
+          outcomeNote: input.outcomeNote !== undefined ? input.outcomeNote : existing.outcomeNote,
+          confirmedByClient:
+            input.confirmedByClient !== undefined
+              ? input.confirmedByClient
+              : existing.confirmedByClient,
+          confirmedByClientAt:
+            input.confirmedByClientAt !== undefined
+              ? input.confirmedByClientAt
+              : existing.confirmedByClientAt
+                ? new Date(existing.confirmedByClientAt)
+                : null,
+          reminderSent: resetReminder ? false : existing.reminderSent,
+          remindersSent: resetReminder ? [] : existing.remindersSent,
+          updatedAt: new Date(),
+        })
+        .where(eq(siteVisits.id, id));
+      if (existing.leadId && (nextStatus === "scheduled" || nextStatus === "reminder_sent")) {
+        const at = await readAuthoritativeClock(tx);
+        if (
+          isEligibleUpcomingVisit(
+            {
+              status: nextStatus,
+              visitDate,
+              visitTime,
+              scheduledAt: parseVisitStartIst(visitDate, visitTime),
+              leadId: existing.leadId,
+            },
+            existing.leadId,
+            at,
+          )
+        ) {
+          await closeForReason(tx, existing.leadId, {
+            reason: "site_visit_scheduled",
+            actor: "user",
+            userId: input.agentId ?? existing.agentId,
+            at,
+          });
+        }
+      }
+    });
 
     return this.getById(id);
   },

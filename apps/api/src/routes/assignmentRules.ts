@@ -2,6 +2,7 @@ import { assignmentRuleState, leadAssignmentRules } from "@propninja/db";
 import { and, eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
+import { allocateAssigneeInTransaction } from "../lib/allocateAssignee.js";
 import { SINGLE_TENANT_ORG_ID } from "../lib/constants.js";
 import { validate } from "../lib/validate.js";
 import type { AuthUser } from "../middleware/auth.js";
@@ -114,55 +115,10 @@ assignmentRulesRoutes.delete("/:id", writeRateLimit, async (c) => {
   return c.json({ ok: true, data: { id } });
 });
 
-/** Called internally by lead creation to auto-assign based on active rules. */
+/** Preview helper. Lead creation must call `allocateAssigneeInTransaction` inside its own transaction. */
 export async function autoAssignLead(
   db: ReturnType<typeof import("../lib/db.js").getDb>,
   lead: { leadSource?: string | null; city?: string | null; zone?: string | null },
 ): Promise<string | null> {
-  const rules = await db
-    .select()
-    .from(leadAssignmentRules)
-    .where(
-      and(
-        eq(leadAssignmentRules.orgId, SINGLE_TENANT_ORG_ID),
-        eq(leadAssignmentRules.isActive, true),
-      ),
-    )
-    .orderBy(leadAssignmentRules.priority);
-
-  for (const rule of rules) {
-    const cond = rule.conditions as { sources?: string[]; cities?: string[]; zones?: string[] };
-    const sourceMatch =
-      !cond.sources?.length || (!!lead.leadSource && cond.sources.includes(lead.leadSource));
-    const cityMatch = !cond.cities?.length || (!!lead.city && cond.cities.includes(lead.city));
-    const zoneMatch = !cond.zones?.length || (!!lead.zone && cond.zones.includes(lead.zone));
-
-    if (!sourceMatch || !cityMatch || !zoneMatch) continue;
-
-    const assignees = rule.assigneeIds;
-    if (!assignees.length) continue;
-
-    if (rule.strategy === "round_robin") {
-      const [state] = await db
-        .select()
-        .from(assignmentRuleState)
-        .where(eq(assignmentRuleState.ruleId, rule.id));
-
-      const idx = state ? (state.lastAssignedIndex + 1) % assignees.length : 0;
-
-      await db
-        .insert(assignmentRuleState)
-        .values({ ruleId: rule.id, lastAssignedIndex: idx })
-        .onConflictDoUpdate({
-          target: assignmentRuleState.ruleId,
-          set: { lastAssignedIndex: idx, updatedAt: new Date() },
-        });
-
-      return assignees[idx] ?? null;
-    }
-
-    return assignees[0] ?? null;
-  }
-
-  return null;
+  return db.transaction((tx) => allocateAssigneeInTransaction(tx, lead));
 }

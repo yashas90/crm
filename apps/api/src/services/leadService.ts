@@ -32,11 +32,13 @@ import {
   newLeadFreshnessCutoff,
   pendingLeadWhere,
 } from "../lib/ageOutNewLeads.js";
+import { allocateAssigneeInTransaction } from "../lib/allocateAssignee.js";
 import { applyAdvancedLeadFilters, assignedToFilterIds } from "../lib/applyAdvancedLeadFilters.js";
 import {
   buildApplyNewStatusFields,
   shouldApplyNewStatusOnAssign,
 } from "../lib/applyNewStatusOnAssign.js";
+import { decideAssignmentEpisode } from "../lib/assignmentEpisode.js";
 import { SINGLE_TENANT_ORG_ID } from "../lib/constants.js";
 import { toCsv } from "../lib/csv.js";
 import { db } from "../lib/db.js";
@@ -55,6 +57,7 @@ import {
   decideFollowUpCompletion,
   decideQualification,
   exceptionDecision,
+  isCoveredLeadStatus,
 } from "../lib/nextActionRequirement.js";
 import {
   promoteNewLeadToContacted,
@@ -64,6 +67,16 @@ import { planReshuffle } from "../lib/reshuffleLeads.js";
 import { resolveBulkImportLeadStatus } from "../lib/resolveBulkImportLeadStatus.js";
 import { sqlTimestamptz } from "../lib/sqlTimestamp.js";
 import { type CreateLeadBody, createLeadBodySchema } from "../lib/validators/leads.js";
+import {
+  applyEpisodeChange,
+  closeForReason,
+  createFollowUpException,
+  exceptionIsEffective,
+  listFollowUpExceptions,
+  lockLead,
+  lockUnresolvedException,
+  readAuthoritativeClock,
+} from "./followUpExceptionService.js";
 import { recordLeadAssignment } from "./leadAssignmentService.js";
 import { recordReEnquiryActivity } from "./leadReEnquiry.js";
 import { recalculateLeadScore } from "./leadScoringService.js";
@@ -163,6 +176,7 @@ export interface UpdateLeadInput {
     closeReason: string;
     closeReasonNote: string;
     exceptionReason?: string | null;
+    exceptionDurationHours?: number | null;
   }>;
 }
 
@@ -301,7 +315,7 @@ function reEnquiredLeadSql() {
 }
 
 function missingQualifiedNextActionSql(nowIso: string) {
-  return sql`${leads.leadStatus} = 'qualified'
+  return sql`${leads.leadStatus} in ('qualified', 'negotiation')
     and (${leads.nextFollowupAt} is null or ${leads.nextFollowupAt} <= ${nowIso}::timestamptz)
     and not exists (
       select 1 from site_visits sv
@@ -311,6 +325,16 @@ function missingQualifiedNextActionSql(nowIso: string) {
           sv.scheduled_at,
           ((sv.visit_date::text || ' ' || sv.visit_time)::timestamp at time zone 'Asia/Kolkata')
         ) > ${nowIso}::timestamptz
+    )
+    and not exists (
+      select 1 from lead_follow_up_exceptions e
+      where e.lead_id = ${leads.id}
+        and e.org_id = ${leads.orgId}
+        and e.resolved_at is null
+        and e.expires_at > ${nowIso}::timestamptz
+        and e.assignment_episode_id = ${leads.assignmentEpisodeId}
+        and e.assigned_to_at_creation = ${leads.assignedTo}
+        and ${leads.assignmentEpisodeId} is not null
     )`;
 }
 
@@ -875,7 +899,10 @@ export const leadService = {
     };
   },
 
-  async createLead(input: CreateLeadInput, options?: { assignedTo?: string }) {
+  async createLead(
+    input: CreateLeadInput,
+    options?: { assignedTo?: string; allocate?: boolean; actingUserId?: string },
+  ) {
     const {
       firstName,
       lastName,
@@ -905,46 +932,82 @@ export const leadService = {
 
     const resolvedStatus = leadStatus ?? "new";
     const now = new Date();
-    assertNextAction(
-      decideQualification({
-        resultingStatus: resolvedStatus,
-        followUpAt: nextFollowupAt,
-        visits: [],
-        leadId: "pending",
-        exceptionReason: input.exceptionReason,
-        now,
-      }),
-    );
+    const qualification = decideQualification({
+      resultingStatus: resolvedStatus,
+      followUpAt: nextFollowupAt,
+      visits: [],
+      leadId: "pending",
+      exceptionReason: input.exceptionReason,
+      exceptionDurationHours: input.exceptionDurationHours,
+      now,
+    });
+    assertNextAction(qualification);
     const isNaStatus = (NA_STATUSES as string[]).includes(resolvedStatus);
 
     return withAllocatedLeadCode(async (leadCode) => {
-      const [created] = await db
-        .insert(leads)
-        .values({
-          orgId: SINGLE_TENANT_ORG_ID,
-          leadCode,
-          assignedTo: options?.assignedTo ?? null,
-          firstName,
-          lastName: lastName ?? "",
-          email: email ?? null,
-          phone: storedPhone,
-          secondaryPhone: secondaryPhone ?? null,
-          city: city ?? null,
-          state: state ?? null,
-          leadSource: canonicalizeLeadSource(leadSource) ?? null,
-          leadStatus: resolvedStatus,
-          temperature: temperature ?? null,
-          notes: notes ?? null,
-          tags: tags ?? null,
-          nextFollowupAt: nextFollowupAt ? new Date(nextFollowupAt) : null,
-          estimatedValue: estimatedValue != null ? String(estimatedValue) : null,
-          projectName: resolvedProject.projectName,
-          projectId: resolvedProject.projectId,
-          naSinceAt: isNaStatus ? now : null,
-        })
-        .returning();
+      return db.transaction(async (tx) => {
+        const duplicate = await findLeadByPhone(storedPhone);
+        if (duplicate) throw new LeadDuplicatePhoneError(duplicate.id);
 
-      return created!;
+        let assignedTo = options?.assignedTo ?? null;
+        if (!assignedTo && options?.allocate) {
+          assignedTo = await allocateAssigneeInTransaction(tx, {
+            leadSource: canonicalizeLeadSource(leadSource),
+            city: city ?? null,
+          });
+        }
+        const episode = decideAssignmentEpisode({
+          assignedTo: null,
+          assignmentEpisodeId: null,
+          nextAssignedTo: assignedTo,
+          mode: assignedTo ? "explicit_assign" : "touch",
+        });
+
+        const [created] = await tx
+          .insert(leads)
+          .values({
+            orgId: SINGLE_TENANT_ORG_ID,
+            leadCode,
+            assignedTo: episode.assignedTo,
+            assignmentEpisodeId: episode.assignmentEpisodeId,
+            firstName,
+            lastName: lastName ?? "",
+            email: email ?? null,
+            phone: storedPhone,
+            secondaryPhone: secondaryPhone ?? null,
+            city: city ?? null,
+            state: state ?? null,
+            leadSource: canonicalizeLeadSource(leadSource) ?? null,
+            leadStatus: resolvedStatus,
+            temperature: temperature ?? null,
+            notes: notes ?? null,
+            tags: tags ?? null,
+            nextFollowupAt: nextFollowupAt ? new Date(nextFollowupAt) : null,
+            estimatedValue: estimatedValue != null ? String(estimatedValue) : null,
+            projectName: resolvedProject.projectName,
+            projectId: resolvedProject.projectId,
+            naSinceAt: isNaStatus ? now : null,
+          })
+          .returning();
+
+        if (
+          created &&
+          qualification?.ok &&
+          qualification.satisfiedBy === "exception" &&
+          qualification.exception &&
+          options?.actingUserId
+        ) {
+          const at = await readAuthoritativeClock(tx);
+          await createFollowUpException(tx, {
+            leadId: created.id,
+            createdBy: options.actingUserId,
+            reason: qualification.exception.reason,
+            durationHours: qualification.exception.durationHours,
+            at,
+          });
+        }
+        return created!;
+      });
     });
   },
 
@@ -1190,35 +1253,49 @@ export const leadService = {
       Boolean(input.assignedTo) &&
       input.assignedTo !== existing.assignedTo;
 
-    if (shouldReassign) {
-      update.assignedTo = input.assignedTo;
-    }
-
-    const [merged] = await db
-      .update(leads)
-      .set(update)
-      .where(
-        and(
-          eq(leads.orgId, SINGLE_TENANT_ORG_ID),
-          eq(leads.id, input.leadId),
-          isNull(leads.deletedAt),
-        ),
-      )
-      .returning();
+    const merged = await db.transaction(async (tx) => {
+      const locked = await lockLead(tx, input.leadId);
+      if (!locked || locked.deletedAt) return null;
+      const at = await readAuthoritativeClock(tx);
+      if (shouldReassign && input.assignedTo) {
+        const row = await applyEpisodeChange(tx, locked, {
+          nextAssignedTo: input.assignedTo,
+          mode: "patch",
+          actor: "user",
+          userId: input.actingUserId,
+          at,
+          extra: update,
+        });
+        if (row && assignWithHistory) {
+          await recordLeadAssignment(tx, {
+            leadId: input.leadId,
+            fromAgentId: existing.assignedTo,
+            toAgentId: input.assignedTo,
+            assignedBy: input.actingUserId,
+            reason: "bulk_import_reassign",
+          });
+        }
+        return row;
+      }
+      const episode = decideAssignmentEpisode({
+        assignedTo: locked.assignedTo,
+        assignmentEpisodeId: locked.assignmentEpisodeId,
+        nextAssignedTo: locked.assignedTo,
+        mode: "touch",
+      });
+      const [row] = await tx
+        .update(leads)
+        .set({ ...update, assignmentEpisodeId: episode.assignmentEpisodeId })
+        .where(eq(leads.id, input.leadId))
+        .returning();
+      return row ?? null;
+    });
 
     if (!merged) {
       return null;
     }
 
     if (shouldReassign && input.assignedTo && assignWithHistory) {
-      await recordLeadAssignment(db, {
-        leadId: input.leadId,
-        fromAgentId: existing.assignedTo,
-        toAgentId: input.assignedTo,
-        assignedBy: input.actingUserId,
-        reason: "bulk_import_reassign",
-      });
-
       await db.insert(leadActivities).values({
         orgId: SINGLE_TENANT_ORG_ID,
         leadId: input.leadId,
@@ -1443,30 +1520,77 @@ export const leadService = {
       update.nextFollowupAt = null;
     }
 
-    if (resolvedStatus === "qualified" && existing.leadStatus !== "qualified") {
-      const proposedFollowUp =
-        payload.nextFollowupAt === undefined
-          ? existing.nextFollowupAt
-          : payload.nextFollowupAt == null
-            ? null
-            : new Date(payload.nextFollowupAt);
-      const visits = await visitsForLead(existing.id);
-      assertNextAction(
-        decideQualification({
-          resultingStatus: "qualified",
-          previousStatus: existing.leadStatus,
-          followUpAt: proposedFollowUp,
-          visits,
-          leadId: existing.id,
-          exceptionReason: payload.exceptionReason,
-        }),
-      );
-    }
+    const proposedFollowUp =
+      payload.nextFollowupAt === undefined
+        ? existing.nextFollowupAt
+        : payload.nextFollowupAt == null
+          ? null
+          : new Date(payload.nextFollowupAt);
+    const statusChanging = resolvedStatus !== undefined && resolvedStatus !== existing.leadStatus;
+    const visits =
+      statusChanging && isCoveredLeadStatus(resolvedStatus) ? await visitsForLead(existing.id) : [];
 
     const assignmentChanged =
       payload.assignedTo !== undefined && payload.assignedTo !== existing.assignedTo;
 
     const [updated] = await db.transaction(async (tx) => {
+      const locked = await lockLead(tx, leadId);
+      if (!locked || locked.deletedAt) return [undefined];
+      const at = await readAuthoritativeClock(tx);
+      const open = await lockUnresolvedException(tx, leadId);
+      const effective = open ? exceptionIsEffective(open, locked, at) : false;
+      const decision =
+        statusChanging && isCoveredLeadStatus(resolvedStatus)
+          ? decideQualification({
+              resultingStatus: resolvedStatus,
+              previousStatus: locked.leadStatus,
+              followUpAt: proposedFollowUp,
+              visits,
+              leadId,
+              exceptionReason: payload.exceptionReason,
+              exceptionDurationHours: payload.exceptionDurationHours,
+              hasEffectiveException: effective,
+              now: at,
+            })
+          : null;
+      assertNextAction(decision);
+
+      const nextOwner = payload.assignedTo !== undefined ? payload.assignedTo : locked.assignedTo;
+      const episode = decideAssignmentEpisode({
+        assignedTo: locked.assignedTo,
+        assignmentEpisodeId: locked.assignmentEpisodeId,
+        nextAssignedTo: nextOwner,
+        mode: assignmentChanged ? "patch" : "touch",
+      });
+      if (episode.episodeReplaced) {
+        await closeForReason(tx, leadId, {
+          reason: "reassigned",
+          actor: "user",
+          userId: actingUserId,
+          at,
+        });
+      } else if (
+        statusChanging &&
+        isCoveredLeadStatus(locked.leadStatus) &&
+        !isCoveredLeadStatus(resolvedStatus)
+      ) {
+        await closeForReason(tx, leadId, {
+          reason: "status_changed",
+          actor: "user",
+          userId: actingUserId,
+          at,
+        });
+      } else if (proposedFollowUp && proposedFollowUp.getTime() > at.getTime()) {
+        await closeForReason(tx, leadId, {
+          reason: "follow_up_scheduled",
+          actor: "user",
+          userId: actingUserId,
+          at,
+        });
+      }
+
+      update.assignedTo = episode.assignedTo;
+      update.assignmentEpisodeId = episode.assignmentEpisodeId;
       const [row] = await tx
         .update(leads)
         .set(update)
@@ -1482,6 +1606,15 @@ export const leadService = {
           toAgentId: payload.assignedTo,
           assignedBy: actingUserId,
           reason: payload.reason,
+        });
+      }
+      if (row && decision?.ok && decision.satisfiedBy === "exception" && decision.exception) {
+        await createFollowUpException(tx, {
+          leadId,
+          createdBy: actingUserId,
+          reason: decision.exception.reason,
+          durationHours: decision.exception.durationHours,
+          at,
         });
       }
 
@@ -1538,17 +1671,16 @@ export const leadService = {
     const fromAgentId = existing.assignedTo;
 
     const [updated] = await db.transaction(async (tx) => {
-      const [row] = await tx
-        .update(leads)
-        .set({ assignedTo: null, updatedAt: new Date() })
-        .where(
-          and(
-            eq(leads.orgId, SINGLE_TENANT_ORG_ID),
-            eq(leads.id, leadId),
-            isNotNull(leads.assignedTo),
-          ),
-        )
-        .returning();
+      const locked = await lockLead(tx, leadId);
+      if (!locked?.assignedTo) return [undefined];
+      const at = await readAuthoritativeClock(tx);
+      const row = await applyEpisodeChange(tx, locked, {
+        nextAssignedTo: null,
+        mode: "release",
+        actor: "system",
+        userId: null,
+        at,
+      });
 
       if (row) {
         await tx.insert(leadActivities).values({
@@ -1596,21 +1728,22 @@ export const leadService = {
     }
 
     const [updated] = await db.transaction(async (tx) => {
+      const locked = await lockLead(tx, leadId);
+      if (!locked || locked.deletedAt) return [undefined];
+      const at = await readAuthoritativeClock(tx);
       const applyFields =
-        applyNewStatus && shouldApplyNewStatusOnAssign(existing.leadStatus)
+        applyNewStatus && shouldApplyNewStatusOnAssign(locked.leadStatus)
           ? buildApplyNewStatusFields()
-          : null;
+          : {};
 
-      const [row] = await tx
-        .update(leads)
-        .set({
-          assignedTo: userId,
-          ...(applyFields ?? { updatedAt: new Date() }),
-        })
-        .where(
-          and(eq(leads.orgId, SINGLE_TENANT_ORG_ID), eq(leads.id, leadId), isNull(leads.deletedAt)),
-        )
-        .returning();
+      const row = await applyEpisodeChange(tx, locked, {
+        nextAssignedTo: userId,
+        mode: "explicit_assign",
+        actor: "user",
+        userId: actingUserId,
+        at,
+        extra: applyFields,
+      });
 
       if (row && assignWithHistory) {
         await recordLeadAssignment(tx, {
@@ -1810,16 +1943,25 @@ export const leadService = {
     return activity ?? null;
   },
 
-  async softDeleteLead(leadId: string) {
-    const [deleted] = await db
-      .update(leads)
-      .set({ deletedAt: new Date(), updatedAt: new Date() })
-      .where(
-        and(eq(leads.orgId, SINGLE_TENANT_ORG_ID), eq(leads.id, leadId), isNull(leads.deletedAt)),
-      )
-      .returning();
-
-    return deleted ?? null;
+  async softDeleteLead(leadId: string, actingUserId?: string) {
+    const deleted = await db.transaction(async (tx) => {
+      const locked = await lockLead(tx, leadId);
+      if (!locked || locked.deletedAt) return null;
+      const at = await readAuthoritativeClock(tx);
+      await closeForReason(tx, leadId, {
+        reason: "lead_archived",
+        actor: actingUserId ? "user" : "system",
+        userId: actingUserId ?? null,
+        at,
+      });
+      const [row] = await tx
+        .update(leads)
+        .set({ deletedAt: at, updatedAt: at })
+        .where(eq(leads.id, leadId))
+        .returning();
+      return row ?? null;
+    });
+    return deleted;
   },
 
   async getUpcomingFollowups(days: number, assignedTo?: string) {
@@ -2038,6 +2180,7 @@ export const leadService = {
     nextFollowupAt: string;
     markComplete?: boolean;
     exceptionReason?: string | null;
+    exceptionDurationHours?: number | null;
   }) {
     const [existing] = await db
       .select()
@@ -2059,9 +2202,11 @@ export const leadService = {
     const now = new Date();
 
     const updated = await db.transaction(async (tx) => {
-      await tx.execute(sql`select id from leads where id = ${input.leadId} for update`);
-      const [locked] = await tx.select().from(leads).where(eq(leads.id, input.leadId)).limit(1);
+      const locked = await lockLead(tx, input.leadId);
       if (!locked) return null;
+      const at = await readAuthoritativeClock(tx);
+      const open = await lockUnresolvedException(tx, input.leadId);
+      const effective = open ? exceptionIsEffective(open, locked, at) : false;
 
       const [latest] = await tx
         .select({ metadata: leadActivities.metadata })
@@ -2085,23 +2230,64 @@ export const leadService = {
             visits,
             leadId: input.leadId,
             exceptionReason: input.exceptionReason,
+            exceptionDurationHours: input.exceptionDurationHours,
+            hasEffectiveException: effective,
             latestCompletedFollowUpAt: latestFollowUpAt,
-            now,
+            now: at,
           })
-        : exceptionDecision(input.exceptionReason);
+        : exceptionDecision(input.exceptionReason, input.exceptionDurationHours);
       assertNextAction(decision);
 
+      const episode = decideAssignmentEpisode({
+        assignedTo: locked.assignedTo,
+        assignmentEpisodeId: locked.assignmentEpisodeId,
+        nextAssignedTo: locked.assignedTo,
+        mode: "touch",
+      });
       const persistFollowUp =
         !decision || decision.ok === false || decision.persistRequestedFollowUp;
-      const update: Record<string, unknown> = { updatedAt: now };
+      const update: Record<string, unknown> = {
+        updatedAt: at,
+        assignmentEpisodeId: episode.assignmentEpisodeId,
+      };
       if (persistFollowUp) update.nextFollowupAt = requestedFollowUpAt;
       if (input.markComplete) update.followUpCount = (locked.followUpCount ?? 0) + 1;
+      if (
+        decision?.ok &&
+        (decision.satisfiedBy === "follow_up" || decision.satisfiedBy === "site_visit")
+      ) {
+        await closeForReason(tx, input.leadId, {
+          reason:
+            decision.satisfiedBy === "site_visit" ? "site_visit_scheduled" : "follow_up_scheduled",
+          actor: "user",
+          userId: input.actingUserId,
+          at,
+        });
+      }
 
       const [row] = await tx
         .update(leads)
         .set(update)
         .where(eq(leads.id, input.leadId))
         .returning();
+
+      if (row && decision?.ok && decision.satisfiedBy === "exception" && decision.exception) {
+        await createFollowUpException(tx, {
+          leadId: input.leadId,
+          createdBy: input.actingUserId,
+          reason: decision.exception.reason,
+          durationHours: decision.exception.durationHours,
+          at,
+        });
+      }
+      if (row && !input.markComplete && requestedFollowUpAt.getTime() > at.getTime()) {
+        await closeForReason(tx, input.leadId, {
+          reason: "follow_up_scheduled",
+          actor: "user",
+          userId: input.actingUserId,
+          at,
+        });
+      }
 
       if (row && input.markComplete && decision?.ok) {
         await tx.insert(leadActivities).values({
@@ -2122,6 +2308,32 @@ export const leadService = {
     });
 
     return updated ?? null;
+  },
+
+  async getFollowUpExceptions(leadId: string, page = 1, pageSize = 25) {
+    const [lead] = await db
+      .select()
+      .from(leads)
+      .where(
+        and(eq(leads.orgId, SINGLE_TENANT_ORG_ID), eq(leads.id, leadId), isNull(leads.deletedAt)),
+      )
+      .limit(1);
+    if (!lead) return null;
+    const clock = await db.execute(sql`select clock_timestamp() as ts`);
+    const rows = "rows" in clock ? clock.rows : clock;
+    const raw = (rows as Array<{ ts: Date | string }>)[0]?.ts;
+    const at = raw instanceof Date ? raw : new Date(String(raw));
+    const listed = await listFollowUpExceptions(db, leadId, page, pageSize);
+    const { leadFollowUpExceptions } = await import("@propninja/db");
+    const [open] = await db
+      .select()
+      .from(leadFollowUpExceptions)
+      .where(
+        and(eq(leadFollowUpExceptions.leadId, leadId), isNull(leadFollowUpExceptions.resolvedAt)),
+      )
+      .limit(1);
+    const current = open && exceptionIsEffective(open, lead, at) ? open : null;
+    return { ...listed, current, evaluationAt: at.toISOString() };
   },
 
   async getAgentDigestCounts(agentId: string, now = new Date()) {

@@ -58,7 +58,6 @@ import {
 import { LeadDuplicatePhoneError, leadService } from "../services/leadService.js";
 import { createProjectUnitService } from "../services/projectUnitService.js";
 import { whatsappService } from "../services/whatsappService.js";
-import { autoAssignLead } from "./assignmentRules.js";
 
 export const leadsRoute = new Hono();
 
@@ -515,8 +514,8 @@ const followUpPatchSchema = z.preprocess(
     .object({
       nextFollowupAt: z.string().datetime({ offset: true }),
       markComplete: z.boolean().optional(),
-      /** Accepted and rejected. Not stored. A durable exception record is not approved. */
       exceptionReason: z.string().optional(),
+      exceptionDurationHours: z.number().int().min(1).max(168).optional(),
     })
     .strict(),
 );
@@ -737,6 +736,7 @@ leadsRoute.post("/", leadsCreateRateLimit, validate("json", createLeadBodySchema
       visits: [],
       leadId: "pending",
       exceptionReason: body.exceptionReason,
+      exceptionDurationHours: body.exceptionDurationHours,
     });
     if (qualification && !qualification.ok) {
       return jsonError(c, qualification.code, qualification.message, 422);
@@ -744,16 +744,13 @@ leadsRoute.post("/", leadsCreateRateLimit, validate("json", createLeadBodySchema
 
     // Agents always own leads they create. Admins/managers may pass assignedTo;
     // otherwise fall back to auto-assign rules.
-    let assignedTo = authUser.role === "agent" ? authUser.id : body.assignedTo;
-    if (!assignedTo && authUser.role !== "agent") {
-      const autoAssignee = await autoAssignLead(c.get("db"), {
-        leadSource: body.leadSource,
-        city: body.city,
-      });
-      if (autoAssignee) assignedTo = autoAssignee;
-    }
+    const assignedTo = authUser.role === "agent" ? authUser.id : body.assignedTo;
 
-    const lead = await leadService.createLead(body, { assignedTo });
+    const lead = await leadService.createLead(body, {
+      assignedTo,
+      allocate: !assignedTo && authUser.role !== "agent",
+      actingUserId: authUser.id,
+    });
     void recalculateLeadScore(lead.id).catch(() => undefined);
     return c.json({ ok: true, data: maskLeadContactFields(authUser, lead) }, 201);
   } catch (err) {
@@ -769,6 +766,43 @@ leadsRoute.post("/", leadsCreateRateLimit, validate("json", createLeadBodySchema
 });
 
 // canViewLead: admin/manager — any lead; agent — own assigned leads only.
+leadsRoute.get("/:id/follow-up-exceptions", async (c) => {
+  const authUser = c.get("authUser") as AuthUser;
+  const id = c.req.param("id");
+  const { lead, response } = await loadLeadForView(c, id, authUser);
+  if (response) return response;
+  const page = Math.max(1, Number(c.req.query("page") ?? 1) || 1);
+  const requestedSize = Number(c.req.query("pageSize") ?? 25) || 25;
+  const pageSize = Math.min(500, Math.max(1, requestedSize));
+  const data = await leadService.getFollowUpExceptions(lead!.id, page, pageSize);
+  if (!data)
+    return c.json({ ok: false, error: { code: "NOT_FOUND", message: "Lead not found" } }, 404);
+  const mapRow = (row: NonNullable<typeof data.current>) => ({
+    id: row.id,
+    reason: row.reason,
+    createdAt: row.createdAt.toISOString(),
+    expiresAt: row.expiresAt.toISOString(),
+    assignmentEpisodeId: row.assignmentEpisodeId,
+    createdBy: row.createdBy,
+    assignedToAtCreation: row.assignedToAtCreation,
+    resolvedAt: row.resolvedAt?.toISOString() ?? null,
+    resolutionActor: row.resolutionActor,
+    resolvedBy: row.resolvedBy,
+    resolutionReason: row.resolutionReason,
+    effective: data.current?.id === row.id,
+  });
+  return c.json({
+    ok: true,
+    data: {
+      currentException: data.current ? mapRow(data.current) : null,
+      items: data.items.map(mapRow),
+      page: data.page,
+      pageSize: data.pageSize,
+      total: data.total,
+    },
+  });
+});
+
 leadsRoute.get("/:id/score", async (c) => {
   const authUser = c.get("authUser") as AuthUser;
   const id = c.req.param("id");
@@ -936,6 +970,7 @@ leadsRoute.patch("/:id/follow-up", leadsPatchRateLimit, async (c) => {
       nextFollowupAt: parsed.data.nextFollowupAt,
       markComplete: parsed.data.markComplete,
       exceptionReason: parsed.data.exceptionReason,
+      exceptionDurationHours: parsed.data.exceptionDurationHours,
     });
   } catch (err) {
     if (err instanceof NextActionRequiredError) {
@@ -1050,7 +1085,7 @@ leadsRoute.delete("/:id", async (c) => {
     return c.json(forbiddenResponse(), 403);
   }
 
-  const deleted = await leadService.softDeleteLead(id);
+  const deleted = await leadService.softDeleteLead(id, authUser.id);
   if (!deleted) {
     return c.json({ ok: false, error: { code: "NOT_FOUND", message: "Lead not found" } }, 404);
   }

@@ -116,10 +116,27 @@ async function detachUserBeforeDelete(
 ) {
   const now = new Date();
 
-  await db
-    .update(leads)
-    .set({ assignedTo: null, updatedAt: now })
+  const ownedLeads = await db
+    .select({ id: leads.id })
+    .from(leads)
     .where(eq(leads.assignedTo, userId));
+  const { applyEpisodeChange, lockLead, readAuthoritativeClock } = await import(
+    "./followUpExceptionService.js"
+  );
+  for (const leadId of ownedLeads.map((row) => row.id).sort()) {
+    await db.transaction(async (tx) => {
+      const locked = await lockLead(tx, leadId);
+      if (!locked?.assignedTo) return;
+      const at = await readAuthoritativeClock(tx);
+      await applyEpisodeChange(tx, locked, {
+        nextAssignedTo: null,
+        mode: "release",
+        actor: "system",
+        userId: null,
+        at,
+      });
+    });
+  }
 
   const taskRows = await db
     .select({ id: tasks.id })

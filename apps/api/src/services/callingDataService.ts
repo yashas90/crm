@@ -777,11 +777,21 @@ export async function reassignLead(adminId: string, leadId: string, agentId: str
     .where(and(eq(users.id, agentId), eq(users.role, "agent")))
     .limit(1);
   if (!agent) throw notFound("Agent not found");
-  const [lead] = await db
-    .update(leads)
-    .set({ assignedTo: agentId, updatedAt: new Date() })
-    .where(and(eq(leads.id, leadId), eq(leads.orgId, SINGLE_TENANT_ORG_ID)))
-    .returning();
+  const lead = await db.transaction(async (tx) => {
+    const { lockLead, readAuthoritativeClock, applyEpisodeChange } = await import(
+      "./followUpExceptionService.js"
+    );
+    const locked = await lockLead(tx, leadId);
+    if (!locked || locked.orgId !== SINGLE_TENANT_ORG_ID) return null;
+    const at = await readAuthoritativeClock(tx);
+    return applyEpisodeChange(tx, locked, {
+      nextAssignedTo: agentId,
+      mode: "explicit_assign",
+      actor: "user",
+      userId: adminId,
+      at,
+    });
+  });
   if (!lead) throw notFound("Lead not found");
   await db.insert(leadActivities).values({
     leadId,

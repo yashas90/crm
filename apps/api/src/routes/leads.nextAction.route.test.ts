@@ -159,15 +159,11 @@ describe("mandatory next action routes", () => {
         lastName: "Lead",
         phone: "+919000000001",
         leadStatus: "qualified",
-        nextFollowupAt: FUTURE,
         exceptionReason: "Customer asked to pause",
       }),
     });
-    expect(unsupported.status).toBe(422);
-    expect(((await unsupported.json()) as { error: { code: string } }).error.code).toBe(
-      "EXCEPTION_NOT_SUPPORTED",
-    );
-    expect(routeMocks.createLead).not.toHaveBeenCalled();
+    expect(unsupported.status).toBe(201);
+    expect(routeMocks.createLead).toHaveBeenCalled();
     expect(routeMocks.autoAssignLead).not.toHaveBeenCalled();
   });
 

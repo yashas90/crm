@@ -129,8 +129,8 @@ const leadWritableFieldsSchema = z.object({
   notes: z.string().optional(),
   tags: z.array(z.string()).optional(),
   nextFollowupAt: z.string().datetime().optional(),
-  /** Accepted and rejected. Not stored. A durable exception record is not approved. */
   exceptionReason: z.string().optional(),
+  exceptionDurationHours: z.number().int().min(1).max(168).optional(),
   estimatedValue: z.coerce.number().nonnegative().optional(),
   projectName: z.string().optional(),
   projectId: z.string().uuid().optional().nullable(),

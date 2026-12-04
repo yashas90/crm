@@ -19,7 +19,6 @@ import { incrementRateLimit } from "../lib/rateLimitStore.js";
 import type { CreateLeadInput } from "../lib/validators/leads.js";
 import { createLeadBodySchema } from "../lib/validators/leads.js";
 import { portalMappedLeadSchema } from "../lib/validators/portalWebhook.js";
-import { autoAssignLead } from "../routes/assignmentRules.js";
 import { logAudit } from "./auditService.js";
 import { recalculateLeadScore } from "./leadScoringService.js";
 import { leadService } from "./leadService.js";
@@ -350,12 +349,9 @@ export function createPortalWebhookService(db: Database) {
         leadId = merged.id;
         await recordPortalActivity(db, leadId, webhook.portalName as PortalName, payload);
       } else {
-        const autoAssignee = await autoAssignLead(db, {
-          leadSource,
-          city: sanitized.data.city,
-        });
         const created = await leadService.createLead(sanitized.data, {
-          assignedTo: autoAssignee ?? undefined,
+          allocate: true,
+          actingUserId: auditUserId,
         });
         leadId = created.id;
         void recalculateLeadScore(leadId).catch(() => undefined);

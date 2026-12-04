@@ -134,10 +134,21 @@ describe("qualification", () => {
         previousStatus: "contacted",
         leadId: LEAD,
         exceptionReason: "Customer asked to pause",
-        followUpAt: FUTURE,
+        followUpAt: PAST,
         now: NOW,
       }),
-    ).toMatchObject({ ok: false, code: "EXCEPTION_NOT_SUPPORTED" });
+    ).toMatchObject({ ok: true, satisfiedBy: "exception" });
+  });
+
+  it("requires a next action when moving from qualified to negotiation", () => {
+    expect(
+      decideQualification({
+        resultingStatus: "negotiation",
+        previousStatus: "qualified",
+        leadId: LEAD,
+        now: NOW,
+      }),
+    ).toMatchObject({ ok: false, code: "NEXT_ACTION_REQUIRED" });
   });
 
   it("does not enforce when the lead is not being qualified", () => {
@@ -228,12 +239,12 @@ describe("follow-up completion", () => {
     expect(
       decideFollowUpCompletion({
         leadStatus: "qualified",
-        requestedFollowUpAt: FUTURE,
+        requestedFollowUpAt: PAST,
         leadId: LEAD,
         exceptionReason: "Travelling",
         now: NOW,
       }),
-    ).toMatchObject({ ok: false, code: "EXCEPTION_NOT_SUPPORTED" });
+    ).toMatchObject({ ok: true, satisfiedBy: "exception" });
   });
 
   it("rejects a repeated completion of the same next time", () => {
