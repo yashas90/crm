@@ -1,5 +1,18 @@
 # CRM Development Changelog
 
+## 2026-12-04 — Phase 3B migration preflight
+
+Branch: `phase-3b-follow-up-management`.
+
+### Recorded
+
+- Resolution and reason checks now reject unknown PostgreSQL results
+- History-less A → B → A is recorded as a migration blocker. The history flag is unchanged
+
+### Not in this change
+
+- Schema, migration, exception persistence, Phase 3C, push, merge, or deploy
+
 ## 2026-12-04 — Phase 3B.1 schema candidate
 
 Branch: `phase-3b-follow-up-management`.

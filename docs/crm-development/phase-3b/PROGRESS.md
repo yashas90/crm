@@ -7,5 +7,5 @@
 - Web follow-up panel, edit hint, and inbox review control: implemented.
 - Mobile: requirement text on the existing follow-up card. No native runtime.
 - Tests and the isolated admin, manager, and agent session notes: `09_TEST_AND_RUNTIME_EVIDENCE.md`.
-- Classification: PHASE 3B FINAL SCHEMA READY FOR MANAGEMENT APPROVAL. The earlier implementation remains in place and was not extended. The migration is not approved to run.
+- Classification: PHASE 3B MIGRATION PREFLIGHT BLOCKED — ASSIGNMENT EPISODE FRESHNESS. Check constraints in the candidate are corrected. A history-less A → B → A cannot be distinguished from the original episode without changing history reads or adding a column. The migration is not approved to run.
 - Phase 3C: not started.

@@ -69,7 +69,7 @@ Approved on 2026-12-04, including the later duration and lifecycle rulings. The 
 - Overlapping active exceptions are rejected. A later exception needs a new reason. History is kept. A closed row is not reopened.
 - At exactly expiry the exception is invalid and the lead returns to review if nothing else is valid. No expiry job, customer message, or automatic reassignment.
 - Existing leads without a next action stay review-only.
-- The shipped code still enforces only `qualified` and still rejects a nonblank reason. `assignWithHistory: false` still will not write an episode. That limitation is recorded in the candidate.
+- The shipped code still enforces only `qualified` and still rejects a nonblank reason. `assignWithHistory: false` does not write history. A later owner match against the old episode is not proof of freshness, and that blocks the migration candidate.
 
 ## Approved for a future Phase 3C batch, not implemented
 

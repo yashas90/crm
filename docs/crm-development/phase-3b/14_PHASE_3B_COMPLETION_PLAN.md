@@ -1,8 +1,8 @@
 # Phase 3B completion plan
 
-Status: **PHASE 3B FINAL SCHEMA READY FOR MANAGEMENT APPROVAL**
+Status: **PHASE 3B MIGRATION PREFLIGHT BLOCKED — ASSIGNMENT EPISODE FRESHNESS**
 
-Do not start the work in this file until management approves the SQL in `15_FINAL_SCHEMA_APPROVAL_CANDIDATE.md`. This batch does not implement it.
+Do not start the work in this file until the freshness blocker in `15_FINAL_SCHEMA_APPROVAL_CANDIDATE.md` is resolved and the corrected SQL is approved. This batch does not implement it.
 
 ## Shipped code that stays until that approval
 
@@ -22,7 +22,7 @@ Do not start the work in this file until management approves the SQL in `15_FINA
 4. On create, keep duplicate rejection as 409. Move the round-robin cursor update into that same transaction, after the duplicate check, with the existing index formula. Roll back the cursor, the lead, the episode, and the exception together. Portal create uses the same helper.
 5. When `createLead` or calling-data reassign sets a non-null owner, insert the current episode in that transaction. Do not change who was selected.
 6. Close the open exception on follow-up, eligible visit, every `assigned_to` change, a new episode, exit from a covered status, and soft delete. NA-pool release uses actor `system` and does not write an episode.
-7. Leave `assignWithHistory: false` as it is. Close the exception. Return `EXCEPTION_ASSIGNMENT_EPISODE_INVALID` for a later create until a real episode exists.
+7. Leave `assignWithHistory: false` as it is. Do not add a history row. Close the exception. Do not bind a later exception to the previous episode. Document 15 records why that rule blocks migration approval.
 8. Teach visit create, update, cancel, and the public cancel to lock the lead before the visit.
 9. Extend the review SQL in document 15. Counts stay in the database.
 10. Return `currentException` and `GET /api/leads/:id/follow-up-exceptions` under `canViewLead`.

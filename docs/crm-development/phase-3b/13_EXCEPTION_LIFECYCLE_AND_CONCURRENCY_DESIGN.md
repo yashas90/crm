@@ -24,7 +24,7 @@ Covered statuses are `qualified` and `negotiation`. An exception is effective on
 | Visit cancelled or follow-up removed after it had closed an exception | Do not clear `resolved_at`. The lead is in review if nothing else is valid |
 | Lead unassigned, or latest episode is not the current owner | `EXCEPTION_ASSIGNMENT_EPISODE_INVALID`. Reassignment itself still commits |
 
-`assignWithHistory: false` still changes the owner and still closes the exception. It does not write an episode. The next exception waits for a history-recording assignment.
+`assignWithHistory: false` still changes the owner and still closes the exception. It does not write an episode. The latest stored episode is not treated as current when `to_agent_id` merely matches the owner. Exception creation is rejected unless this transaction inserted the episode. That rejection is the preflight blocker in document 15, because a legitimate older episode cannot be distinguished from stale A1.
 
 ## Time and locks
 

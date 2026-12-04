@@ -24,7 +24,7 @@ The executable candidate is `15_FINAL_SCHEMA_APPROVAL_CANDIDATE.md`. It is waiti
 - Do not use `ON DELETE SET NULL` on the human actor. Do not use `ON DELETE RESTRICT` on that actor either, because `deleteWithLeadReassignment` hard-deletes users after open leads are moved, and migrations 0063 and 0066 exist so user foreign keys do not block that delete.
 - Represent system closes, including NA-pool release, with `resolution_actor = 'system'` and a null user. Do not invent a user.
 - Bind the exception to `lead_assignments.id`, not to the owner snapshot.
-- Record a missing episode with the existing assignment table when that does not change who was selected. Do not block reassignment when `assignWithHistory` is false. Close the exception anyway, and refuse a new one until a real episode exists.
+- Record a missing episode with the existing assignment table only when that write is already what the caller requested. `assignWithHistory: false` does not gain a history row, because history reads would change. A matching `to_agent_id` is not proof of the current episode. That gap blocks migration approval. See document 15.
 - Put round-robin cursor updates in the same transaction as a covered create so a rejected create does not advance the cursor. The selection formula stays.
 
 ## Why existing columns still cannot store this

@@ -1,6 +1,8 @@
 # Final schema approval candidate
 
-Status: **PHASE 3B FINAL SCHEMA READY FOR MANAGEMENT APPROVAL**
+Status: **PHASE 3B MIGRATION PREFLIGHT BLOCKED — ASSIGNMENT EPISODE FRESHNESS**
+
+The check constraints below are corrected. Exact migration approval stays blocked because a history-less A → B → A cannot be told apart from the original episode. See “Assignment episode freshness.”
 
 This is the only SQL proposed for approval. It is not a migration file, it is not in the journal, and it was not executed.
 
@@ -115,43 +117,55 @@ export const leadFollowUpExceptions = pgTable(
   (table) => [
     check(
       "lead_follow_up_exceptions_reason_check",
-      sql`char_length(${table.reason}) between 1 and 1000 and ${table.reason} = btrim(${table.reason}, ${" \t\n\r\f\v"}) and ${table.reason} ~ '[^[:space:]]'`,
+      sql`(
+        char_length(${table.reason}) between 1 and 1000
+        and ${table.reason} = btrim(${table.reason}, chr(32) || chr(9) || chr(10) || chr(13) || chr(12) || chr(11))
+        and ${table.reason} ~ '[^[:space:]]'
+      ) is true`,
     ),
     check(
       "lead_follow_up_exceptions_duration_check",
-      sql`extract(epoch from (${table.expiresAt} - ${table.createdAt})) >= 3600
+      sql`(
+        extract(epoch from (${table.expiresAt} - ${table.createdAt})) >= 3600
         and extract(epoch from (${table.expiresAt} - ${table.createdAt})) <= 604800
-        and mod(extract(epoch from (${table.expiresAt} - ${table.createdAt})), 3600) = 0`,
+        and mod(extract(epoch from (${table.expiresAt} - ${table.createdAt})), 3600) = 0
+      ) is true`,
     ),
     check(
       "lead_follow_up_exceptions_resolution_check",
       sql`(
-        ${table.resolvedAt} is null
-        and ${table.resolutionActor} is null
-        and ${table.resolvedBy} is null
-        and ${table.resolutionReason} is null
-      ) or (
-        ${table.resolvedAt} is not null
-        and ${table.createdAt} is not null
-        and ${table.expiresAt} is not null
-        and ${table.resolvedAt} >= ${table.createdAt}
-        and ${table.resolutionReason} in (
-          'reassigned',
-          'follow_up_scheduled',
-          'site_visit_scheduled',
-          'expired',
-          'status_changed',
-          'lead_archived'
+        (
+          ${table.resolvedAt} is null
+          and ${table.resolutionActor} is null
+          and ${table.resolvedBy} is null
+          and ${table.resolutionReason} is null
         )
-        and (
-          (${table.resolutionActor} = 'user' and ${table.resolvedBy} is not null)
-          or (${table.resolutionActor} = 'system' and ${table.resolvedBy} is null)
+        or (
+          ${table.resolvedAt} is not null
+          and ${table.resolutionActor} is not null
+          and ${table.resolutionReason} is not null
+          and ${table.createdAt} is not null
+          and ${table.expiresAt} is not null
+          and ${table.resolvedAt} >= ${table.createdAt}
+          and ${table.resolutionActor} in ('user', 'system')
+          and ${table.resolutionReason} in (
+            'reassigned',
+            'follow_up_scheduled',
+            'site_visit_scheduled',
+            'expired',
+            'status_changed',
+            'lead_archived'
+          )
+          and (
+            (${table.resolutionActor} = 'user' and ${table.resolvedBy} is not null)
+            or (${table.resolutionActor} = 'system' and ${table.resolvedBy} is null)
+          )
+          and (
+            ${table.resolutionReason} is distinct from 'expired'
+            or ${table.resolvedAt} >= ${table.expiresAt}
+          )
         )
-        and (
-          ${table.resolutionReason} <> 'expired'
-          or ${table.resolvedAt} >= ${table.expiresAt}
-        )
-      )`,
+      ) is true`,
     ),
     index("lead_follow_up_exceptions_lead_created_idx").on(
       table.leadId,
@@ -166,7 +180,7 @@ export const leadFollowUpExceptions = pgTable(
 );
 ```
 
-`created_by`, `assigned_to_at_creation`, and `resolved_by` have no `.references()`. The `btrim` argument is the six-character string space, tab, newline, carriage return, form feed, vertical tab, passed as a bound value so the Drizzle text matches the SQL check.
+`created_by`, `assigned_to_at_creation`, and `resolved_by` have no `.references()`. The trim set is `chr(32)`, `chr(9)`, `chr(10)`, `chr(13)`, `chr(12)`, and `chr(11)`. Those calls are SQL literals. The Drizzle fragment does not bind a string parameter, so `drizzle-kit` will not emit `$1` inside the `CHECK`.
 
 ## PostgreSQL
 
@@ -200,46 +214,58 @@ CREATE TABLE "lead_follow_up_exceptions" (
     ON DELETE restrict ON UPDATE no action,
   CONSTRAINT "lead_follow_up_exceptions_reason_check"
     CHECK (
-      char_length("reason") BETWEEN 1 AND 1000
-      AND "reason" = btrim("reason", E' \t\n\r\f\v')
-      AND "reason" ~ '[^[:space:]]'
+      (
+        char_length("reason") BETWEEN 1 AND 1000
+        AND "reason" = btrim(
+          "reason",
+          chr(32) || chr(9) || chr(10) || chr(13) || chr(12) || chr(11)
+        )
+        AND "reason" ~ '[^[:space:]]'
+      ) IS TRUE
     ),
   CONSTRAINT "lead_follow_up_exceptions_duration_check"
     CHECK (
-      extract(epoch FROM ("expires_at" - "created_at")) >= 3600
-      AND extract(epoch FROM ("expires_at" - "created_at")) <= 604800
-      AND mod(extract(epoch FROM ("expires_at" - "created_at")), 3600) = 0
+      (
+        extract(epoch FROM ("expires_at" - "created_at")) >= 3600
+        AND extract(epoch FROM ("expires_at" - "created_at")) <= 604800
+        AND mod(extract(epoch FROM ("expires_at" - "created_at")), 3600) = 0
+      ) IS TRUE
     ),
   CONSTRAINT "lead_follow_up_exceptions_resolution_check"
     CHECK (
       (
-        "resolved_at" IS NULL
-        AND "resolution_actor" IS NULL
-        AND "resolved_by" IS NULL
-        AND "resolution_reason" IS NULL
-      )
-      OR (
-        "resolved_at" IS NOT NULL
-        AND "created_at" IS NOT NULL
-        AND "expires_at" IS NOT NULL
-        AND "resolved_at" >= "created_at"
-        AND "resolution_reason" IN (
-          'reassigned',
-          'follow_up_scheduled',
-          'site_visit_scheduled',
-          'expired',
-          'status_changed',
-          'lead_archived'
+        (
+          "resolved_at" IS NULL
+          AND "resolution_actor" IS NULL
+          AND "resolved_by" IS NULL
+          AND "resolution_reason" IS NULL
         )
-        AND (
-          ("resolution_actor" = 'user' AND "resolved_by" IS NOT NULL)
-          OR ("resolution_actor" = 'system' AND "resolved_by" IS NULL)
+        OR (
+          "resolved_at" IS NOT NULL
+          AND "resolution_actor" IS NOT NULL
+          AND "resolution_reason" IS NOT NULL
+          AND "created_at" IS NOT NULL
+          AND "expires_at" IS NOT NULL
+          AND "resolved_at" >= "created_at"
+          AND "resolution_actor" IN ('user', 'system')
+          AND "resolution_reason" IN (
+            'reassigned',
+            'follow_up_scheduled',
+            'site_visit_scheduled',
+            'expired',
+            'status_changed',
+            'lead_archived'
+          )
+          AND (
+            ("resolution_actor" = 'user' AND "resolved_by" IS NOT NULL)
+            OR ("resolution_actor" = 'system' AND "resolved_by" IS NULL)
+          )
+          AND (
+            "resolution_reason" IS DISTINCT FROM 'expired'
+            OR "resolved_at" >= "expires_at"
+          )
         )
-        AND (
-          "resolution_reason" <> 'expired'
-          OR "resolved_at" >= "expires_at"
-        )
-      )
+      ) IS TRUE
     )
 );
 
@@ -256,13 +282,53 @@ CREATE UNIQUE INDEX "lead_follow_up_exceptions_one_unresolved_uidx"
 
 No `CREATE TYPE` and no enum. Reasons stay constrained text, which is the existing style of `users_role_check` and `leads` status checks.
 
-### Why the checks are not null-true
+### Check null semantics
 
-A PostgreSQL `CHECK` succeeds when the expression is unknown. Every compared column in the duration check is `NOT NULL`, so `extract` and `mod` are not null. The resolution check is an `OR` of two branches that use `IS NULL` / `IS NOT NULL` and an `IN` list. `resolution_reason <> 'expired'` is in the closed branch only after the `IN` list has already required a non-null reason. A row cannot reach the comparison with a null reason and pass.
+A PostgreSQL `CHECK` succeeds when the expression is unknown. `NULL IN (...)`, `NULL = 'user'`, and `NULL <> 'expired'` are unknown, not false. A resolved timestamp with a null reason or a null actor made the old `OR` unknown, and the check accepted the row.
+
+Each check is now `(...) IS TRUE`. Unknown becomes not true, so the row is rejected. The closed branch also requires `resolved_at`, `resolution_actor`, and `resolution_reason` to be not null before the comparisons. `IS DISTINCT FROM` is never unknown: a null reason is distinct from `'expired'`, and the separate `IS NOT NULL` test still rejects that row. A human actor requires `resolved_by`. A system actor requires `resolved_by` to be null. An `expired` row requires `resolved_at >= expires_at`. An unresolved row requires all four resolution fields to be null.
+
+`created_at` and `expires_at` are `NOT NULL`, so the duration expression is not unknown for a stored row. It is still wrapped in `IS TRUE`.
 
 ### Reason whitespace
 
-Bare `btrim(text)` removes only U+0020. A tab-only or newline-only reason would pass `char_length(btrim(reason)) BETWEEN 1 AND 1000`. The check uses an explicit trim set and requires one POSIX non-space character. JavaScript `trim` also removes Unicode whitespace such as U+00A0. The API trims with that function before insert, so the stored value has no leading or trailing Unicode whitespace. A raw SQL insert of only U+00A0 could pass the check. The application is the write path.
+`btrim(text)` without a second argument removes only U+0020. The second argument is a set of characters, built with `chr` so the migration text does not depend on JavaScript or PostgreSQL escape letters:
+
+| Code | Character |
+|------|-----------|
+| `chr(32)` | space |
+| `chr(9)` | tab |
+| `chr(10)` | newline |
+| `chr(13)` | carriage return |
+| `chr(12)` | form feed |
+| `chr(11)` | vertical tab |
+
+The letter `v` is `chr(118)` and is not in that set. A reason that ends in `v` is stored unchanged. The Drizzle `check()` fragment contains only column references and these `chr` calls. A bound string would become `$1` in generated DDL, and a `CHECK` cannot use that placeholder. `drizzle-kit generate` is not run in this batch. The equivalence is the identical predicate in the declaration and the `CREATE TABLE` statement.
+
+The API still trims with JavaScript `trim` before insert. That also removes Unicode whitespace such as U+00A0, which this `chr` set does not list. A raw insert of only U+00A0 can pass the check. The application is the write path.
+
+Implementation tests against PostgreSQL, not run in this batch:
+
+| Insert | Result |
+|--------|--------|
+| `''` | reason check rejects |
+| space only | reason check rejects |
+| `chr(9)` only | reason check rejects |
+| `chr(10)` only | reason check rejects |
+| `chr(11)` only | reason check rejects |
+| leading or trailing space, tab, newline, or vertical tab | reason check rejects |
+| `'Approved v'` and `'v'` | reason check accepts |
+| 1000 non-space characters | reason check accepts |
+| 1001 characters | reason check rejects |
+| `resolved_at` set, `resolution_actor` null | resolution check rejects |
+| `resolved_at` set, `resolution_reason` null | resolution check rejects |
+| actor `user`, `resolved_by` null | resolution check rejects |
+| actor `system`, `resolved_by` set | resolution check rejects |
+| actor `'other'` | resolution check rejects |
+| reason `'nope'` | resolution check rejects |
+| `resolved_at` before `created_at` | resolution check rejects |
+| reason `expired` and `resolved_at` before `expires_at` | resolution check rejects |
+| `resolved_at` null and any resolution field set | resolution check rejects |
 
 ### Whole hours
 
@@ -295,10 +361,10 @@ Not available without new unique keys on existing tables, which this migration d
 The transaction enforces those matches after the lead lock:
 
 1. Copy `org_id` from the locked lead. Ignore any client organization.
-2. Load the latest `lead_assignments` row for that lead (`assigned_at DESC, id DESC`). It is the current episode only when `to_agent_id` is not null and equals `leads.assigned_to`.
-3. Set `assigned_to_at_creation` from that `assigned_to`.
+2. Do not treat the latest `lead_assignments` row as current merely because `to_agent_id` equals `leads.assigned_to`. That match is stale after a history-less A → B → A. See the freshness section.
+3. Set `assigned_to_at_creation` from the locked `leads.assigned_to` only when an episode was inserted in this transaction for that owner.
 4. Set `created_by` from the authenticated user. `canEditLead` must already allow the operation. The client does not send the creator.
-5. Reject the insert if the lead is unassigned or the latest episode is not the current owner. Do not attach the exception to an older episode.
+5. Reject the insert with `EXCEPTION_ASSIGNMENT_EPISODE_INVALID` when no episode was inserted in this transaction, when the lead is unassigned, or when the new row’s `to_agent_id` is not the locked owner.
 6. History and `currentException` use the same `canViewLead` scope as the lead. Another lead’s exception id is not returned.
 
 ## Assignment episodes
@@ -312,7 +378,7 @@ Every ownership change closes the open exception in the same transaction, includ
 | Path | File | Episode today | Required behavior |
 |------|------|---------------|-------------------|
 | `assignLead` with history, including the same user | `leadService.ts` `assignLead` | Inserts a row in the lead transaction | Keep that insert. Close the open exception in that transaction. Lock the lead first |
-| `assignLead` with `assignWithHistory: false` | same | Updates `assigned_to` only | Still close the exception. Do not invent a history row. The flag stays. A later exception is refused until a history-recording assignment exists |
+| `assignLead` with `assignWithHistory: false` | same | Updates `assigned_to` only. Skips `lead_assignments` and the assignment activity | Owner change still commits. Open exception still closes as `reassigned`. No history row is added. A later exception cannot use the old episode |
 | `updateLead` when `assignedTo` becomes a user | `leadService.ts` `updateLead` | Inserts a row | Same transaction as the owner change and the exception close |
 | `updateLead` clearing `assignedTo` | same | No row, because there is no destination user | Close the exception. Do not block the clear |
 | Bulk assign and reshuffle | `bulkAssignLeads`, `bulkReshuffleLeads` | Call `assignLead` per lead | Lock lead ids in sorted order inside each lead’s transaction. Do not hold two leads without that order |
@@ -327,7 +393,21 @@ Every ownership change closes the open exception in the same transaction, includ
 
 Round-robin order, assignee eligibility, assignment permissions, first-contact SLA, and sales attribution stay as they are. No Phase 3C timer is added.
 
-`assignWithHistory: false` is the remaining limitation. Reassignment still happens, and the exception still closes. The schema cannot represent that owner change as an episode without writing the history row the caller turned off.
+`assignWithHistory: false` keeps its current meaning. It does not gain a `lead_assignments` row.
+
+## Assignment episode freshness
+
+A latest-row match is not freshness. Executive A receives the lead and episode A1 is stored. A → B with `assignWithHistory: false` changes `assigned_to` and writes no row. B → A with the same flag changes `assigned_to` back and writes no row. The only history row is still A1, and its `to_agent_id` equals the current owner. A1 is not the current episode. Binding an exception to it reuses a stale episode.
+
+Recording a `lead_assignments` row on that path was considered and is not proposed. `getAssignmentHistory` returns every row for the lead. The list filters `assignedFrom`, `assignedBy`, `originalOwner`, and `assignWithHistory=true` also read those rows. A row written when the caller passed false would show up in those reads. That changes historical consumers. The flag continues to skip both the history row and the assignment activity in `leadService.assignLead`.
+
+What does not change if a row were added, and why that is not enough to add it: notifications already run from `POST /:id/assign` without reading the flag. Round-robin, first-contact SLA, and sales attribution do not read `lead_assignments`. The history readers do. No past rows are invented and no old `assigned_at` is backfilled.
+
+No other existing record can prove freshness. The history-false path writes `leads.assigned_to` and `leads.updated_at`. `updated_at` also moves on notes, follow-ups, and status edits. The assignment activity is skipped by the same flag. There is no column that changes only when the owner changes. A new column or table is not in scope, and `lead_assignments` is not altered.
+
+Until a history-recording assignment inserts a new episode in the same locked transaction as the exception, exception creation is rejected with `EXCEPTION_ASSIGNMENT_EPISODE_INVALID`. Reassignment itself is not rejected. This also rejects a legitimate follow-up exception on a lead whose only episode is older than this transaction, because that row cannot be distinguished from stale A1. That is the blocker. The approved lifecycle needs a current episode at qualification and follow-up completion, and the existing tables cannot prove one after a history-less round trip.
+
+The review predicate that joined the latest assignment row and compared `to_agent_id` to `assigned_to` is withdrawn for the same reason. An exception does not satisfy `missingNextAction` through that join.
 
 ## Authoritative time
 
@@ -394,7 +474,7 @@ A request that also contains a valid future follow-up or an eligible visit does 
 | `EXCEPTION_REASON_REQUIRED` | 422 | Reason present and blank after trim |
 | `EXCEPTION_DURATION_INVALID` | 422 | Not an integer from 1 to 168 |
 | `EXCEPTION_ALREADY_ACTIVE` | 422 | Unresolved unexpired row exists. The row is not extended |
-| `EXCEPTION_ASSIGNMENT_EPISODE_INVALID` | 422 | Lead is unassigned, or the latest episode is not the current owner, including `assignWithHistory: false` until a real episode exists |
+| `EXCEPTION_ASSIGNMENT_EPISODE_INVALID` | 422 | Lead is unassigned, this transaction did not insert the episode, or the only matching history row is not proven to be the current episode |
 | `DUPLICATE_FOLLOW_UP` | 422 | Unchanged |
 
 Error body stays `{ ok: false, error: { code, message } }`.
@@ -445,26 +525,9 @@ and not exists (
       ((sv.visit_date::text || ' ' || sv.visit_time)::timestamp at time zone 'Asia/Kolkata')
     ) > :evaluation_at
 )
-and not exists (
-  select 1
-  from lead_follow_up_exceptions e
-  join lateral (
-    select a.id, a.to_agent_id
-    from lead_assignments a
-    where a.lead_id = leads.id
-    order by a.assigned_at desc, a.id desc
-    limit 1
-  ) episode on true
-  where e.lead_id = leads.id
-    and e.org_id = leads.org_id
-    and e.resolved_at is null
-    and e.expires_at > :evaluation_at
-    and e.assignment_id = episode.id
-    and episode.to_agent_id = leads.assigned_to
-)
 ```
 
-An unresolved row whose `expires_at` is equal to the evaluation time, whose episode is stale, or whose lead has left the covered statuses does not remove the lead from review. A read does not close that row.
+An unresolved exception is not subtracted here. The previous lateral join treated the latest assignment row as current when `to_agent_id` matched `assigned_to`. That is the stale A1 case, so it is not part of this query. A read does not close a row. Equality with `expires_at` is not a future follow-up and is not an upcoming visit.
 
 ## Concurrency tests
 
@@ -493,6 +556,7 @@ Shared expectations unless a row says otherwise: no customer message, no second 
 | Q | Client sends another `org_id` | Locked lead’s org is the tenant | Stored `org_id` is the lead’s. A mismatched client value is ignored. No row is written for another organization |
 | R | Open exception, status `qualified` | One session moves to `contacted` or `won`, the other inserts. Both orders | Status change commits and closes `status_changed`. The insert does not leave an effective exception on an uncovered lead. A later return to `qualified` without a next action is `NEXT_ACTION_REQUIRED`, and the old row stays closed |
 | S | New covered lead, reason, duration 48, round-robin rule, and a forced failure after the cursor update inside the transaction | One transaction, plus a read of `last_assigned_index` before and after | No lead, no episode, no exception. Cursor equals the before value. A successful twin of the same request writes one lead, one episode, one exception, and advances the cursor once |
+| T | Owner A, only episode A1 | Two committed `assignLead` calls with `assignWithHistory: false`: A to B, then B to A. Then an exception insert | Both assignments commit. `assigned_to` is A. `lead_assignments` still contains only A1. The insert returns `EXCEPTION_ASSIGNMENT_EPISODE_INVALID` and writes no exception. A1 is not stored as `assignment_id`. Follow-up count and activity count for the exception stay 0. This is the blocker demonstration: no existing table can mark A1 stale after those two commits |
 
 ## Migration impact
 

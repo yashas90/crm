@@ -1,13 +1,13 @@
 # Module Implementation Tracker
 
 **Baseline for new work:** `phase-2.1-consolidated-baseline` @ `4e6acdc`  
-**Next step:** Phase 3B schema candidate is ready for management approval of the migration SQL. Do not start Phase 3C from this tracker.
+**Next step:** Phase 3B migration preflight is blocked on assignment-episode freshness. Do not start Phase 3C from this tracker.
 
 Lead Management has a local implementation branch. Do not start another module from `main`.
 
 | Module | State | Branch | Open decisions before build | Notes |
 |--------|-------|--------|-----------------------------|-------|
-| Lead Management | 3A CONDITIONALLY ACCEPTED FOR LOCAL DEVELOPMENT. 3B SCHEMA CANDIDATE READY FOR APPROVAL | `phase-3b-follow-up-management` | Migration SQL in `phase-3b/15_FINAL_SCHEMA_APPROVAL_CANDIDATE.md` is not approved to run. Phase 3C is not approved to start | Production blockers stay open. No schema change in the candidate commit. Shipped enforcement is still `qualified` only |
+| Lead Management | 3A CONDITIONALLY ACCEPTED FOR LOCAL DEVELOPMENT. 3B MIGRATION PREFLIGHT BLOCKED | `phase-3b-follow-up-management` | History-less A → B → A cannot be distinguished from the original assignment episode. Phase 3C is not approved to start | Production blockers stay open. No schema change. Check SQL in `phase-3b/15_FINAL_SCHEMA_APPROVAL_CANDIDATE.md` is corrected and not migrated |
 | Sales Executive Workspace | NOT STARTED | — | Talk-time formula frozen (D-CALL-02). Exotel excluded | Reuse dialer, contact pool, combined reports |
 | Projects and Developers | NOT STARTED | — | D-PROJ items in Phase 2 PRD; no marketplace | Reuse `projects`, `project_units`, documents |
 | Site Visit Management | NOT STARTED | — | D-VISIT-02 keep GPS rules. D-SALE-01 open for credit | Reuse visit APIs |
