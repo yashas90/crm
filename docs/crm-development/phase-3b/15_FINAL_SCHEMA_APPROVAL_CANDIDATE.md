@@ -1,8 +1,8 @@
 # Final schema approval candidate
 
-Status: **PHASE 3B MIGRATION PREFLIGHT BLOCKED — ASSIGNMENT EPISODE FRESHNESS**
+Status: **PHASE 3B ASSIGNMENT EPISODE BLOCKER RESOLVED — EXACT MIGRATION APPROVAL REQUIRED**
 
-The check constraints below are corrected. Exact migration approval stays blocked because a history-less A → B → A cannot be told apart from the original episode. See “Assignment episode freshness.”
+Management approved a nullable `leads.assignment_episode_id` in principle. The SQL in this file is the migration candidate and is not approved to run. Architecture detail is in `16_ASSIGNMENT_EPISODE_ARCHITECTURE.md`.
 
 This is the only SQL proposed for approval. It is not a migration file, it is not in the journal, and it was not executed.
 
@@ -50,7 +50,7 @@ The candidate therefore stores the user ids and does not declare user foreign ke
 - On user delete, exception rows are left unchanged. The uuid remains the attribution.
 - A system close stores `resolution_actor = 'system'` and `resolved_by` null. It does not invent a user.
 
-`assignment_id`, `lead_id`, and `org_id` stay real foreign keys. Those parents are not removed by the user-delete workflow.
+`lead_id` and `org_id` stay real foreign keys. `assignment_episode_id` on the exception is a copy of the operational UUID. It is not a foreign key to `leads.assignment_episode_id`, because that column changes on the next assignment and must not rewrite or delete historical exception rows.
 
 `0066` also rewrites `lead_assignments.to_agent_id` and `assigned_by`, which were `NOT NULL` and `ON DELETE RESTRICT` in `0025_lead_assignments.sql`. This candidate does not alter `lead_assignments`. An episode is usable only when its `to_agent_id` is not null and equals the locked `leads.assigned_to`. A null `to_agent_id` is not a current episode.
 
@@ -73,7 +73,7 @@ A check constraint makes the combinations exclusive. A human reason with a null 
 | `id` | `uuid` | not null | `gen_random_uuid()` | primary key | — | — | yes | Row id |
 | `org_id` | `uuid` | not null | none | `organizations.id` | no action | no action | yes, copied from the locked lead | Tenant scope |
 | `lead_id` | `uuid` | not null | none | `leads.id` | no action | no action | yes, from the route id | Lead |
-| `assignment_id` | `uuid` | not null | none | `lead_assignments.id` | restrict | no action | yes, the episode selected in the transaction | Episode identity |
+| `assignment_episode_id` | `uuid` | not null | none | none | — | — | yes, copied from the locked lead | Operational episode. Not a foreign key |
 | `created_by` | `uuid` | not null | none | none | — | — | yes, authenticated user | Who recorded the reason |
 | `assigned_to_at_creation` | `uuid` | not null | none | none | — | — | yes, locked `leads.assigned_to` | Owner snapshot. Not the validity key |
 | `reason` | `text` | not null | none | none | — | — | no, trimmed client text | Mandatory reason |
@@ -84,7 +84,7 @@ A check constraint makes the combinations exclusive. A human reason with a null 
 | `resolved_by` | `uuid` | null | null | none | — | — | yes when the actor is a user | Human attribution that user delete must not clear |
 | `resolution_reason` | `text` | null | null | none | — | — | yes | Approved closer |
 
-Client bodies may send `exceptionReason` and `exceptionDurationHours` only. `org_id`, `lead_id`, `assignment_id`, `created_by`, `assigned_to_at_creation`, `created_at`, and `expires_at` are never taken from the client.
+Client bodies may send `exceptionReason` and `exceptionDurationHours` only. `org_id`, `lead_id`, `assignment_episode_id`, `created_by`, `assigned_to_at_creation`, `created_at`, and `expires_at` are never taken from the client.
 
 ## Drizzle declaration
 
@@ -101,9 +101,7 @@ export const leadFollowUpExceptions = pgTable(
     leadId: uuid("lead_id")
       .notNull()
       .references(() => leads.id),
-    assignmentId: uuid("assignment_id")
-      .notNull()
-      .references(() => leadAssignments.id, { onDelete: "restrict" }),
+    assignmentEpisodeId: uuid("assignment_episode_id").notNull(),
     createdBy: uuid("created_by").notNull(),
     assignedToAtCreation: uuid("assigned_to_at_creation").notNull(),
     reason: text("reason").notNull(),
@@ -172,7 +170,6 @@ export const leadFollowUpExceptions = pgTable(
       table.createdAt.desc(),
       table.id.desc(),
     ),
-    index("lead_follow_up_exceptions_assignment_id_idx").on(table.assignmentId),
     uniqueIndex("lead_follow_up_exceptions_one_unresolved_uidx")
       .on(table.leadId)
       .where(sql`${table.resolvedAt} is null`),
@@ -189,11 +186,13 @@ Proposed file, not created: `packages/db/migrations/0073_lead_follow_up_exceptio
 Journal head is idx 72, tag `0072_calling_data_request_cap`. The next entry would be idx 73, version 7, breakpoints true, tag `0073_lead_follow_up_exceptions`. Do not append the journal in this batch. `drizzle-kit` would also write `packages/db/migrations/meta/0073_snapshot.json`. That snapshot is not created here.
 
 ```sql
+ALTER TABLE "leads" ADD COLUMN "assignment_episode_id" uuid;
+
 CREATE TABLE "lead_follow_up_exceptions" (
   "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
   "org_id" uuid NOT NULL,
   "lead_id" uuid NOT NULL,
-  "assignment_id" uuid NOT NULL,
+  "assignment_episode_id" uuid NOT NULL,
   "created_by" uuid NOT NULL,
   "assigned_to_at_creation" uuid NOT NULL,
   "reason" text NOT NULL,
@@ -209,9 +208,6 @@ CREATE TABLE "lead_follow_up_exceptions" (
   CONSTRAINT "lead_follow_up_exceptions_lead_id_leads_id_fk"
     FOREIGN KEY ("lead_id") REFERENCES "public"."leads"("id")
     ON DELETE no action ON UPDATE no action,
-  CONSTRAINT "lead_follow_up_exceptions_assignment_id_lead_assignments_id_fk"
-    FOREIGN KEY ("assignment_id") REFERENCES "public"."lead_assignments"("id")
-    ON DELETE restrict ON UPDATE no action,
   CONSTRAINT "lead_follow_up_exceptions_reason_check"
     CHECK (
       (
@@ -271,9 +267,6 @@ CREATE TABLE "lead_follow_up_exceptions" (
 
 CREATE INDEX "lead_follow_up_exceptions_lead_created_idx"
   ON "lead_follow_up_exceptions" USING btree ("lead_id", "created_at" DESC, "id" DESC);
-
-CREATE INDEX "lead_follow_up_exceptions_assignment_id_idx"
-  ON "lead_follow_up_exceptions" USING btree ("assignment_id");
 
 CREATE UNIQUE INDEX "lead_follow_up_exceptions_one_unresolved_uidx"
   ON "lead_follow_up_exceptions" USING btree ("lead_id")
@@ -340,74 +333,68 @@ Implementation tests against PostgreSQL, not run in this batch:
 |-------|---------|
 | `lead_follow_up_exceptions_one_unresolved_uidx` | One unresolved row per lead. Predicate is `resolved_at IS NULL`. No time function. An expired unresolved row still holds the slot |
 | `lead_follow_up_exceptions_lead_created_idx` | History for one lead, `created_at DESC, id DESC` |
-| `lead_follow_up_exceptions_assignment_id_idx` | Rows that cite one episode |
 
-The unique index is also the lookup for the current row. A second index on `expires_at` would not change that plan. `org_id` is omitted for the same reason: it does not serve history, episode, or the one-open invariant.
+The unresolved index finds the one open row. The application then compares `assignment_episode_id` with the locked lead. A separate episode index does not change that lookup. The old `assignment_id` index is gone with that column. `leads.assignment_episode_id` is not indexed: ownership reads already load the lead row by primary key.
 
 ## What the database enforces, and what the transaction enforces
 
 Database:
 
-- The three foreign keys.
+- The two foreign keys, `org_id` and `lead_id`.
 - Reason shape, whole-hour window, and resolution combinations.
 - At most one unresolved row per lead.
 
 Not available without new unique keys on existing tables, which this migration does not add:
 
 - `leads` has no unique `(id, org_id)`, so `org_id` cannot be tied to `lead_id` by a foreign key.
-- `lead_assignments` has no unique `(id, lead_id)`, so `assignment_id` cannot be tied to `lead_id` by a foreign key.
-- `lead_assignments` has no `org_id`.
+- `assignment_episode_id` is not a foreign key. A foreign key to the mutable lead column would have to change or block every later assignment.
 
 The transaction enforces those matches after the lead lock:
 
 1. Copy `org_id` from the locked lead. Ignore any client organization.
-2. Do not treat the latest `lead_assignments` row as current merely because `to_agent_id` equals `leads.assigned_to`. That match is stale after a history-less A → B → A. See the freshness section.
-3. Set `assigned_to_at_creation` from the locked `leads.assigned_to` only when an episode was inserted in this transaction for that owner.
-4. Set `created_by` from the authenticated user. `canEditLead` must already allow the operation. The client does not send the creator.
-5. Reject the insert with `EXCEPTION_ASSIGNMENT_EPISODE_INVALID` when no episode was inserted in this transaction, when the lead is unassigned, or when the new row’s `to_agent_id` is not the locked owner.
+2. If `assigned_to` is not null and `assignment_episode_id` is null, set a new UUID on the lead before any exception insert. That UUID means the operational assignment as of this transaction. It is not a historical assignment date, and it does not insert `lead_assignments`.
+3. A new assignment, defined below, replaces `assignment_episode_id` with a new UUID. Release to unassigned sets it null.
+4. Copy that UUID and `assigned_to` onto the exception. Set `created_by` from the authenticated user.
+5. Reject with `EXCEPTION_ASSIGNMENT_EPISODE_INVALID` when the lead is unassigned.
 6. History and `currentException` use the same `canViewLead` scope as the lead. Another lead’s exception id is not returned.
 
-## Assignment episodes
+## Operational assignment episode
 
-`assignment_id` distinguishes A → B from a later B → A, and distinguishes a same-user reassignment that inserts a new `lead_assignments.id`. Comparing `assigned_to_at_creation` with the current owner does not.
+`leads.assignment_episode_id` is nullable `uuid`, with no default and no foreign key. `ADD COLUMN` does not rewrite existing rows. There is no `UPDATE` in the migration.
 
-Unassigned is not an episode. `recordLeadAssignment` requires `toAgentId`. Setting `assigned_to` null closes any open exception and does not insert a row.
+`assignLead` is an explicit assignment, including when the destination user equals the current owner. `POST /api/leads/:id/assign`, bulk assign, and any other caller of `assignLead` therefore allocate a new UUID even when `assignWithHistory` is false. `updateLead` allocates a new UUID only when `assignedTo` is present and different from the locked owner. Sending the same `assignedTo`, or omitting it, keeps the UUID. `planReshuffle` skips the current owner, so a reshuffle assignment is always a different user. Notes, follow-up scheduling, follow-up completion, and status changes do not allocate a UUID.
 
-Every ownership change closes the open exception in the same transaction, including a change to null and including a new episode whose destination user is unchanged. `resolved_at` is never cleared.
+| Path | File | History today | Episode rule |
+|------|------|---------------|--------------|
+| `assignLead`, history on, including the same user | `leadService.ts` `assignLead` | Inserts `lead_assignments` and an activity | New UUID. Keep the history insert. Close the open exception |
+| `assignLead`, `assignWithHistory: false` | same | No history row and no assignment activity | New UUID. Still no history row. Close the open exception |
+| `updateLead` when `assignedTo` changes to a user | `leadService.ts` `updateLead` | Inserts `lead_assignments` | New UUID. Keep that history insert |
+| `updateLead` when `assignedTo` is omitted or unchanged | same | No assignment write | Keep the UUID |
+| `updateLead` clearing `assignedTo` | same | No history row | Set the UUID null. Close the open exception |
+| Bulk assign | `bulkAssignLeads` | Calls `assignLead` | Same rule as `assignLead`. Lock lead ids in sorted order |
+| Reshuffle | `bulkReshuffleLeads`, `lib/reshuffleLeads.ts` | Calls `assignLead` for a different user | New UUID. Skipped same-owner rows are not assignments |
+| Import reassign | `mergeImportRow` | History only when `assignWithHistory` is true | New UUID whenever the owner changes. Do not add a history row the flag turned off. Move an existing history insert into the owner transaction |
+| `createLead` | `leadService.ts` `createLead` | No `lead_assignments` row | New UUID when `assigned_to` is set. Null when unassigned. Do not add a history row |
+| `autoAssignLead` | `routes/assignmentRules.ts` | Cursor update only | Unchanged formula. Cursor moves inside the create transaction |
+| Portal webhook | `portalWebhookService.ts` | No assignment history on create | Same create helper |
+| WhatsApp conversion | `whatsappBlasterService.ts` | `createLead` at status `new` | UUID when an owner is set. No exception while status stays `new` |
+| NA-pool release | `releaseLeadToNaPool`, `jobs/naPoolJob.ts` | Activity only | Set the UUID null. Close as `reassigned` / `system` |
+| Calling-data reassign | `callingDataService.reassignLead` | Activity and audit. No `lead_assignments` | New UUID, including a same-agent call. Do not add a history row |
+| User delete | `userService.deleteWithLeadReassignment` | `bulkAssignLeads` with history | Those assignments allocate new UUIDs. This table adds no user foreign key |
 
-| Path | File | Episode today | Required behavior |
-|------|------|---------------|-------------------|
-| `assignLead` with history, including the same user | `leadService.ts` `assignLead` | Inserts a row in the lead transaction | Keep that insert. Close the open exception in that transaction. Lock the lead first |
-| `assignLead` with `assignWithHistory: false` | same | Updates `assigned_to` only. Skips `lead_assignments` and the assignment activity | Owner change still commits. Open exception still closes as `reassigned`. No history row is added. A later exception cannot use the old episode |
-| `updateLead` when `assignedTo` becomes a user | `leadService.ts` `updateLead` | Inserts a row | Same transaction as the owner change and the exception close |
-| `updateLead` clearing `assignedTo` | same | No row, because there is no destination user | Close the exception. Do not block the clear |
-| Bulk assign and reshuffle | `bulkAssignLeads`, `bulkReshuffleLeads` | Call `assignLead` per lead | Lock lead ids in sorted order inside each lead’s transaction. Do not hold two leads without that order |
-| Import reassign | `mergeImportRow` | Calls `recordLeadAssignment` on the pool connection, not always on the update transaction | Move the history insert into the same transaction as the owner change. Do not change who was selected |
-| `createLead` | `leadService.ts` `createLead` | Sets `assigned_to` and writes no episode | When `assigned_to` is not null, insert the episode in the same transaction as the lead. Selection is unchanged |
-| `autoAssignLead` | `routes/assignmentRules.ts` | Advances `assignment_rule_state` before `createLead`, outside that insert | See creation strategy. Formula stays `(last + 1) % assignees` |
-| Portal webhook | `portalWebhookService.ts` | Same advance-then-create order | Use the same transactional helper |
-| WhatsApp conversion | `whatsappBlasterService.ts` | `createLead` at status `new` | No exception. The shared create helper still writes an episode when an owner is set |
-| NA-pool release | `leadService.releaseLeadToNaPool`, called from `jobs/naPoolJob.ts` | Sets `assigned_to` null. No episode is possible | Close as `reassigned` / `system`. Do not block the release. Do not add a scheduler |
-| Calling-data reassign | `callingDataService.reassignLead` | Updates `assigned_to`, activity, and audit. No episode | Insert `recordLeadAssignment` in the same transaction. `assigned_by` is the admin already passed in. The chosen agent does not change |
-| User delete | `userService.deleteWithLeadReassignment` | Reassigns through `bulkAssignLeads` with history, then deletes the user | Those assignment transactions close exceptions. Exception user ids have no foreign key, so the delete is not blocked by this table |
+`assignWithHistory: false` still skips `lead_assignments` and the assignment activity. `getAssignmentHistory`, `assignedFrom`, `assignedBy`, `originalOwner`, and the list filter `assignWithHistory=true` stay on that table. Notifications, round-robin, first-contact SLA, and sales attribution are unchanged.
 
-Round-robin order, assignee eligibility, assignment permissions, first-contact SLA, and sales attribution stay as they are. No Phase 3C timer is added.
+A history-less A → B → A stores three operational UUIDs on the lead over time and does not add history rows. The exception copied from the first UUID cannot match the third. A new exception can be stored against the third. No `lead_assignments` timestamp is invented.
 
-`assignWithHistory: false` keeps its current meaning. It does not gain a `lead_assignments` row.
+## Leads column in Drizzle
 
-## Assignment episode freshness
+Not added to `packages/db/src/schema/index.ts`.
 
-A latest-row match is not freshness. Executive A receives the lead and episode A1 is stored. A → B with `assignWithHistory: false` changes `assigned_to` and writes no row. B → A with the same flag changes `assigned_to` back and writes no row. The only history row is still A1, and its `to_agent_id` equals the current owner. A1 is not the current episode. Binding an exception to it reuses a stale episode.
+```ts
+assignmentEpisodeId: uuid("assignment_episode_id"),
+```
 
-Recording a `lead_assignments` row on that path was considered and is not proposed. `getAssignmentHistory` returns every row for the lead. The list filters `assignedFrom`, `assignedBy`, `originalOwner`, and `assignWithHistory=true` also read those rows. A row written when the caller passed false would show up in those reads. That changes historical consumers. The flag continues to skip both the history row and the assignment activity in `leadService.assignLead`.
-
-What does not change if a row were added, and why that is not enough to add it: notifications already run from `POST /:id/assign` without reading the flag. Round-robin, first-contact SLA, and sales attribution do not read `lead_assignments`. The history readers do. No past rows are invented and no old `assigned_at` is backfilled.
-
-No other existing record can prove freshness. The history-false path writes `leads.assigned_to` and `leads.updated_at`. `updated_at` also moves on notes, follow-ups, and status edits. The assignment activity is skipped by the same flag. There is no column that changes only when the owner changes. A new column or table is not in scope, and `lead_assignments` is not altered.
-
-Until a history-recording assignment inserts a new episode in the same locked transaction as the exception, exception creation is rejected with `EXCEPTION_ASSIGNMENT_EPISODE_INVALID`. Reassignment itself is not rejected. This also rejects a legitimate follow-up exception on a lead whose only episode is older than this transaction, because that row cannot be distinguished from stale A1. That is the blocker. The approved lifecycle needs a current episode at qualification and follow-up completion, and the existing tables cannot prove one after a history-less round trip.
-
-The review predicate that joined the latest assignment row and compared `to_agent_id` to `assigned_to` is withdrawn for the same reason. An exception does not satisfy `missingNextAction` through that join.
+Nullable. No `.defaultRandom()` and no `.references()`.
 
 ## Authoritative time
 
@@ -474,7 +461,7 @@ A request that also contains a valid future follow-up or an eligible visit does 
 | `EXCEPTION_REASON_REQUIRED` | 422 | Reason present and blank after trim |
 | `EXCEPTION_DURATION_INVALID` | 422 | Not an integer from 1 to 168 |
 | `EXCEPTION_ALREADY_ACTIVE` | 422 | Unresolved unexpired row exists. The row is not extended |
-| `EXCEPTION_ASSIGNMENT_EPISODE_INVALID` | 422 | Lead is unassigned, this transaction did not insert the episode, or the only matching history row is not proven to be the current episode |
+| `EXCEPTION_ASSIGNMENT_EPISODE_INVALID` | 422 | The locked lead is unassigned, so it has no operational episode |
 | `DUPLICATE_FOLLOW_UP` | 422 | Unchanged |
 
 Error body stays `{ ok: false, error: { code, message } }`.
@@ -487,7 +474,7 @@ Error body stays `{ ok: false, error: { code, message } }`.
   "reason": "Customer travelling",
   "createdAt": "2026-12-04T10:00:00.000Z",
   "expiresAt": "2026-12-06T10:00:00.000Z",
-  "assignmentId": "uuid",
+  "assignmentEpisodeId": "uuid",
   "createdBy": "uuid",
   "assignedToAtCreation": "uuid"
 }
@@ -525,9 +512,20 @@ and not exists (
       ((sv.visit_date::text || ' ' || sv.visit_time)::timestamp at time zone 'Asia/Kolkata')
     ) > :evaluation_at
 )
+and not exists (
+  select 1
+  from lead_follow_up_exceptions e
+  where e.lead_id = leads.id
+    and e.org_id = leads.org_id
+    and e.resolved_at is null
+    and e.expires_at > :evaluation_at
+    and e.assignment_episode_id = leads.assignment_episode_id
+    and e.assigned_to_at_creation = leads.assigned_to
+    and leads.assignment_episode_id is not null
+)
 ```
 
-An unresolved exception is not subtracted here. The previous lateral join treated the latest assignment row as current when `to_agent_id` matched `assigned_to`. That is the stale A1 case, so it is not part of this query. A read does not close a row. Equality with `expires_at` is not a future follow-up and is not an upcoming visit.
+An exception removes the lead from review only when it is unresolved, unexpired, on the lead’s current operational UUID, and recorded for the current owner. A history-less return to a previous executive has a new UUID, so the old exception does not match. A read does not close a row. Equality with `expires_at` is not a future follow-up, not an upcoming visit, and not an effective exception.
 
 ## Concurrency tests
 
@@ -552,25 +550,33 @@ Shared expectations unless a row says otherwise: no customer message, no second 
 | M | Open exception | `reassignLead` and an exception insert, both orders | Reassign commits with a new episode for the chosen agent and closes the exception `reassigned` / `user`. The agent id is the one requested. Insert either waits and then binds to the new episode with a new reason, or loses because the slot was already taken |
 | N | Open exception on a lead the NA job will release | Job transaction only | `resolution_actor = system`, `resolved_by` null, reason `reassigned`. No user row is created. Activity count follows the existing release activity, plus no customer send |
 | O | Open exception | Soft delete and an exception insert, both orders | Delete commits, `deleted_at` set, exception `lead_archived` / `user`. Insert does not leave an unresolved row. Lead status and owner are otherwise unchanged |
-| P | Episode id that belongs to a different lead | Insert using that id inside the locked transaction | `EXCEPTION_ASSIGNMENT_EPISODE_INVALID` before insert. No row. The database cannot see this mismatch without a new unique key, which is out of scope |
+| P | Client sends an episode UUID from another lead | Insert inside the locked transaction | The stored UUID is copied from the locked lead. The client value is ignored. No second lead’s id is written |
 | Q | Client sends another `org_id` | Locked lead’s org is the tenant | Stored `org_id` is the lead’s. A mismatched client value is ignored. No row is written for another organization |
 | R | Open exception, status `qualified` | One session moves to `contacted` or `won`, the other inserts. Both orders | Status change commits and closes `status_changed`. The insert does not leave an effective exception on an uncovered lead. A later return to `qualified` without a next action is `NEXT_ACTION_REQUIRED`, and the old row stays closed |
 | S | New covered lead, reason, duration 48, round-robin rule, and a forced failure after the cursor update inside the transaction | One transaction, plus a read of `last_assigned_index` before and after | No lead, no episode, no exception. Cursor equals the before value. A successful twin of the same request writes one lead, one episode, one exception, and advances the cursor once |
-| T | Owner A, only episode A1 | Two committed `assignLead` calls with `assignWithHistory: false`: A to B, then B to A. Then an exception insert | Both assignments commit. `assigned_to` is A. `lead_assignments` still contains only A1. The insert returns `EXCEPTION_ASSIGNMENT_EPISODE_INVALID` and writes no exception. A1 is not stored as `assignment_id`. Follow-up count and activity count for the exception stay 0. This is the blocker demonstration: no existing table can mark A1 stale after those two commits |
+| T | Owner A, operational episode E1, and the history rows that already exist | `assignLead` A to B with `assignWithHistory: false`, then B to A with the same flag, then create an exception | Both assignments commit. `lead_assignments` row count is unchanged. The lead UUID becomes E2, then E3. An exception stored on E1 stays resolved. A new exception inserts with `assignment_episode_id = E3` |
+| U | Assigned lead with a null episode after migration | First locked exception or ownership transaction | One new UUID is stored. No `lead_assignments` insert. A second concurrent session waits on the lead lock and then sees that same UUID |
+| V | Unassigned lead | Exception insert, and a note update | Episode stays null. Insert returns `EXCEPTION_ASSIGNMENT_EPISODE_INVALID`. The note does not allocate a UUID |
+| W | Owner A, episode E1 | `assignLead` to A again, then a PATCH that sends the same `assignedTo` | The explicit assign allocates E2 and closes an open exception. The PATCH keeps E2. History follows the assign flag only |
+| X | Open exception | Ownership transaction throws after allocating a UUID | Lead owner, episode UUID, exception, history row count, and round-robin cursor match the pre-transaction values |
+| Y | User delete reassigns open leads with history | `deleteWithLeadReassignment` | Each moved lead gets a new UUID. Existing history behavior stays. The user delete is not blocked by this table |
+| Z | List filters `assignedFrom`, `assignedBy`, `originalOwner`, and `assignWithHistory=true` | History-less reassignment, then the same filter queries | Filter results match the pre-change history rows. Round-robin cursor formula and assignment notifications are unchanged |
 
 ## Migration impact
 
-Schema diff: one new table, three foreign keys, three checks, three indexes. No `ALTER` on `leads`, `users`, `lead_assignments`, `site_visits`, or `assignment_rule_state`. No backfill. Existing status, owner, and follow-up values stay. Existing covered leads stay review-only.
+Schema diff: nullable `leads.assignment_episode_id` with no default and no backfill, plus one new table, two foreign keys, three checks, and two indexes. No change to `lead_assignments`, `users`, `site_visits`, or `assignment_rule_state`. Existing status, owner, and follow-up values stay. Existing covered leads stay review-only until an enforcement operation. Their episode UUID stays null until the new API touches them under the lead lock.
 
-Lead delete: soft delete is an application close with `lead_archived` in the same transaction as `deleted_at`. Hard delete stays blocked by `lead_activities` and by this table’s `lead_id` no-action foreign key. `assignment_id` restrict also stops a cascading delete of episodes from removing history while an exception cites them.
+`ADD COLUMN` of a nullable uuid without a default is a catalog change. It does not rewrite lead rows. The first maintaining transaction on an assigned lead sets the UUID. Unassigned leads stay null. An old API build does not read or write the column, so it cannot publish a stale UUID. The writer and the column maintenance ship together, after the migration.
 
-User delete: this table adds no user foreign key, so it does not cause `USER_DELETE_BLOCKED`. Attribution uuids remain after the user row is gone. Names are resolved with a left join and may be absent.
+Lead delete: soft delete closes an open exception as `lead_archived` in the same transaction as `deleted_at`. Hard delete stays blocked by `lead_activities` and by this table’s `lead_id` no-action foreign key. Historical exception UUIDs are not foreign keys, so a later assignment does not delete them.
 
-Assignment history: no update to old rows. New episodes are written only by later application transactions, not by this migration.
+User delete: this table adds no user foreign key. Reassignment through `bulkAssignLeads` allocates new operational UUIDs. Attribution uuids on exceptions remain.
 
-Order: migrate, then deploy the API that inserts. Until that API exists, the empty table has no reader, and `EXCEPTION_NOT_SUPPORTED` remains. Deploying the writer first would fail its inserts.
+Assignment history: the migration does not insert or update `lead_assignments`. Later history rows are only those the current flag already writes.
 
-Rollback before any exception row exists: `DROP TABLE lead_follow_up_exceptions`. After a row exists, fix forward. Dropping the table would delete history.
+Order: migrate, then deploy the API that maintains the UUID and inserts exceptions. Until that API exists, `EXCEPTION_NOT_SUPPORTED` remains. Deploying the writer first would fail its inserts.
+
+Rollback before any exception row exists and before any UUID has been written: `ALTER TABLE leads DROP COLUMN assignment_episode_id` and `DROP TABLE lead_follow_up_exceptions`. After either has data, fix forward. Dropping the table would delete exception history. Dropping the column would detach that history from the current owner.
 
 API compatibility: old clients send neither new field and still cannot skip enforcement once the writer is on. They receive the existing error shape.
 

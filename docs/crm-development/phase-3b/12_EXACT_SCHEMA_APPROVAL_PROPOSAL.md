@@ -10,6 +10,8 @@ The approval candidate is `15_FINAL_SCHEMA_APPROVAL_CANDIDATE.md`. That file has
 - `created_at` has no default. The application sets it from the post-lock clock.
 - `resolution_actor` is the one added column. Values are `user` and `system`.
 - User ids are not foreign keys. User hard-delete would either be blocked by `RESTRICT` or would erase attribution with `SET NULL`. The insert checks the user. The uuid stays after the user row is gone.
+Superseded for foreign keys: document 15 stores `assignment_episode_id` as a copied UUID, not a foreign key to `lead_assignments`. The lines below that still say `assignment_id` are the earlier candidate.
+
 - `org_id`, `lead_id`, and `assignment_id` remain foreign keys. `assignment_id` is `ON DELETE RESTRICT`. Lead and organization are `ON DELETE NO ACTION`.
 - Resolution reasons are `reassigned`, `follow_up_scheduled`, `site_visit_scheduled`, `expired`, `status_changed`, and `lead_archived`.
 - The `org_id` index is removed. No expiry index is added. The partial unique index remains `WHERE resolved_at IS NULL`.

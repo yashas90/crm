@@ -1,5 +1,18 @@
 # CRM Development Changelog
 
+## 2026-12-04 — Phase 3B assignment episode
+
+Branch: `phase-3b-follow-up-management`.
+
+### Recorded
+
+- Management approved `leads.assignment_episode_id` in principle so history-less reassignment can rotate identity
+- The revised migration SQL is proposed and was not executed
+
+### Not in this change
+
+- Schema, migration, exception persistence, Phase 3C, push, merge, or deploy
+
 ## 2026-12-04 — Phase 3B migration preflight
 
 Branch: `phase-3b-follow-up-management`.
