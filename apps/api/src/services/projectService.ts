@@ -1,12 +1,14 @@
 import { leads, projects, users } from "@propninja/db";
-import { and, desc, eq, ilike, inArray, isNotNull, isNull, ne, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, isNull, ne, sql } from "drizzle-orm";
 import { SINGLE_TENANT_ORG_ID } from "../lib/constants.js";
 import type { Database } from "../lib/db.js";
+import { developerKey, planDeveloperRename } from "../lib/developerNames.js";
 import { conflict, notFound } from "../lib/errors.js";
 import type {
   CreateProjectInput,
   ListProjectsQuery,
   ProjectScopeCountsQuery,
+  RenameDeveloperInput,
   UpdateProjectInput,
 } from "../lib/validators/projects.js";
 
@@ -14,7 +16,14 @@ function buildListFilters(query: ListProjectsQuery | ProjectScopeCountsQuery) {
   const filters = [eq(projects.orgId, SINGLE_TENANT_ORG_ID)];
 
   if (query.search) {
-    filters.push(ilike(projects.name, `%${query.search}%`));
+    const term = `%${query.search}%`;
+    filters.push(
+      sql`(${projects.name} ilike ${term} or coalesce(${projects.builderName}, '') ilike ${term})`,
+    );
+  }
+
+  if ("developer" in query && query.developer) {
+    filters.push(sql`lower(trim(${projects.builderName})) = ${developerKey(query.developer)}`);
   }
 
   if ("category" in query && query.category) {
@@ -300,6 +309,52 @@ export function createProjectService(db: Database) {
         .returning();
 
       return row!;
+    },
+
+    async listDevelopers() {
+      const rows = await db
+        .select({
+          name: sql<string>`min(${projects.builderName})`,
+          projects: sql<number>`count(*)::int`,
+        })
+        .from(projects)
+        .where(
+          and(
+            eq(projects.orgId, SINGLE_TENANT_ORG_ID),
+            isNull(projects.deletedAt),
+            sql`nullif(trim(${projects.builderName}), '') is not null`,
+          ),
+        )
+        .groupBy(sql`lower(trim(${projects.builderName}))`)
+        .orderBy(sql`lower(trim(${projects.builderName}))`);
+
+      return rows.map((row) => ({ name: row.name, projects: Number(row.projects) }));
+    },
+
+    async renameDeveloper(input: RenameDeveloperInput) {
+      const existing = await this.listDevelopers();
+      const plan = planDeveloperRename(
+        input.name,
+        input.nextName,
+        existing.map((row) => row.name),
+      );
+      if (plan.action === "missing") throw notFound("Developer not found");
+      if (plan.action === "duplicate") {
+        throw conflict("That developer name already exists", "DEVELOPER_NAME_IN_USE");
+      }
+      if (plan.action === "unchanged") return { name: input.name.trim(), projects: 0 };
+      const updated = await db
+        .update(projects)
+        .set({ builderName: plan.to, updatedAt: new Date() })
+        .where(
+          and(
+            eq(projects.orgId, SINGLE_TENANT_ORG_ID),
+            isNull(projects.deletedAt),
+            sql`lower(trim(${projects.builderName})) = ${developerKey(input.name)}`,
+          ),
+        )
+        .returning({ id: projects.id });
+      return { name: plan.to, projects: updated.length };
     },
 
     async toggleAvailability(id: string, availability: boolean) {

@@ -6,6 +6,7 @@ describe("web dashboard session middleware prefixes", () => {
     expect(DASHBOARD_PREFIXES).toContain("/locations");
     expect(DASHBOARD_PREFIXES).toContain("/calling-data");
     expect(DASHBOARD_PREFIXES).toContain("/workspace");
+    expect(DASHBOARD_PREFIXES).toContain("/developers");
     expect(isDashboardPath("/workspace")).toBe(true);
   });
 

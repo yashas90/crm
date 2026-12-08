@@ -88,3 +88,9 @@ Approved on 2026-12-08. Recorded only. The financial engine is not authorized. P
 No automatic bank payment, ESOP issue, or salary revision. Monetary work uses exact decimal or the existing currency representation. Policy versions, salary references, attribution, and inputs stay historical. A retroactive policy change needs its own authorization.
 
 Unresolved, and not given a rule here: mixed regular and convertible allocation order; eligibility month versus a later collection; partial collection across a shared invoice; cancellation, refund, and clawback; a salary change inside the calculation month; team membership changes inside the month; whether the N1 mentoring bonus follows collection and the ESOP split; the appraisal collection threshold; which salary the hike uses and from which date; a grade or designation change inside the quarter; shared sales in an appraisal unit count.
+
+## Phase 5 reduced developer and project scope
+
+Management cancelled the comprehensive project-management expansion. Phase 5 keeps developer name and project name on the existing `projects` table. One developer name can appear on many projects. Create and edit stay limited to admin and manager. Sales executives can view the permitted list. Active and inactive stay the existing availability flag.
+
+The simple create form sends the existing residential project type because that column is required and has no database default. Status stays the existing default, `new`, until someone changes it in the retained project details. No developer profile, contact book, phase, tower, inventory, pricing, payment plan, offer, document, comparison, or analytics work is part of this phase. Existing project rows, ids, lead links, visits, bookings, and commission agreements stay in place. Renaming a developer does not merge two existing names.

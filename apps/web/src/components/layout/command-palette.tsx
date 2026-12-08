@@ -87,6 +87,13 @@ const NAV_ITEMS: CommandItem[] = [
     icon: <FolderKanban className="h-4 w-4" />,
   },
   {
+    id: "developers",
+    label: "Developers",
+    href: "/developers",
+    keywords: "builders projects",
+    icon: <FolderKanban className="h-4 w-4" />,
+  },
+  {
     id: "site-visits",
     label: "Site Visits",
     href: "/site-visits",

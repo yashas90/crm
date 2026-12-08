@@ -73,7 +73,7 @@ export function ProjectsListToolbar({
           id={searchId}
           type="search"
           className="h-10 rounded-lg pl-9"
-          placeholder="Type to search"
+          placeholder="Search developer or project"
           value={searchDraft}
           onChange={(event) => onSearchDraftChange(event.target.value)}
           onKeyDown={(event) => {
@@ -82,7 +82,7 @@ export function ProjectsListToolbar({
               onSearchSubmit();
             }
           }}
-          aria-label="Search projects by name"
+          aria-label="Search by developer or project name"
         />
       </div>
 

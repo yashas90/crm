@@ -17,6 +17,7 @@ import {
   createProjectSchema,
   listProjectsQuerySchema,
   projectScopeCountsQuerySchema,
+  renameDeveloperSchema,
   toggleProjectAvailabilitySchema,
   updateProjectSchema,
 } from "../lib/validators/projects.js";
@@ -57,6 +58,36 @@ projectsRoutes.get("/scope-counts", async (c) => {
 
   return c.json({ ok: true, data });
 });
+
+projectsRoutes.get("/developers", async (c) => {
+  const denied = requireView(c);
+  if (denied) return denied;
+  const service = createProjectService(c.get("db"));
+  return jsonOk(c, await service.listDevelopers());
+});
+
+projectsRoutes.patch(
+  "/developers",
+  writeRateLimit,
+  validate("json", renameDeveloperSchema),
+  async (c) => {
+    const denied = requireManage(c);
+    if (denied) return denied;
+    const authUser = c.get("authUser");
+    const body = c.req.valid("json");
+    const db = c.get("db");
+    const service = createProjectService(db);
+    const result = await service.renameDeveloper(body);
+    await logAudit(db, {
+      userId: authUser.id,
+      action: "DEVELOPER_RENAMED",
+      entityType: "developer",
+      entityId: authUser.orgId,
+      metadata: { from: body.name, to: result.name, projects: result.projects },
+    });
+    return jsonOk(c, result);
+  },
+);
 
 projectsRoutes.get("/", validate("query", listProjectsQuerySchema), async (c) => {
   const denied = requireView(c);

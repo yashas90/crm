@@ -20,6 +20,7 @@ const optionalBooleanQuery = z
 
 export const listProjectsQuerySchema = paginationSchema.extend({
   search: z.string().trim().optional(),
+  developer: z.string().trim().min(1).optional(),
   category: projectCategorySchema.optional(),
   status: projectStatusSchema.optional(),
   statuses: commaSeparated(projectStatusSchema).optional(),
@@ -146,6 +147,13 @@ export const updateProjectSchema = z
   });
 
 export type UpdateProjectInput = z.infer<typeof updateProjectSchema>;
+
+export const renameDeveloperSchema = z.object({
+  name: z.string().trim().min(1, "Developer name is required"),
+  nextName: z.string().trim().min(1, "Developer name is required"),
+});
+
+export type RenameDeveloperInput = z.infer<typeof renameDeveloperSchema>;
 
 export const toggleProjectAvailabilitySchema = z.object({
   availability: z.boolean(),

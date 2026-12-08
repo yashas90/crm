@@ -8,7 +8,7 @@ Single-tenant channel-partner CRM for real-estate sales ops: leads, calling, sit
 
 Out of scope here: full HRMS, property marketplace platform, Exotel/WATI unless separately approved.
 
-Phase 4A individual targets have conditional local acceptance on migration 0076. Operational targets stay separate from Phase 9 incentive eligibility. Confirmed-booking achievement remains deferred to Phase 7.
+Phase 4A individual targets have conditional local acceptance on migration 0076. Operational targets stay separate from Phase 9 incentive eligibility. Confirmed-booking achievement remains deferred to Phase 7. Phase 5 uses the existing `projects.builder_name` field for developer name and project lists. No developer table was added.
 
 ## Stack (verified)
 

@@ -85,6 +85,12 @@ const navItems: NavItem[] = [
   },
   { href: "/projects", label: "Projects", icon: Building2, roles: ["admin", "manager", "agent"] },
   {
+    href: "/developers",
+    label: "Developers",
+    icon: Building2,
+    roles: ["admin", "manager", "agent"],
+  },
+  {
     href: "/site-visits",
     label: "Site Visits",
     icon: MapPin,

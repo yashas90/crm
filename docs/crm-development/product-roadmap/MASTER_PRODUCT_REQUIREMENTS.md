@@ -13,7 +13,7 @@ Phase 0 through Phase 2.1 are accepted for controlled product development. This 
 |---|--------|-----------------|----------------|
 | 1 | Lead Management | `phase-2/03_LEAD_MANAGEMENT_PRD.md` | Not started |
 | 2 | Sales Executive Workspace | Calling + lead workspace in `phase-2/04`, `14` | Not started |
-| 3 | Projects and Developers | `phase-2/07_DEVELOPER_PROJECT_MANAGEMENT_PRD.md` | Not started |
+| 3 | Projects and Developers | `phase-2/07_DEVELOPER_PROJECT_MANAGEMENT_PRD.md` | Phase 5 reduced to developer name, project name, list, search, filter, and active status. Catalogue expansion is not in this phase |
 | 4 | Site Visit Management | `phase-2/08_SITE_VISIT_MANAGEMENT_PRD.md` | Not started |
 | 5 | Bookings and Sales | `phase-2/09_BOOKING_AND_SALES_PRD.md` | Not started |
 | 6 | Marketing Intelligence | `phase-2/05_MARKETING_INTELLIGENCE_PRD.md` | Not started |

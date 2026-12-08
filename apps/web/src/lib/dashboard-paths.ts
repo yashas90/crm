@@ -4,6 +4,7 @@ export const DASHBOARD_PREFIXES = [
   "/pipeline",
   "/reports",
   "/projects",
+  "/developers",
   "/users",
   "/settings",
   "/documents",

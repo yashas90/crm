@@ -1,6 +1,7 @@
 "use client";
 
 import { ProjectWizard } from "@/components/projects/project-wizard";
+import { SimpleProjectForm } from "@/components/projects/simple-project-form";
 import { PROJECT_GALLERY_ENABLED, parseWizardStep } from "@/lib/project-wizard";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect } from "react";
@@ -11,6 +12,7 @@ function EditProjectPageContent() {
   const searchParams = useSearchParams();
   const router = useRouter();
   const readOnly = searchParams.get("view") === "1";
+  const advanced = searchParams.get("advanced") === "1" || searchParams.has("step");
   const initialStep = parseWizardStep(searchParams.get("step"));
 
   useEffect(() => {
@@ -20,6 +22,8 @@ function EditProjectPageContent() {
     query.set("step", "amenities");
     router.replace(`/projects/${projectId}?${query.toString()}`);
   }, [projectId, router, searchParams]);
+
+  if (!advanced) return <SimpleProjectForm projectId={projectId} />;
 
   return (
     <ProjectWizard

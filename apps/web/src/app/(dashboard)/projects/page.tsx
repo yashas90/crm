@@ -8,6 +8,7 @@ import { ProjectsTable } from "@/components/projects/projects-table";
 import {
   PROJECTS_PAGE_SIZES,
   type ProjectsPageSize,
+  useDevelopers,
   useProjectScopeCounts,
   useProjectsList,
 } from "@/hooks/use-projects";
@@ -60,6 +61,8 @@ export default function ProjectsPage() {
   const [pageSize, setPageSize] = useState<ProjectsPageSize>(10);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [columns, setColumns] = useState<ProjectsColumnVisibility>(defaultProjectsColumnVisibility);
+  const [developer, setDeveloper] = useState("");
+  const [groupByDeveloper, setGroupByDeveloper] = useState(false);
   const [appliedFilters, setAppliedFilters] = useState<ProjectsListFilters>(
     defaultProjectsListFilters,
   );
@@ -71,13 +74,19 @@ export default function ProjectsPage() {
   }, [searchDraft]);
 
   useEffect(() => {
+    const value = new URLSearchParams(window.location.search).get("developer") ?? "";
+    if (value) setDeveloper(value);
+  }, []);
+
+  useEffect(() => {
     setPage(1);
     setSelectedIds([]);
-  }, [scope, category, search, pageSize, appliedFilters]);
+  }, [scope, category, search, developer, pageSize, appliedFilters]);
 
   const listParams = useMemo(
     () => ({
       search: search || undefined,
+      developer: developer || undefined,
       category: category === "all" ? undefined : category,
       statuses: appliedFilters.statuses.length > 0 ? appliedFilters.statuses : undefined,
       assignedTo: appliedFilters.assignedTo || undefined,
@@ -86,7 +95,7 @@ export default function ProjectsPage() {
       page,
       pageSize,
     }),
-    [search, category, scope, page, pageSize, appliedFilters],
+    [search, developer, category, scope, page, pageSize, appliedFilters],
   );
 
   const scopeCountParams = useMemo(
@@ -98,10 +107,21 @@ export default function ProjectsPage() {
   );
 
   const listQuery = useProjectsList(listParams, { enabled: ready });
+  const developers = useDevelopers(ready);
   const scopeCounts = useProjectScopeCounts(scopeCountParams, { enabled: ready });
 
   const tableLoading = !listQuery.data && (listQuery.isLoading || listQuery.isFetching);
   const projects = listQuery.data?.items ?? [];
+  const groupedProjects = useMemo(() => {
+    const groups = new Map<string, typeof projects>();
+    for (const project of projects) {
+      const key = project.builderName?.trim() || "No developer";
+      const rows = groups.get(key) ?? [];
+      rows.push(project);
+      groups.set(key, rows);
+    }
+    return [...groups.entries()];
+  }, [projects]);
   const total = listQuery.data?.total ?? 0;
   const activeFilterCount = countActiveProjectsFilters(appliedFilters);
 
@@ -182,6 +202,33 @@ export default function ProjectsPage() {
         />
       </div>
 
+      <div className="flex flex-wrap items-center gap-3">
+        <label className="flex items-center gap-2 text-sm" htmlFor="developer-filter">
+          Developer
+          <select
+            id="developer-filter"
+            className="h-10 rounded-md border border-input bg-background px-3 text-sm"
+            value={developer}
+            onChange={(event) => setDeveloper(event.target.value)}
+          >
+            <option value="">All developers</option>
+            {(developers.data ?? []).map((row) => (
+              <option key={row.name} value={row.name}>
+                {row.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={groupByDeveloper}
+            onChange={(event) => setGroupByDeveloper(event.target.checked)}
+          />
+          Group by developer
+        </label>
+      </div>
+
       <ProjectsFilterDrawer
         open={filterDrawerOpen}
         onOpenChange={setFilterDrawerOpen}
@@ -197,6 +244,28 @@ export default function ProjectsPage() {
           onActionClick={handleRetry}
           icon={<AlertCircle className="h-7 w-7 text-destructive" />}
         />
+      ) : groupByDeveloper ? (
+        <div className="space-y-6">
+          {groupedProjects.map(([name, rows]) => (
+            <section key={name} className="space-y-2">
+              <h2 className="text-sm font-semibold">{name}</h2>
+              <ProjectsTable
+                projects={rows}
+                isLoading={tableLoading}
+                readOnly={scope === "deleted"}
+                canManage={canManage}
+                page={1}
+                pageSize={rows.length || pageSize}
+                total={rows.length}
+                onPageChange={setPage}
+                selectedIds={selectedIds}
+                onSelectionChange={setSelectedIds}
+                onAddProject={() => router.push("/projects/new")}
+                columnsToShow={columns}
+              />
+            </section>
+          ))}
+        </div>
       ) : (
         <ProjectsTable
           projects={projects}

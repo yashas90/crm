@@ -1,7 +1,7 @@
 # Module Implementation Tracker
 
 **Baseline for new work:** `phase-2.1-consolidated-baseline` @ `4e6acdc`  
-**Next step:** Phase 4A has conditional local acceptance and is ready for Phase 5. Phase 9 remains deferred. Confirmed-booking achievement stays deferred to Phase 7. Phase 3B and Phase 3C.1R are conditionally accepted for local development only. D-3C-01 through D-3C-13 are approved. The migration review is `phase-3c/60_EXACT_PERSONAL_SIM_SCHEMA_APPROVAL_CANDIDATE.md`. Do not start Phase 3C.2A until that SQL is approved. Do not attach a legacy call log to a session merely because one session is open.
+**Next step:** Phase 5 simplified developers and projects is locally complete and ready for Phase 6. Phase 9 remains deferred. Confirmed-booking achievement stays deferred to Phase 7. Phase 4A keeps conditional local acceptance. Phase 3B and Phase 3C.1R are conditionally accepted for local development only. D-3C-01 through D-3C-13 are approved. The migration review is `phase-3c/60_EXACT_PERSONAL_SIM_SCHEMA_APPROVAL_CANDIDATE.md`. Do not start Phase 3C.2A until that SQL is approved. Do not attach a legacy call log to a session merely because one session is open.
 
 Lead Management has a local implementation branch. Do not start another module from `main`.
 
@@ -9,7 +9,7 @@ Lead Management has a local implementation branch. Do not start another module f
 |--------|-------|--------|-----------------------------|-------|
 | Lead Management | 3A CONDITIONALLY ACCEPTED FOR LOCAL DEVELOPMENT. 3B CONDITIONALLY ACCEPTED FOR LOCAL DEVELOPMENT | `phase-3b-follow-up-management` | Accepted baseline `f9b4c65`. Evidence: `phase-3b/25_PHASE_3B_FINAL_VERIFICATION_REPORT.md`. Phase 3C implementation is not started | Isolated database only. Production blockers stay open |
 | Sales Executive Workspace | PHASE 4A CONDITIONAL LOCAL ACCEPTANCE | `phase-4a-individual-target-management` | Talk-time formula frozen (D-CALL-02). Exotel excluded. Booking achievement deferred to Phase 7 | Evidence: `phase-4a/IMPLEMENTATION_REPORT.md` |
-| Projects and Developers | NOT STARTED | — | D-PROJ items in Phase 2 PRD; no marketplace | Reuse `projects`, `project_units`, documents |
+| Projects and Developers | PHASE 5 SIMPLIFIED SCOPE COMPLETE | `phase-5-projects-developers` | Developer is `projects.builder_name`. No new tables. Detailed catalogue, inventory, and pricing stay out of this phase | Evidence: `phase-5/IMPLEMENTATION_REPORT.md` |
 | Site Visit Management | NOT STARTED | — | D-VISIT-02 keep GPS rules. D-SALE-01 open for credit | Reuse visit APIs |
 | Bookings and Sales | NOT STARTED | — | D-SALE-03, D-SALE-04. Incentive formulas frozen | Bookings are unit status + documents today |
 | Marketing Intelligence | NOT STARTED | — | D-MKT-01, D-MKT-02 | No live ad accounts |

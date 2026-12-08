@@ -20,6 +20,7 @@ export type BookingDocumentSummary = {
 export type ProjectRow = {
   id: string;
   name: string;
+  builderName?: string | null;
   status: string;
   projectType: string;
   availability: boolean;
@@ -60,13 +61,19 @@ export type BookingListItem = {
   agentName: string;
 };
 
-export function useProjectsList() {
+export function useProjectsList(search?: string) {
+  const term = search?.trim() ?? "";
   return useQuery({
-    queryKey: ["projects", "list", "with-units"],
+    queryKey: ["projects", "list", "with-units", term],
     queryFn: async () => {
-      const res = await apiGet<{ items: ProjectRow[] }>(
-        "/api/projects?page=1&pageSize=100&availability=true&includeUnitSummary=true",
-      );
+      const params = new URLSearchParams({
+        page: "1",
+        pageSize: "100",
+        availability: "true",
+        includeUnitSummary: "true",
+      });
+      if (term) params.set("search", term);
+      const res = await apiGet<{ items: ProjectRow[] }>(`/api/projects?${params.toString()}`);
       return res.items ?? [];
     },
     staleTime: 10 * 60_000,

@@ -83,7 +83,7 @@ function ProjectsTableSkeleton({
   rows: number;
   columnsToShow: ProjectsColumnVisibility;
 }) {
-  const colCount = 3 + visibleProjectsDataColumnCount(columnsToShow);
+  const colCount = 4 + visibleProjectsDataColumnCount(columnsToShow);
 
   return (
     <>
@@ -161,6 +161,7 @@ const ProjectTableRow = memo(function ProjectTableRow({
           />
         </TableCell>
       ) : null}
+      <TableCell className="text-sm">{project.builderName?.trim() || "—"}</TableCell>
       <TableCell className="font-medium">{project.name}</TableCell>
       {columnsToShow.assignedTo ? (
         <TableCell className="text-sm">{project.assignedUser?.name ?? "—"}</TableCell>
@@ -320,6 +321,7 @@ export const ProjectsTable = memo(function ProjectsTable({
                   {columnsToShow.availability ? (
                     <TableHead className={cn(HEADER_CELL, "w-28")}>Availability</TableHead>
                   ) : null}
+                  <TableHead className={HEADER_CELL}>Developer</TableHead>
                   <TableHead className={HEADER_CELL}>Project Name</TableHead>
                   {columnsToShow.assignedTo ? (
                     <TableHead className={HEADER_CELL}>Assigned To</TableHead>

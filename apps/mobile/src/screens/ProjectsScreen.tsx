@@ -1,11 +1,13 @@
 import { ErrorState } from "@/components/ui/ErrorState";
 import { type UnitSummary, useProjectsList } from "@/hooks/use-projects";
 import { FLAT_LIST_PERF } from "@/lib/flatList";
+import { projectSelectionLabel } from "@/lib/projectSelection";
 import type { ProfileStackParamList } from "@/navigation/types";
 import { colors, radii, spacing, typography } from "@/theme";
 import { TAB_BAR_SCROLL_PADDING } from "@/theme/layout";
 import { Ionicons } from "@expo/vector-icons";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
+import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
@@ -13,6 +15,7 @@ import {
   RefreshControl,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -25,8 +28,15 @@ function summaryLine(summary?: UnitSummary) {
 }
 
 export function ProjectsScreen({ navigation }: Props) {
-  const { data: projects, isLoading, isError, refetch, isRefetching } = useProjectsList();
+  const [draft, setDraft] = useState("");
+  const [search, setSearch] = useState("");
+  const { data: projects, isLoading, isError, refetch, isRefetching } = useProjectsList(search);
   const insets = useSafeAreaInsets();
+
+  useEffect(() => {
+    const timer = setTimeout(() => setSearch(draft.trim()), 300);
+    return () => clearTimeout(timer);
+  }, [draft]);
 
   if (isLoading) {
     return (
@@ -46,6 +56,16 @@ export function ProjectsScreen({ navigation }: Props) {
       contentContainerStyle={{ paddingBottom: TAB_BAR_SCROLL_PADDING + insets.bottom }}
       data={projects ?? []}
       keyExtractor={(item) => item.id}
+      ListHeaderComponent={
+        <TextInput
+          value={draft}
+          onChangeText={setDraft}
+          placeholder="Search developer or project"
+          placeholderTextColor={colors.textMuted}
+          style={styles.search}
+          autoCorrect={false}
+        />
+      }
       {...FLAT_LIST_PERF}
       refreshControl={
         <RefreshControl
@@ -65,7 +85,7 @@ export function ProjectsScreen({ navigation }: Props) {
           }
         >
           <View style={styles.cardHeader}>
-            <Text style={styles.projectName}>{project.name}</Text>
+            <Text style={styles.projectName}>{projectSelectionLabel(project)}</Text>
             <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
           </View>
           <Text style={styles.summary}>{summaryLine(project.unitSummary ?? undefined)}</Text>
@@ -103,6 +123,17 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
     marginBottom: spacing.xs,
+  },
+  search: {
+    ...typography.body,
+    color: colors.text,
+    backgroundColor: colors.card,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radii.md,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    marginBottom: spacing.md,
   },
   projectName: {
     ...typography.body,

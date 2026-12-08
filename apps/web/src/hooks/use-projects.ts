@@ -21,6 +21,7 @@ export type ProjectRow = {
   description: string | null;
   assignedTo: string | null;
   assignedUser?: { id: string; name: string; email: string } | null;
+  builderName?: string | null;
   deletedAt?: string | null;
   createdAt: string;
   updatedAt: string;
@@ -62,6 +63,7 @@ export type ProjectScopeCounts = {
 
 export type ProjectsQueryParams = {
   search?: string;
+  developer?: string;
   category?: "residential" | "commercial" | "agricultural";
   statuses?: ProjectStatusValue[];
   assignedTo?: string;
@@ -145,6 +147,7 @@ function buildProjectsQuery(params: ProjectsQueryParams) {
   searchParams.set("page", String(params.page ?? 1));
   searchParams.set("pageSize", String(params.pageSize ?? 10));
   if (params.search) searchParams.set("search", params.search);
+  if (params.developer) searchParams.set("developer", params.developer);
   if (params.category) searchParams.set("category", params.category);
   if (params.statuses && params.statuses.length > 0) {
     searchParams.set("statuses", params.statuses.join(","));
@@ -162,6 +165,7 @@ export function projectsListQueryKey(params: ProjectsQueryParams) {
     "projects",
     "list",
     params.search ?? null,
+    params.developer ?? null,
     params.category ?? null,
     params.statuses?.join(",") ?? null,
     params.assignedTo ?? null,
@@ -273,6 +277,29 @@ export function useProject(projectId: string, options?: { enabled?: boolean }) {
     queryFn: () => apiGet<ProjectDetail>(`/api/projects/${projectId}`),
     enabled: options?.enabled !== false && Boolean(projectId),
     staleTime: 30_000,
+  });
+}
+
+export type DeveloperRow = { name: string; projects: number };
+
+export function useDevelopers(enabled = true) {
+  return useQuery({
+    queryKey: ["projects", "developers"],
+    queryFn: () => apiGet<DeveloperRow[]>("/api/projects/developers"),
+    enabled,
+    staleTime: 30_000,
+  });
+}
+
+export function useRenameDeveloper() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: { name: string; nextName: string }) =>
+      apiPatch<{ name: string; projects: number }>("/api/projects/developers", payload),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["projects"] });
+      toast.success("Developer saved");
+    },
   });
 }
 

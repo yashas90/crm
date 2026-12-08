@@ -1,8 +1,18 @@
 "use client";
 
-import { ProjectWizard } from "@/components/projects/project-wizard";
+import { SimpleProjectForm } from "@/components/projects/simple-project-form";
+import { useSearchParams } from "next/navigation";
+import { Suspense } from "react";
 
-/** Create flow skips gallery until uploads are implemented (see PROJECT_GALLERY_ENABLED). */
+function NewProjectForm() {
+  const developer = useSearchParams().get("developer") ?? "";
+  return <SimpleProjectForm initialDeveloper={developer} />;
+}
+
 export default function NewProjectPage() {
-  return <ProjectWizard mode="create" />;
+  return (
+    <Suspense fallback={<p className="p-8 text-sm text-muted-foreground">Loading…</p>}>
+      <NewProjectForm />
+    </Suspense>
+  );
 }

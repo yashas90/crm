@@ -1,5 +1,18 @@
 # CRM Development Changelog
 
+## 2026-12-08 — Phase 5 simplified developers and projects
+
+Branch: `phase-5-projects-developers`.
+
+### Recorded
+
+- Developers stay on `projects.builder_name`. The simplified project form asks for a developer and a project name and keeps the existing residential type default.
+- Manage Projects shows developer, name, availability, search, a developer filter, and grouping. The previous project wizard remains behind advanced details.
+
+### Not done
+
+- No schema change, no production deploy, no remote push, and no Phase 6 work.
+
 ## 2026-12-08 — Phase 4 sales workspace
 
 Branch: `phase-3c-accelerated-implementation`.
