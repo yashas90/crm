@@ -1,7 +1,7 @@
 # Module Implementation Tracker
 
 **Baseline for new work:** `phase-2.1-consolidated-baseline` @ `4e6acdc`  
-**Next step:** Phase 3B is conditionally accepted for local development. Phase 3C.1 planning is on `phase-3c-lead-escalation` and is waiting on the decisions in `phase-3c/14_MANAGEMENT_DECISION_REGISTER.md`. Do not implement Phase 3C.2 from this tracker.
+**Next step:** Phase 3B is conditionally accepted for local development. Phase 3C decisions D-3C-01 through D-3C-07 are approved. Implementation is blocked because no call writer can prove a genuine outbound attempt (`phase-3c/23_PHASE_3C_IMPLEMENTATION_READINESS_REPORT.md`). Do not start Phase 3C.2.
 
 Lead Management has a local implementation branch. Do not start another module from `main`.
 

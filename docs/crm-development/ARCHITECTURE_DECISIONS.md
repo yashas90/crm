@@ -43,6 +43,11 @@ Record of durable decisions. Prefer amending this file over rediscovering tribal
 **Status:** Accepted (Phase 1A final)  
 **Decision:** Wipe/destructive seed only against designated disposable DB names on loopback/compose hosts, with `ALLOW_DESTRUCTIVE_ON_DATABASE` exact match, live `current_database()` verification, and wipe confirmations. Cloud/staging/`NODE_ENV=production` are never overridable. Execution-boundary guards live in wipe/seed (CLI preflight is additional).
 
+## ADR-009 — Assignment escalation, not accepted
+
+**Status:** Proposed. Blocked on contact provenance.  
+**Decision:** Not accepted. The 30-working-minute timer is a separate mechanism from `sla_breached_at`. The candidate tables are in `phase-3c/19_EXACT_SCHEMA_APPROVAL_CANDIDATE.md`. `POST /api/calls/log` cannot prove a genuine outbound attempt, so the candidate keeps `call_attempt_sessions.verified_at` null. Do not implement until that blocker is closed and the SQL is separately approved.
+
 ## ADR-008 — Operational assignment episode
 
 **Status:** Accepted for local development (Phase 3B, baseline `f9b4c65c2c50e0b6db280627f692dcf7c5ce33ab`)  

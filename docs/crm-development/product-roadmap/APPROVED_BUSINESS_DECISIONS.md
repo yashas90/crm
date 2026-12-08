@@ -40,7 +40,9 @@ On 2026-12-08 management conditionally accepted Phase 3B for local development a
 
 Accepted: `qualified` and `negotiation` next-action enforcement; whole-hour exceptions from 1 to 168, default 48; `leads.assignment_episode_id`; migration 0073 on the isolated test database only. Production cutover is not accepted. The earlier sentence in the follow-up row that says persistence is not implemented is historical and is superseded for the isolated baseline only.
 
-D-LEAD-08 is unchanged. The existing first-contact SLA stays. The 30-working-minute escalation is not built. The contact-event list in `phase-3/09_PHASE_3C_ESCALATION_POLICY_PROPOSAL.md` is not an approval.
+D-LEAD-08 contact eligibility is now D-3C-02. Management approved successful and genuine unsuccessful outbound attempts, and excluded manual, incoming, technical, and previous-episode events. The phase-3 proposal list is still not the approval. No current `call_records` writer meets D-3C-02. See `phase-3c/18_CONTACT_EVENT_PROVENANCE_AND_EPISODE_BINDING.md`.
+
+D-3C-01 and D-3C-03 through D-3C-07 are approved in `phase-3c/17_APPROVED_MANAGEMENT_DECISIONS.md`. The escalation is not built.
 
 ## Partially approved
 

@@ -1,8 +1,8 @@
 # Verified contact event matrix
 
-No contact table stores `assignment_episode_id`. A row cannot, by itself, prove which A to B to A episode it belongs to. The proposed stop rule is: the server receipt time falls inside the episode window, the actor is the assignee copied on that episode, and the lead id matches. Client `started_at` is not the clock.
+Historical proposal. D-3C-02 is now approved and is stricter than this table. The audit of the actual insert path is `18_CONTACT_EVENT_PROVENANCE_AND_EPISODE_BINDING.md`. Every current `call_records` source is ineligible.
 
-This matrix is a proposal for management. It is not an approval. The list in `phase-3/09_PHASE_3C_ESCALATION_POLICY_PROPOSAL.md` is also not an approval.
+No contact table stores `assignment_episode_id`. Client `started_at` is not the clock.
 
 | Source | File / table | Lead | Actor | Event time | Server receipt | Episode | Strength | Stops timer |
 |--------|--------------|------|-------|------------|----------------|---------|----------|-------------|

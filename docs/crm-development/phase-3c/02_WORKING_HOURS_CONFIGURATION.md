@@ -17,25 +17,29 @@
 
 Reports hardcode `Asia/Kolkata` in several SQL fragments (`apps/api/src/services/reportService.ts`). That is a display timezone, not a working-hours calendar.
 
-## Proposed calculation
+## Approved calculation
 
-Store one organization escalation schedule. Version it. Compute a persisted `due_at` when the episode row is inserted. The scheduler then compares `due_at` with `clock_timestamp()`. It does not scan leads to rediscover the calendar on every poll.
+D-3C-01 is approved. The interval is `[10:00, 19:00)` in `Asia/Kolkata`. Tuesday through Sunday count. Monday does not. Opening is included. Closing is excluded. The threshold is 30 accumulated working minutes. Wall-clock conversion uses `timezone('Asia/Kolkata', timestamptz)`, not the database server's TimeZone and not the operating system zone. Stored deadlines are `timestamptz` (microseconds).
 
-Working minutes are counted only inside the configured intervals.
+The deadline is the instant at which 30 working minutes have elapsed. Escalation is eligible when `clock_timestamp() >= due_at` and the row is still unresolved and not escalated. A trusted receipt is timely only when `contact_receipt_at < due_at`. Equality with `due_at` is not timely. A receipt that is timely but processed later keeps that receipt and is classified `timely_processed_late`.
 
-| Situation | Proposed result |
-|-----------|-----------------|
-| Assigned during an open interval with 30 minutes left | `due_at` is start plus 30 working minutes |
-| Assigned 10 minutes before close | 10 minutes today, then 20 minutes after the next open |
-| Assigned before a weekly off | Timer waits until the next configured open, then counts 30 |
-| Assigned exactly at open | 30 working minutes from that instant |
-| Assigned exactly at close | Next open plus 30. Closing itself does not count |
-| Assigned outside hours | Same as the next open plus 30. No accumulation while closed |
-| Missing or invalid schedule | Do not enable the feature. The job escalates nothing and increments an invalid-schedule metric |
-| Schedule change while a timer is open | Keep the snapshotted intervals and the already stored `due_at`. New episodes use the new version |
+| Start in Asia/Kolkata | `due_at` in Asia/Kolkata |
+|-----------------------|--------------------------|
+| Tuesday 09:00 | Tuesday 10:30 |
+| Tuesday 10:00 | Tuesday 10:30 |
+| Tuesday 10:15 | Tuesday 10:45 |
+| Tuesday 18:30 | Tuesday 19:00 |
+| Tuesday 18:45 | Wednesday 10:15 |
+| Tuesday 18:59 | Wednesday 10:29 |
+| Tuesday 19:00 | Wednesday 10:30 |
+| Tuesday 21:00 | Wednesday 10:30 |
+| Sunday 18:30 | Sunday 19:00 |
+| Sunday 18:50 | Tuesday 10:20 |
+| Sunday 19:00 | Tuesday 10:30 |
+| Monday 12:00 | Tuesday 10:30 |
 
-Holidays, breaks, overnight windows, and per-employee schedules are not in the product. They are decisions in `14_MANAGEMENT_DECISION_REGISTER.md`, not assumed behavior.
+An assignment one minute before close is the Tuesday 18:59 row. An assignment at opening is Tuesday 10:00. An assignment at closing is Tuesday 19:00. An exact 30-minute span from Tuesday 10:00 ends at Tuesday 10:30:00.
 
-## Why persist `due_at`
+A schedule change does not move an existing `due_at`. Invalid timezone, an empty working-day list, or `opens_at >= closes_at` is rejected and cannot be enabled. The API returns `serverNow` from `clock_timestamp()`, `dueAt`, whether the Kolkata wall clock is inside the snapshot interval, accumulated working minutes, remaining working minutes, and whether `serverNow >= dueAt`. The client clock is display-only.
 
-A dynamic deadline would recompute every poll and would move under a schedule edit. A stored `due_at` plus a schedule snapshot gives an indexed due query and a stable executive countdown. Recomputation is a later policy, not the default.
+Holidays and breaks are excluded by D-3C-07. A holiday on Tuesday through Sunday still counts. The function takes the snapshot as data so a later calendar can be passed in without a second engine. `due_at` stays stored so polls do not recompute it.

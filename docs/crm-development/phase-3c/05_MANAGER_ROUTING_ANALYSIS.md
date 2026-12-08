@@ -1,5 +1,7 @@
 # Responsible manager routing
 
+D-3C-03 is approved. The order is active same-organization `reporting_to_id`, then `general_manager_id`, otherwise `missing_manager`. No admin fan-out. The read happens at escalation time. Details: `22_NOTIFICATION_IDEMPOTENCY_AND_MIXED_VERSION_SAFETY.md`.
+
 ## Verified schema
 
 There is no `teams` table in `packages/db/src/schema/index.ts`.

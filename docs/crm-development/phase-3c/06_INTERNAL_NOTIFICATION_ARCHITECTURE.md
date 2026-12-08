@@ -1,5 +1,7 @@
 # Internal notification architecture
 
+The durable rule is unchanged: one escalation row per episode, notification inserted in the same transaction, push not called. The exact steps are in `22_NOTIFICATION_IDEMPOTENCY_AND_MIXED_VERSION_SAFETY.md`. Contact evidence cannot complete that stop path yet.
+
 ## Verified persistence
 
 `notifications` in `packages/db/src/schema/index.ts`:

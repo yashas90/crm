@@ -1,6 +1,8 @@
 # Management decision register
 
-Approved policies are not restated as open questions. Only gaps that source code and the approved list do not settle are listed.
+D-3C-01 through D-3C-07 are approved. The exact text is `17_APPROVED_MANAGEMENT_DECISIONS.md`. The table below is the historical recommendation that management replaced. Do not treat it as the current policy.
+
+The remaining blocker is technical, not a new business question: no `call_records` writer can prove a genuine outbound attempt. See `18_CONTACT_EVENT_PROVENANCE_AND_EPISODE_BINDING.md`.
 
 | ID | Problem | Evidence | Options | Recommendation | Impact | Approval |
 |----|---------|----------|---------|----------------|--------|----------|

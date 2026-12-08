@@ -1,6 +1,6 @@
 # Database options and schema proposal
 
-Not approved to run. This is not migration 0074. Do not add it to the Drizzle schema until management approves it.
+Historical recommendation of two tables. The current candidate adds `call_attempt_sessions` and is in `19_EXACT_SCHEMA_APPROVAL_CANDIDATE.md`. It is not approved. `verified_at` is forced null because no writer can prove a call.
 
 ## Option A — reuse SLA and notifications only
 

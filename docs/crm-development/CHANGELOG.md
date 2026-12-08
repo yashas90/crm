@@ -1,5 +1,21 @@
 # CRM Development Changelog
 
+## 2026-12-08 — Phase 3C decisions and schema candidate
+
+Branch: `phase-3c-lead-escalation`.
+
+### Recorded
+
+- D-3C-01 through D-3C-07 are approved, including Asia/Kolkata, Tuesday–Sunday 10:00–19:00, and the manager order.
+- The only live `call_records` insert is `POST /api/calls/log`. A missing Android call-log read is posted as `no_answer`. Those rows are not verified attempts.
+- A schema candidate keeps attempt sessions unverified. It is not migrated.
+- Classification: PHASE 3C ARCHITECTURE BLOCKED — CONTACT EVENT PROVENANCE.
+
+### Not done
+
+- No product source, schema file, or migration change.
+- No Phase 3C.2.
+
 ## 2026-12-08 — Phase 3C.1 escalation architecture
 
 Branch: `phase-3c-lead-escalation`.
