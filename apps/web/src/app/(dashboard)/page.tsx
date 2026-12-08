@@ -6,6 +6,7 @@ import { MorningBrief } from "@/components/dashboard/morning-brief";
 import { NeuButton } from "@/components/ui/neubrutal";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useSession } from "@/hooks/use-session";
+import Link from "next/link";
 import { Suspense, useState } from "react";
 
 export default function DashboardPage() {
@@ -25,12 +26,22 @@ export default function DashboardPage() {
   }
 
   if (role === "agent") {
-    return <MorningBrief />;
+    return (
+      <div className="space-y-4">
+        <Link href="/workspace" className="text-sm font-medium underline">
+          Open sales workspace
+        </Link>
+        <MorningBrief />
+      </div>
+    );
   }
 
   if (role === "manager") {
     return (
       <div className="space-y-8">
+        <Link href="/workspace" className="text-sm font-medium underline">
+          Open sales workspace
+        </Link>
         <MorningBrief />
         <NeuButton type="button" onClick={() => setShowOverview((open) => !open)}>
           {showOverview ? "Hide team overview" : "Team overview"}
@@ -46,6 +57,9 @@ export default function DashboardPage() {
 
   return (
     <div className="space-y-8">
+      <Link href="/workspace" className="text-sm font-medium underline">
+        Open sales workspace
+      </Link>
       <NeuButton type="button" onClick={() => setShowBrief((open) => !open)}>
         {showBrief ? "Hide my morning brief" : "My morning brief"}
       </NeuButton>

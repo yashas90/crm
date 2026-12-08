@@ -95,6 +95,33 @@ type MorningBrief = {
   };
 };
 
+type QueueItem = {
+  leadId: string;
+  name: string;
+  phone: string | null;
+  reasonLabel: string;
+  status: string;
+};
+
+type WorkspaceSnap = {
+  kpis: {
+    unattended: number;
+    overdueFollowUps: number;
+    followUpsToday: number;
+    callsLoggedToday: number;
+    eligibleTalkSecondsToday: number;
+  };
+  queue: { items: QueueItem[]; total: number };
+  targets: {
+    monthlyCalls: {
+      configured: boolean;
+      percent: number | null;
+      actual: number | null;
+      target: number | null;
+    };
+  };
+};
+
 type Props = { navigation: BottomTabNavigationProp<MainTabParamList, "HomeTab"> };
 
 function formatWhen(iso: string) {
@@ -152,6 +179,12 @@ export function HomeScreen({ navigation }: Props) {
     refetchInterval: 60_000,
     refetchOnWindowFocus: true,
   });
+  const workspace = useQuery({
+    queryKey: ["sales-workspace", "personal"],
+    queryFn: () => apiGet<WorkspaceSnap>("/api/dashboard/workspace?scope=personal&pageSize=5"),
+    enabled: isOnline,
+    staleTime: 30_000,
+  });
   const done = useMutation({
     mutationFn: (input: { source: "lead" | "calling"; id: string }) =>
       apiPost("/api/dashboard/morning-brief/callbacks/complete", input),
@@ -175,7 +208,10 @@ export function HomeScreen({ navigation }: Props) {
         refreshControl={
           <RefreshControl
             refreshing={brief.isRefetching}
-            onRefresh={() => void brief.refetch()}
+            onRefresh={() => {
+              void brief.refetch();
+              void workspace.refetch();
+            }}
             tintColor={colors.primary}
           />
         }
@@ -222,6 +258,64 @@ export function HomeScreen({ navigation }: Props) {
           ) : null}
           <Action label="Leaderboard" onPress={() => navigation.navigate("LeaderboardTab")} />
         </View>
+
+        <Card>
+          <Text style={styles.kicker}>Today's queue</Text>
+          {!isOnline ? (
+            <Text style={styles.body}>
+              The queue needs a connection. Nothing was saved offline.
+            </Text>
+          ) : workspace.isLoading ? (
+            <SkeletonBox height={64} style={{ marginTop: spacing.sm }} />
+          ) : workspace.isError ? (
+            <View>
+              <Text style={styles.body}>The queue could not be loaded.</Text>
+              <Pressable onPress={() => void workspace.refetch()}>
+                <Text style={styles.link}>Try again</Text>
+              </Pressable>
+            </View>
+          ) : workspace.data && workspace.data.queue.items.length === 0 ? (
+            <Text style={styles.body}>Nothing needs attention right now.</Text>
+          ) : (
+            <>
+              <Text style={styles.body}>
+                {workspace.data?.kpis.unattended ?? 0} unattended ·{" "}
+                {workspace.data?.kpis.overdueFollowUps ?? 0} overdue ·{" "}
+                {workspace.data?.kpis.followUpsToday ?? 0} due today ·{" "}
+                {workspace.data?.kpis.callsLoggedToday ?? 0} calls logged
+              </Text>
+              {(workspace.data?.queue.items ?? []).map((item) => (
+                <View key={item.leadId} style={styles.queueRow}>
+                  <Pressable
+                    onPress={() =>
+                      navigation.navigate("LeadsTab", {
+                        screen: "LeadDetailScreen",
+                        params: { leadId: item.leadId },
+                      })
+                    }
+                  >
+                    <Text style={styles.link}>{item.name}</Text>
+                    <Text style={styles.body}>
+                      {item.reasonLabel} · {item.status}
+                    </Text>
+                  </Pressable>
+                  {item.phone ? (
+                    <Pressable onPress={() => void dialPhoneNumber(item.phone!)}>
+                      <Text style={styles.link}>Call</Text>
+                    </Pressable>
+                  ) : null}
+                </View>
+              ))}
+              <Text style={styles.body}>
+                Monthly calls{" "}
+                {workspace.data?.targets.monthlyCalls.configured
+                  ? `${workspace.data.targets.monthlyCalls.actual ?? 0}/${workspace.data.targets.monthlyCalls.target ?? 0}`
+                  : "not set"}
+                . Daily call, talk-time, follow-up, and visit targets are not stored.
+              </Text>
+            </>
+          )}
+        </Card>
 
         <Card>
           {loading ? (
@@ -491,6 +585,13 @@ const styles = StyleSheet.create({
   group: { marginTop: spacing.sm },
   groupTitle: { color: colors.text, fontWeight: "700" },
   row: { flexDirection: "row", alignItems: "center", gap: spacing.sm, marginTop: spacing.sm },
+  queueRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: spacing.sm,
+    marginTop: spacing.sm,
+  },
   rowText: { flex: 1 },
   feedItem: { marginTop: spacing.sm },
   feedTitle: { color: colors.text, fontWeight: "700" },

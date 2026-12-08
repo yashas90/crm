@@ -1,5 +1,18 @@
 # CRM Development Changelog
 
+## 2026-12-08 — Phase 4 sales workspace
+
+Branch: `phase-3c-accelerated-implementation`.
+
+### Recorded
+
+- Sales executives get one workspace for the daily queue, follow-ups, visits, monthly targets, and existing performance links.
+- Daily call, talk-time, follow-up, and site-visit targets remain unsupported because `agent_targets` does not store them.
+
+### Not done
+
+- No schema change, no production deploy, no remote push, and no Phase 5 work.
+
 ## 2026-12-08 — Phase 3C conditional acceptance
 
 Branch: `phase-3c-accelerated-implementation`.

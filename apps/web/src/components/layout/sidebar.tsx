@@ -51,6 +51,12 @@ type NavItem = {
 const navItems: NavItem[] = [
   { href: "/", label: "Dashboard", icon: LayoutDashboard, roles: ["admin", "manager", "agent"] },
   {
+    href: "/workspace",
+    label: "Workspace",
+    icon: ClipboardList,
+    roles: ["admin", "manager", "agent"],
+  },
+  {
     href: "/leaderboard",
     label: "Leaderboard",
     icon: Trophy,

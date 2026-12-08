@@ -5,6 +5,8 @@ describe("web dashboard session middleware prefixes", () => {
   it("includes locations and calling-data shells", () => {
     expect(DASHBOARD_PREFIXES).toContain("/locations");
     expect(DASHBOARD_PREFIXES).toContain("/calling-data");
+    expect(DASHBOARD_PREFIXES).toContain("/workspace");
+    expect(isDashboardPath("/workspace")).toBe(true);
   });
 
   it("matches exact and nested location routes", () => {

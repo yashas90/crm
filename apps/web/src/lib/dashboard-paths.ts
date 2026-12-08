@@ -21,6 +21,7 @@ export const DASHBOARD_PREFIXES = [
   "/leaderboard",
   "/locations",
   "/calling-data",
+  "/workspace",
 ] as const;
 
 export const PUBLIC_PATHS = [

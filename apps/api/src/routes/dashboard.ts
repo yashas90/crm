@@ -4,8 +4,10 @@ import { ADMIN_DASHBOARD_PERIODS } from "../lib/adminDashboardPeriod.js";
 import { jsonError, jsonOk } from "../lib/response.js";
 import { clearMorningBriefCache } from "../lib/responseCache.js";
 import { validate } from "../lib/validate.js";
+import { ATTENTION_REASONS, workspaceScopeAllowed } from "../lib/workspaceQueue.js";
 import { getAdminOverview, listDashboardTeamUserIds } from "../services/adminDashboardService.js";
 import { buildMorningBrief, completeMorningCallback } from "../services/morningBriefService.js";
+import { getSalesWorkspace } from "../services/salesWorkspaceService.js";
 
 export const dashboardRoutes = new Hono();
 
@@ -22,6 +24,20 @@ const adminOverviewQuerySchema = z.object({
 const completeSchema = z.object({
   source: z.enum(["lead", "calling"]),
   id: z.string().uuid(),
+});
+
+const workspaceQuerySchema = z.object({
+  scope: z.enum(["personal", "team"]).default("personal"),
+  q: z
+    .string()
+    .trim()
+    .max(80)
+    .optional()
+    .transform((value) => (value ? value : undefined)),
+  reason: z.enum(ATTENTION_REASONS).optional(),
+  sort: z.enum(["priority", "name", "follow_up"]).default("priority"),
+  page: z.coerce.number().int().min(1).max(500).default(1),
+  pageSize: z.coerce.number().int().min(1).max(50).default(20),
 });
 
 dashboardRoutes.get("/morning-brief", async (c) => {
@@ -62,5 +78,16 @@ dashboardRoutes.get("/admin-overview", async (c) => {
     source: parsed.data.source,
     userIds,
   });
+  return jsonOk(c, data);
+});
+
+/** Read-only sales workspace. Follow-up changes stay on the lead routes so Phase 3B still applies. */
+dashboardRoutes.get("/workspace", validate("query", workspaceQuerySchema), async (c) => {
+  const authUser = c.get("authUser");
+  const query = c.req.valid("query");
+  if (!workspaceScopeAllowed(authUser.role, query.scope)) {
+    return jsonError(c, "FORBIDDEN", "Team workspace is limited to managers and admins", 403);
+  }
+  const data = await getSalesWorkspace(c.get("db"), authUser, query);
   return jsonOk(c, data);
 });
