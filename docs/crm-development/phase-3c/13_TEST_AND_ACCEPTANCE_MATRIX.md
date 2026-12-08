@@ -1,5 +1,7 @@
 # Test and acceptance matrix
 
+The named future cases are in `21_FINAL_POSTGRESQL_CONCURRENCY_MATRIX.md`. None were executed in this documentation phase. Case P cannot pass with the current call writers.
+
 Not executed. Mandatory integrity failures in a later implementation phase are development blockers. They are not production-only deferrals.
 
 | Case | Class | Gate |

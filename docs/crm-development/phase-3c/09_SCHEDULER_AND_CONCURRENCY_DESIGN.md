@@ -1,5 +1,7 @@
 # Scheduler and concurrency design
 
+The proposed job stays separate from `slaBreachJob`, polls about every 60 seconds, and takes at most 100 due rows. Missing-manager rows use a separate index. The future test list is `21_FINAL_POSTGRESQL_CONCURRENCY_MATRIX.md`. It was not executed.
+
 Not implemented. Existing jobs are not modified.
 
 ## Existing scheduler

@@ -1,5 +1,7 @@
 # Assignment episode timer design
 
+Approved insert rule: a timer is created only when `episodeReplaced` is true and the schedule is enabled inside that transaction. The path matrix is `20_GLOBAL_LOCK_ORDER_AND_TRANSACTION_DESIGN.md`. `started_at` is `clock_timestamp()` after the lead lock.
+
 ## Verified episode behavior
 
 `apps/api/src/lib/assignmentEpisode.ts` `decideAssignmentEpisode`:

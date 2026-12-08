@@ -1,5 +1,7 @@
 # Security and performance plan
 
+Forged outcomes, timestamps, episode ids, and replayed sessions must fail closed. The due query uses `lead_assignment_escalations_due_idx`. No benchmark was run. The provenance tests cannot pass until an attestor exists.
+
 ## Preserved controls
 
 HttpOnly web session, mobile Bearer, anonymous and per-user rate limits, agent ownership, manager visibility, administrator permissions, database target guards, `runExclusiveJob`, and disabled external providers. No new monitoring vendor.

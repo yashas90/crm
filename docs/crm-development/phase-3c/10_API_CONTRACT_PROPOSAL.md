@@ -1,5 +1,7 @@
 # API contract proposal
 
+Not implemented. Clients must not supply the episode, deadline, actor, organization, manager, classification, or receipt time. There is no endpoint to mark a lead contacted. A session id, if sent later, is loaded from `call_attempt_sessions` and cannot be verified by today's `POST /api/calls/log`.
+
 Not implemented. Existing SLA routes stay. Clients do not send timer values, episode ids, contact timestamps, actor ids, organization ids, or manager choices. The server copies those from locked rows and `clock_timestamp()`.
 
 ## Existing endpoints that stay

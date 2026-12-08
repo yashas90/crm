@@ -1,5 +1,7 @@
 # Web and mobile product requirements
 
+Not implemented. Manager and executive screens read server fields: start, deadline, remaining working minutes, paused outside the Kolkata interval, escalation state, and missing manager. Countdown display does not decide eligibility. No push. Phase 3A and 3B components stay.
+
 Not implemented. Visual language stays the Phase 3A/3B lead workspace: existing cards, tables, badges, light theme, and dark theme. No new design system.
 
 ## Metrics

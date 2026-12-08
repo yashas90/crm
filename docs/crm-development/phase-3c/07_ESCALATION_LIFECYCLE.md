@@ -1,5 +1,7 @@
 # Escalation lifecycle
 
+D-3C-05 and D-3C-06 are approved. A trusted receipt before `due_at` that is processed later is `timely_processed_late`. Disablement does not delete rows or move `due_at`. No current call writer can produce a trusted receipt.
+
 Persisted fields are `started_at`, `due_at`, `stopped_at`, `stop_reason`, `escalated_at`, `escalation_manager_id`, `notification_id`, and the contact event identity. Display labels are derived. Nothing is deleted to "clear" an escalation.
 
 | Event | Persisted effect |
