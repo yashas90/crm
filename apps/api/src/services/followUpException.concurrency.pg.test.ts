@@ -407,6 +407,39 @@ describe.skipIf(!isolated)("phase 3b concurrency A-Z", () => {
     expect(rejected || raced.follow_up_count === beforeCount + 1).toBe(true);
     if (rejected) expect(raced.follow_up_count).toBe(beforeCount);
     expect((await exceptions(raceId)).every((item) => item.resolved_at !== null)).toBe(true);
+
+    const reverseId = await seed(agentA);
+    await cover(reverseId, agentA, false);
+    await sql`update leads set next_followup_at = null where id = ${reverseId}`;
+    const reverseVisit = await siteVisitService.create({
+      leadId: reverseId,
+      agentId: agentA,
+      visitDate: "2027-07-15",
+      visitTime: "11:00",
+      scheduledBy: agentA,
+    });
+    const reverseBefore = (await row(reverseId)).follow_up_count;
+    const reverse = await overlap(
+      () => siteVisitService.update(reverseVisit!.id, { status: "cancelled" }),
+      () =>
+        leadService.updateFollowUp({
+          leadId: reverseId,
+          actingUserId: agentA,
+          nextFollowupAt: "2020-01-01T00:00:00.000Z",
+          markComplete: true,
+        }),
+    );
+    expect(reverse.sawLock).toBe(true);
+    const reverseRow = await row(reverseId);
+    const reverseRejected = [reverse.left, reverse.right].some(
+      (item) =>
+        item.status === "rejected" &&
+        item.reason instanceof NextActionRequiredError &&
+        item.reason.code === "NEXT_ACTION_REQUIRED",
+    );
+    expect(reverseRejected || reverseRow.follow_up_count === reverseBefore + 1).toBe(true);
+    if (reverseRejected) expect(reverseRow.follow_up_count).toBe(reverseBefore);
+    expect((await exceptions(reverseId)).every((item) => item.resolved_at !== null)).toBe(true);
   });
 
   it("H rolls back a rejected duration without changing the lead", async () => {
@@ -479,6 +512,60 @@ describe.skipIf(!isolated)("phase 3b concurrency A-Z", () => {
     expect(rows.filter((item) => item.resolved_at === null)).toHaveLength(1);
   });
 
+  it("follow-up completion reads clock_timestamp after the exception lock", async () => {
+    const { agentA } = await users();
+    const leadId = await seed(agentA);
+    await cover(leadId, agentA, true);
+    await sql`update leads set next_followup_at = null where id = ${leadId}`;
+    await sql`
+      update lead_follow_up_exceptions as e
+      set created_at = t.stamp + interval '2 seconds' - interval '1 hour',
+          expires_at = t.stamp + interval '2 seconds'
+      from (select clock_timestamp() as stamp) t
+      where e.lead_id = ${leadId} and e.resolved_at is null
+    `;
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let held = false;
+    const holder = sql.begin(async (tx) => {
+      await tx`
+        select id from lead_follow_up_exceptions
+        where lead_id = ${leadId} and resolved_at is null
+        for update
+      `;
+      held = true;
+      await gate;
+    });
+    const started = Date.now();
+    while (!held && Date.now() - started < 3000) {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    const completion = leadService.updateFollowUp({
+      leadId,
+      actingUserId: agentA,
+      nextFollowupAt: "2020-01-01T00:00:00.000Z",
+      markComplete: true,
+    });
+    let sawLock = false;
+    const observeUntil = Date.now() + 4500;
+    while (Date.now() < observeUntil) {
+      const waiting = await sql<{ n: number }[]>`
+        select count(*)::int as n from pg_stat_activity
+        where datname = current_database() and wait_event_type = 'Lock'
+      `;
+      if ((waiting[0]?.n ?? 0) > 0) sawLock = true;
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    release();
+    await holder;
+    await expect(completion).rejects.toMatchObject({ code: "NEXT_ACTION_REQUIRED" });
+    expect(sawLock).toBe(true);
+    expect((await exceptions(leadId)).filter((item) => item.resolved_at === null)).toHaveLength(1);
+    expect((await row(leadId)).follow_up_count).toBe(0);
+  });
+
   it("J keeps the original exception resolved across an A to B to A return", async () => {
     const { agentA, agentB, adminId } = await users();
     const leadId = await seed(agentA);
@@ -542,6 +629,32 @@ describe.skipIf(!isolated)("phase 3b concurrency A-Z", () => {
     const rows = await exceptions(leadId);
     expect(rows[0]?.resolution_actor).toBe("system");
     expect(rows[0]?.resolution_reason).toBe("reassigned");
+
+    const reverseId = await seed(agentA, "dropped");
+    await sql`
+      update leads set assignment_episode_id = ${crypto.randomUUID()} where id = ${reverseId}
+    `;
+    await sql`
+      insert into lead_follow_up_exceptions (
+        org_id, lead_id, assignment_episode_id, created_by, assigned_to_at_creation,
+        reason, created_at, expires_at
+      )
+      select l.org_id, l.id, l.assignment_episode_id, l.assigned_to, l.assigned_to,
+             'Open', t.stamp, t.stamp + interval '48 hours'
+      from leads l
+      cross join (select date_trunc('second', clock_timestamp()) as stamp) t
+      where l.id = ${reverseId}
+    `;
+    const reverse = await overlap(
+      () => insertException(reverseId, agentA),
+      () => leadService.releaseLeadToNaPool(reverseId),
+    );
+    expect(reverse.sawLock).toBe(true);
+    const released = await row(reverseId);
+    expect(released.assigned_to).toBeNull();
+    expect((await exceptions(reverseId)).filter((item) => item.resolved_at === null)).toHaveLength(
+      0,
+    );
   });
 
   it("M reassigns through calling data and closes the exception", async () => {
@@ -554,6 +667,22 @@ describe.skipIf(!isolated)("phase 3b concurrency A-Z", () => {
     const rows = await exceptions(leadId);
     expect(rows[0]?.resolution_reason).toBe("reassigned");
     expect(rows[0]?.resolution_actor).toBe("user");
+    const reverseId = await seed(agentA);
+    await cover(reverseId, agentA, true);
+    const beforeEpisode = (await row(reverseId)).assignment_episode_id;
+    const reverse = await overlap(
+      () => insertException(reverseId, agentA),
+      () => reassignLead(adminId, reverseId, agentB),
+    );
+    expect(reverse.sawLock).toBe(true);
+    const reverseRow = await row(reverseId);
+    expect(reverseRow.assigned_to).toBe(agentB);
+    const reverseRows = await exceptions(reverseId);
+    expect(
+      reverseRows.some(
+        (item) => item.assignment_episode_id === beforeEpisode && item.resolved_at === null,
+      ),
+    ).toBe(false);
   });
 
   it("N records a system actor for NA-pool release", async () => {
@@ -589,6 +718,17 @@ describe.skipIf(!isolated)("phase 3b concurrency A-Z", () => {
     await expect(insertException(leadId, agentA)).rejects.toMatchObject({
       code: "EXCEPTION_ASSIGNMENT_EPISODE_INVALID",
     });
+    const reverseId = await seed(agentA);
+    await cover(reverseId, agentA, true);
+    const reverse = await overlap(
+      () => insertException(reverseId, agentA),
+      () => leadService.softDeleteLead(reverseId, agentA),
+    );
+    expect(reverse.sawLock).toBe(true);
+    expect((await row(reverseId)).deleted_at).not.toBeNull();
+    expect((await exceptions(reverseId)).filter((item) => item.resolved_at === null)).toHaveLength(
+      0,
+    );
   });
 
   it("P and Q store the locked lead episode and organization", async () => {
@@ -621,6 +761,22 @@ describe.skipIf(!isolated)("phase 3b concurrency A-Z", () => {
         payload: { leadStatus: "qualified" },
       }),
     ).rejects.toMatchObject({ code: "NEXT_ACTION_REQUIRED" });
+    const reverseId = await seed(agentA);
+    await cover(reverseId, agentA, true);
+    const reverse = await overlap(
+      () => insertException(reverseId, agentA),
+      () =>
+        leadService.updateLead({
+          leadId: reverseId,
+          actingUserId: agentA,
+          payload: { leadStatus: "contacted" },
+        }),
+    );
+    expect(reverse.sawLock).toBe(true);
+    expect((await row(reverseId)).lead_status).toBe("contacted");
+    expect((await exceptions(reverseId)).filter((item) => item.resolved_at === null)).toHaveLength(
+      0,
+    );
   });
 
   it("S does not consume the round-robin cursor when creation rolls back", async () => {
@@ -680,6 +836,66 @@ describe.skipIf(!isolated)("phase 3b concurrency A-Z", () => {
     expect(advanced[0]?.last_assigned_index).toBe(0);
     await db.delete(assignmentRuleState).where(eq(assignmentRuleState.ruleId, rule!.id));
     await db.delete(leadAssignmentRules).where(eq(leadAssignmentRules.id, rule!.id));
+  });
+
+  it("concurrent round-robin allocations keep every cursor update", async () => {
+    const { adminId, agentA, agentB } = await users();
+    const [lowest] = await sql<{ priority: number }[]>`
+      select coalesce(min(priority), 0) as priority from lead_assignment_rules
+    `;
+    const [rule] = await db
+      .insert(leadAssignmentRules)
+      .values({
+        orgId: SINGLE_TENANT_ORG_ID,
+        name: "phase3b-concurrent-cursor",
+        priority: (lowest?.priority ?? 0) - 1,
+        strategy: "round_robin",
+        assigneeIds: [agentA, agentB],
+        conditions: { sources: ["phase3b-concurrent"] },
+        isActive: true,
+        createdBy: adminId,
+      })
+      .returning();
+    try {
+      const [first, second] = await Promise.all([
+        leadService.createLead(
+          {
+            firstName: "Alloc",
+            lastName: "One",
+            phone: phone(),
+            leadSource: "phase3b-concurrent",
+            leadStatus: "new",
+          },
+          { allocate: true, actingUserId: adminId },
+        ),
+        leadService.createLead(
+          {
+            firstName: "Alloc",
+            lastName: "Two",
+            phone: phone(),
+            leadSource: "phase3b-concurrent",
+            leadStatus: "new",
+          },
+          { allocate: true, actingUserId: adminId },
+        ),
+      ]);
+      createdLeadIds.push(first.id, second.id);
+      expect(new Set([first.assignedTo, second.assignedTo])).toEqual(new Set([agentA, agentB]));
+      const [state] = await sql<{ last_assigned_index: number }[]>`
+        select last_assigned_index from assignment_rule_state where rule_id = ${rule!.id}
+      `;
+      expect(state?.last_assigned_index).toBe(1);
+      const [stored] = await sql<{ leads: number; exceptions: number }[]>`
+        select
+          (select count(*)::int from leads where id in (${first.id}, ${second.id})) as leads,
+          (select count(*)::int from lead_follow_up_exceptions where lead_id in (${first.id}, ${second.id})) as exceptions
+      `;
+      expect(stored?.leads).toBe(2);
+      expect(stored?.exceptions).toBe(0);
+    } finally {
+      await db.delete(assignmentRuleState).where(eq(assignmentRuleState.ruleId, rule!.id));
+      await db.delete(leadAssignmentRules).where(eq(leadAssignmentRules.id, rule!.id));
+    }
   });
 
   it("T does not write assignment history for a history-less round trip", async () => {

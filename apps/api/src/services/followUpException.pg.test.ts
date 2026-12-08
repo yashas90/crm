@@ -55,8 +55,18 @@ describe.skipIf(!isolated)("lead follow-up exception constraints", () => {
     await expectCheck(() => insert("\t"));
     await expectCheck(() => insert("\n"));
     await expectCheck(() => insert("\v"));
+    await expectCheck(() => insert("\r"));
+    await expectCheck(() => insert("\f"));
     await expectCheck(() => insert(" ok"));
+    await expectCheck(() => insert("ok "));
+    await expectCheck(() => insert("ok\t"));
+    await expectCheck(() => insert("ok\n"));
+    await expectCheck(() => insert("ok\v"));
+    await expectCheck(() => insert("\tok"));
+    await expectCheck(() => insert("\nok"));
+    await expectCheck(() => insert("\vok"));
     await expect(insert("v")).rejects.toThrow("rollback");
+    await expect(insert("Approved v")).rejects.toThrow("rollback");
     await expect(insert("a")).rejects.toThrow("rollback");
     await expect(insert("x".repeat(1000))).rejects.toThrow("rollback");
     await expectCheck(() => insert("x".repeat(1001)));

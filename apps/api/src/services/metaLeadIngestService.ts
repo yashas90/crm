@@ -267,9 +267,8 @@ export async function processLeadgenWebhook(
     if (!assigneeId) {
       try {
         const { allocateAssigneeInTransaction } = await import("../lib/allocateAssignee.js");
-        const { applyEpisodeChange, lockLead, readAuthoritativeClock } = await import(
-          "./followUpExceptionService.js"
-        );
+        const { applyEpisodeChange, lockLead, lockUnresolvedException, readAuthoritativeClock } =
+          await import("./followUpExceptionService.js");
         assigneeId = await db.transaction(async (tx) => {
           const locked = await lockLead(tx, lead.id);
           if (!locked || locked.assignedTo) return locked?.assignedTo ?? null;
@@ -282,6 +281,7 @@ export async function processLeadgenWebhook(
               zone: lead.zone,
             }));
           if (!next) return null;
+          await lockUnresolvedException(tx, lead.id);
           const at = await readAuthoritativeClock(tx);
           await applyEpisodeChange(tx, locked, {
             nextAssignedTo: next,

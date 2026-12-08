@@ -120,13 +120,13 @@ async function detachUserBeforeDelete(
     .select({ id: leads.id })
     .from(leads)
     .where(eq(leads.assignedTo, userId));
-  const { applyEpisodeChange, lockLead, readAuthoritativeClock } = await import(
-    "./followUpExceptionService.js"
-  );
+  const { applyEpisodeChange, lockLead, lockUnresolvedException, readAuthoritativeClock } =
+    await import("./followUpExceptionService.js");
   for (const leadId of ownedLeads.map((row) => row.id).sort()) {
     await db.transaction(async (tx) => {
       const locked = await lockLead(tx, leadId);
       if (!locked?.assignedTo) return;
+      await lockUnresolvedException(tx, leadId);
       const at = await readAuthoritativeClock(tx);
       await applyEpisodeChange(tx, locked, {
         nextAssignedTo: null,

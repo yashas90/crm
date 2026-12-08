@@ -1256,6 +1256,7 @@ export const leadService = {
     const merged = await db.transaction(async (tx) => {
       const locked = await lockLead(tx, input.leadId);
       if (!locked || locked.deletedAt) return null;
+      await lockUnresolvedException(tx, input.leadId);
       const at = await readAuthoritativeClock(tx);
       if (shouldReassign && input.assignedTo) {
         const row = await applyEpisodeChange(tx, locked, {
@@ -1536,8 +1537,8 @@ export const leadService = {
     const [updated] = await db.transaction(async (tx) => {
       const locked = await lockLead(tx, leadId);
       if (!locked || locked.deletedAt) return [undefined];
-      const at = await readAuthoritativeClock(tx);
       const open = await lockUnresolvedException(tx, leadId);
+      const at = await readAuthoritativeClock(tx);
       const effective = open ? exceptionIsEffective(open, locked, at) : false;
       const decision =
         statusChanging && isCoveredLeadStatus(resolvedStatus)
@@ -1673,6 +1674,7 @@ export const leadService = {
     const [updated] = await db.transaction(async (tx) => {
       const locked = await lockLead(tx, leadId);
       if (!locked?.assignedTo) return [undefined];
+      await lockUnresolvedException(tx, leadId);
       const at = await readAuthoritativeClock(tx);
       const row = await applyEpisodeChange(tx, locked, {
         nextAssignedTo: null,
@@ -1730,6 +1732,7 @@ export const leadService = {
     const [updated] = await db.transaction(async (tx) => {
       const locked = await lockLead(tx, leadId);
       if (!locked || locked.deletedAt) return [undefined];
+      await lockUnresolvedException(tx, leadId);
       const at = await readAuthoritativeClock(tx);
       const applyFields =
         applyNewStatus && shouldApplyNewStatusOnAssign(locked.leadStatus)
@@ -1947,6 +1950,7 @@ export const leadService = {
     const deleted = await db.transaction(async (tx) => {
       const locked = await lockLead(tx, leadId);
       if (!locked || locked.deletedAt) return null;
+      await lockUnresolvedException(tx, leadId);
       const at = await readAuthoritativeClock(tx);
       await closeForReason(tx, leadId, {
         reason: "lead_archived",
@@ -2204,8 +2208,8 @@ export const leadService = {
     const updated = await db.transaction(async (tx) => {
       const locked = await lockLead(tx, input.leadId);
       if (!locked) return null;
-      const at = await readAuthoritativeClock(tx);
       const open = await lockUnresolvedException(tx, input.leadId);
+      const at = await readAuthoritativeClock(tx);
       const effective = open ? exceptionIsEffective(open, locked, at) : false;
 
       const [latest] = await tx

@@ -778,11 +778,11 @@ export async function reassignLead(adminId: string, leadId: string, agentId: str
     .limit(1);
   if (!agent) throw notFound("Agent not found");
   const lead = await db.transaction(async (tx) => {
-    const { lockLead, readAuthoritativeClock, applyEpisodeChange } = await import(
-      "./followUpExceptionService.js"
-    );
+    const { lockLead, lockUnresolvedException, readAuthoritativeClock, applyEpisodeChange } =
+      await import("./followUpExceptionService.js");
     const locked = await lockLead(tx, leadId);
     if (!locked || locked.orgId !== SINGLE_TENANT_ORG_ID) return null;
+    await lockUnresolvedException(tx, leadId);
     const at = await readAuthoritativeClock(tx);
     return applyEpisodeChange(tx, locked, {
       nextAssignedTo: agentId,

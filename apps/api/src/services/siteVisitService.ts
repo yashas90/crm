@@ -21,7 +21,12 @@ import {
   siteVisitRangesOverlap,
   siteVisitTimeRange,
 } from "../lib/siteVisitTime.js";
-import { closeForReason, lockLead, readAuthoritativeClock } from "./followUpExceptionService.js";
+import {
+  closeForReason,
+  lockLead,
+  lockUnresolvedException,
+  readAuthoritativeClock,
+} from "./followUpExceptionService.js";
 
 export type { SiteVisitStatus };
 export { SiteVisitProjectRequiredError } from "../lib/siteVisitTime.js";
@@ -432,7 +437,11 @@ export const siteVisitService = {
     for (let attempt = 0; attempt < 5; attempt += 1) {
       try {
         const row = await db.transaction(async (tx) => {
-          if (input.leadId) await lockLead(tx, input.leadId);
+          if (input.leadId) {
+            await lockLead(tx, input.leadId);
+            await lockUnresolvedException(tx, input.leadId);
+          }
+          const at = await readAuthoritativeClock(tx);
           const [created] = await tx
             .insert(siteVisits)
             .values({
@@ -462,7 +471,6 @@ export const siteVisitService = {
             })
             .returning();
           if (created?.leadId && created.status === "scheduled") {
-            const at = await readAuthoritativeClock(tx);
             if (
               isEligibleUpcomingVisit(
                 {
@@ -550,7 +558,12 @@ export const siteVisitService = {
     const resetReminder = scheduleChanged || nextStatus !== existing.status;
 
     await db.transaction(async (tx) => {
-      if (existing.leadId) await lockLead(tx, existing.leadId);
+      if (existing.leadId) {
+        await lockLead(tx, existing.leadId);
+        await lockUnresolvedException(tx, existing.leadId);
+      }
+      await tx.execute(sql`select id from site_visits where id = ${id} for update`);
+      const at = await readAuthoritativeClock(tx);
       await tx
         .update(siteVisits)
         .set({
@@ -584,11 +597,10 @@ export const siteVisitService = {
                 : null,
           reminderSent: resetReminder ? false : existing.reminderSent,
           remindersSent: resetReminder ? [] : existing.remindersSent,
-          updatedAt: new Date(),
+          updatedAt: at,
         })
         .where(eq(siteVisits.id, id));
       if (existing.leadId && (nextStatus === "scheduled" || nextStatus === "reminder_sent")) {
-        const at = await readAuthoritativeClock(tx);
         if (
           isEligibleUpcomingVisit(
             {

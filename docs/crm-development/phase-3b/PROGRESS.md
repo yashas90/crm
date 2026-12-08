@@ -7,5 +7,5 @@
 - Web follow-up panel, edit hint, and inbox review control: implemented.
 - Mobile: requirement text on the existing follow-up card. No native runtime.
 - Tests and the isolated admin, manager, and agent session notes: `09_TEST_AND_RUNTIME_EVIDENCE.md`.
-- Classification: PHASE 3B READY FOR MANAGEMENT ACCEPTANCE. See `25_PHASE_3B_FINAL_VERIFICATION_REPORT.md`. This is not management approval. Production release blockers stay open.
+- Classification: PHASE 3B READY FOR CONDITIONAL DEVELOPMENT ACCEPTANCE. See `25_PHASE_3B_FINAL_VERIFICATION_REPORT.md`. This is not management approval. Production release blockers stay open.
 - Phase 3C: not started.

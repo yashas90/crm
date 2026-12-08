@@ -1,5 +1,21 @@
 # CRM Development Changelog
 
+## 2026-12-08 — Phase 3B evidence reconciliation
+
+Branch: `phase-3b-follow-up-management`.
+
+### Recorded
+
+- A–Z is 26 identifiers. P and Q share one test. Both orders are recorded for the concurrency-sensitive cases.
+- Concurrent successful round-robin allocation, the missing whitespace and `Approved v` constraint rows, and an exception-row lock wait were executed on the isolated database.
+- Expiry-sensitive writes read `clock_timestamp()` after the lead and unresolved-exception locks.
+- Classification in `phase-3b/25_PHASE_3B_FINAL_VERIFICATION_REPORT.md` is ready for conditional development acceptance. This is not management approval.
+
+### Not done
+
+- No new migration, Phase 3C, push, merge, or deploy.
+- Production release blockers remain open.
+
 ## 2026-12-08 — Phase 3B acceptance evidence
 
 Branch: `phase-3b-follow-up-management`.
