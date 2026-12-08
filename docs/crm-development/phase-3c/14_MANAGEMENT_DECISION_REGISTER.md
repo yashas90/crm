@@ -4,13 +4,7 @@ D-3C-01 through D-3C-07 are approved. The exact text is `17_APPROVED_MANAGEMENT_
 
 D-3C-08 is approved. The current log still cannot prove a call. The provider portion of D-3C-08 is superseded for the primary workflow by personal SIM calling (`41_PERSONAL_SIM_CALLING_ARCHITECTURE.md`). `35_PROVIDER_VERIFICATION_PROTOCOL.md` stays historical and is not the primary plan.
 
-Pending, and not approved by the protocol:
-
-| ID | Pending question |
-|----|------------------|
-| D-3C-09 | Whether a trusted receipt exactly equal to `due_at` is late. The proposal is that equality is late. It is not confirmed |
-| D-3C-10 | Whether a manager linked after `missing_manager` may receive one later notification. The design sends none |
-| D-3C-11 | Whether a verified call also becomes one `call_records` row and affects talk-time, TCF, or incentives. The stores stay separate |
+D-3C-09 through D-3C-12 are approved in `52_FINAL_APPROVED_PERSONAL_SIM_DECISIONS.md`. The schema candidate excludes zero-duration rows from the timer. Distribution, historical call-log retention, and an iOS exemption are still open and are not schema columns.
 
 | ID | Problem | Evidence | Options | Recommendation | Impact | Approval |
 |----|---------|----------|---------|----------------|--------|----------|

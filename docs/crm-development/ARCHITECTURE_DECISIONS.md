@@ -43,19 +43,19 @@ Record of durable decisions. Prefer amending this file over rediscovering tribal
 **Status:** Accepted (Phase 1A final)  
 **Decision:** Wipe/destructive seed only against designated disposable DB names on loopback/compose hosts, with `ALLOW_DESTRUCTIVE_ON_DATABASE` exact match, live `current_database()` verification, and wipe confirmations. Cloud/staging/`NODE_ENV=production` are never overridable. Execution-boundary guards live in wipe/seed (CLI preflight is additional).
 
-## ADR-011 — Personal SIM calling, not accepted as verification
+## ADR-011 — Personal SIM calling, schema not applied
 
-**Status:** Proposed. The dialer path matches the existing `tel:` integration. Escalation use is not accepted.  
-**Decision:** Not accepted as a way to resolve the 30-minute timer. Executives call from their own SIMs. A server session binds the assignment episode. An Android outgoing call-log row is Level 2 device evidence. It is not telecom proof. The timer stays fail-closed until management approves Mode B in `phase-3c/44_DEVICE_EVIDENCE_TRUST_MODEL.md`. Exotel is not the primary path.
+**Status:** Proposed. Mode B is an approved business policy. The SQL is not accepted.  
+**Decision:** Not applied. A positive-duration outgoing device row may stop the internal timer. It is not carrier proof. The candidate is `phase-3c/60_EXACT_PERSONAL_SIM_SCHEMA_APPROVAL_CANDIDATE.md`. Zero duration is not eligible in that candidate. Executives call from their own SIMs. Exotel is not the primary path.
 
 ## ADR-010 — Hybrid verified calling, not accepted
 
-**Status:** Proposed. Waiting on provider capability verification.  
+**Status:** Historical. Personal SIM calling replaced this as the primary path.  
 **Decision:** Not accepted. D-3C-08 keeps `call_records` as operational history and adds a separate evidence path. The provisional tables are in `phase-3c/30_REVISED_EXACT_SCHEMA_APPROVAL_CANDIDATE.md`. Verified receipt is the first authenticated qualifying read. A lost Call SID is not recovered from a From/To search. The verification protocol is `phase-3c/35_PROVIDER_VERIFICATION_PROTOCOL.md`. No account is connected. Do not apply the SQL until that protocol has been authorized, executed, and the migration is approved separately.
 
 ## ADR-009 — Assignment escalation, not accepted
 
-**Status:** Proposed. Blocked on contact provenance.  
+**Status:** Historical. The active candidate is ADR-011.  
 **Decision:** Not accepted. The 30-working-minute timer is a separate mechanism from `sla_breached_at`. The candidate tables are in `phase-3c/19_EXACT_SCHEMA_APPROVAL_CANDIDATE.md`. `POST /api/calls/log` cannot prove a genuine outbound attempt, so the candidate keeps `call_attempt_sessions.verified_at` null. Do not implement until that blocker is closed and the SQL is separately approved.
 
 ## ADR-008 — Operational assignment episode

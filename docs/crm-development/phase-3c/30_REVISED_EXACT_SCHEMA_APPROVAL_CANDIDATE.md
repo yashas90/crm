@@ -1,5 +1,7 @@
 # Revised schema candidate
 
+Superseded for the personal SIM path by `60_EXACT_PERSONAL_SIM_SCHEMA_APPROVAL_CANDIDATE.md`. The SQL below is the historical provider-shaped candidate. Do not apply it.
+
 Provisional. Not submitted for approval. Not migration 0074. Do not add a file under `packages/db/migrations` and do not edit `packages/db/src/schema/index.ts`.
 
 `contact_receipt_at` on the escalation row means the first authenticated qualifying read, not an inbox arrival. `telephony_provider_events.received_at` stays an untrusted callback time. A lost connect response must not fill `provider_call_sid` from a `From`/`To` search. Which columns depend on unverified provider behavior is listed in `35_PROVIDER_VERIFICATION_PROTOCOL.md`. The SQL below is unchanged and still not approvable.

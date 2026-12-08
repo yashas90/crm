@@ -1,5 +1,19 @@
 # CRM Development Changelog
 
+## 2026-12-08 — Personal SIM schema candidate
+
+Branch: `phase-3c-lead-escalation`.
+
+### Recorded
+
+- D-3C-09 through D-3C-12 are approved, including Mode B for a positive-duration outgoing device row.
+- The unapplied SQL tag would be `0074_personal_sim_calling`.
+- Zero-duration rows do not stop the timer in that candidate.
+
+### Not done
+
+- No migration file, schema edit, or product change.
+
 ## 2026-12-08 — Personal SIM calling architecture
 
 Branch: `phase-3c-lead-escalation`.

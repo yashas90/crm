@@ -1,0 +1,14 @@
+# Metric and incentive compatibility
+
+Formulas stay. A new column does not change a total by itself.
+
+| Consumer | Current rule | Effect of an evidence-linked row |
+|----------|--------------|----------------------------------|
+| `answeredCallFilter` and `connectedTalkTimeFilter` | Duration at least `MIN_TALK_SECONDS` (3), status not missed, rejected, or failed, and not an explicit non-answer token | 1–2 seconds and a `no_answer` outcome add no talk time. A row of at least 3 seconds with `answered` / `completed` adds talk time once |
+| `excludeDuplicateCallRecordSql` | Hides a second row for the same user, last-10 phone, and start within 2 seconds | Session uniqueness stops the second insert. The SQL still hides older duplicates |
+| Lead detail call counts | `status = completed` versus `missed` | Unchanged definitions |
+| `combinedCallStats` | Classifies CRM rows and can include `agent_call_logs` | New evidence is not written to `agent_call_logs`. Personal rows already there are unchanged |
+| Daily and monthly targets, leaderboards | Existing report queries on those filters | Same filters. No new denominator |
+| TCF and `incentiveMath` | Deal and target inputs, not a raw call-log duration | No change from a device row. Regression is the existing incentive fixtures plus one duplicate-call case that must stay one credit |
+
+Ring time is not added. Device duration is not labeled a confirmed human conversation. Unknown and zero-duration evidence do not create a `call_records` row, so they cannot move these totals. A manual Level 0 row uses the outcome the executive picked and the existing mapper, which is the same path as today.

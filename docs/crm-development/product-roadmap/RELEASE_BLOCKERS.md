@@ -35,3 +35,10 @@ Management's conditional development acceptance of Phase 3A and Phase 3B does no
 | Final live duplicate-form verification | Open. The 409 contract test is not a live form submission |
 | Responsive browser verification | Open. Phase 3B device-metrics override did not shrink the embedded canvas |
 | Mixed-version ownership writer cutover | Open. Drain old writers, apply migration 0073, deploy the episode-aware API together. Do not backfill episode UUIDs. Do not execute this cutover from the acceptance commit |
+| Personal call-log upload | Open. Current bulk sync can store unmatched numbers. Server drop and a client version gate are not built |
+| Historical `agent_call_logs` retention | Open. No cleanup is approved |
+| Android distribution channel | Open. Public Play `READ_CALL_LOG` eligibility is not granted |
+| Physical Android and dual-SIM proof | Open. Not run |
+| Device-evidence residual risk | Open. A modified client can still invent a call-log id. This is not carrier proof |
+| iOS without call-log evidence | Open. Those calls do not stop the timer unless a later policy says otherwise |
+| Operational call dedupe | Open. Session uniqueness is only in the unapplied candidate |
