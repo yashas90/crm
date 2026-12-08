@@ -1,7 +1,7 @@
 # Module Implementation Tracker
 
 **Baseline for new work:** `phase-2.1-consolidated-baseline` @ `4e6acdc`  
-**Next step:** Phase 3B and Phase 3C.1R are conditionally accepted for local development only. D-3C-01 through D-3C-13 are approved. The migration review is `phase-3c/60_EXACT_PERSONAL_SIM_SCHEMA_APPROVAL_CANDIDATE.md`. Do not start Phase 3C.2A until that SQL is approved. Do not attach a legacy call log to a session merely because one session is open.
+**Next step:** Phase 4A is implemented locally with acceptance blockers remaining. Phase 9 remains deferred. Phase 3B and Phase 3C.1R are conditionally accepted for local development only. D-3C-01 through D-3C-13 are approved. The migration review is `phase-3c/60_EXACT_PERSONAL_SIM_SCHEMA_APPROVAL_CANDIDATE.md`. Do not start Phase 3C.2A until that SQL is approved. Do not attach a legacy call log to a session merely because one session is open.
 
 Lead Management has a local implementation branch. Do not start another module from `main`.
 
@@ -13,7 +13,7 @@ Lead Management has a local implementation branch. Do not start another module f
 | Site Visit Management | NOT STARTED | — | D-VISIT-02 keep GPS rules. D-SALE-01 open for credit | Reuse visit APIs |
 | Bookings and Sales | NOT STARTED | — | D-SALE-03, D-SALE-04. Incentive formulas frozen | Bookings are unit status + documents today |
 | Marketing Intelligence | NOT STARTED | — | D-MKT-01, D-MKT-02 | No live ad accounts |
-| Finance and Incentives | NOT STARTED | — | D-FIN-01, D-FIN-03. D-COMP-01 freeze | Tracker, not statutory accounting, unless later approved |
+| Finance and Incentives | POLICY APPROVED — PHASE 9 DEFERRED | — | Phase 2 D-FIN-01 and D-FIN-03 stay open. 2026-12-08 D-P9-FIN and D-P9-APP rules are recorded and not built. Unresolved calculation cases stay in the decisions file | Do not change current formulas or add financial tables in Phase 4A |
 | WhatsApp and Automation | NOT STARTED | — | D-COMM-01, D-COMM-03. D-PLAT-01 outbox before scale-up. D-AI-02 no autonomous send | Do not send live messages |
 | CEO Command Centre | NOT STARTED | — | Metric sources must reuse report APIs | No second calculation layer |
 | AI Intelligence | NOT STARTED | — | D-AI-02. Recordings/Exotel excluded | Human approval required for any customer text |
