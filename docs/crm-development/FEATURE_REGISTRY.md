@@ -17,7 +17,7 @@ Do not fork a second full matrix here. When implementing a phase:
 | Follow-ups | Phase 3B is conditionally accepted for local development at `f9b4c65c2c50e0b6db280627f692dcf7c5ce33ab`. Evidence: `phase-3b/25_PHASE_3B_FINAL_VERIFICATION_REPORT.md`. Production blockers stay open. |
 | D-LEAD-08 | Existing first-contact SLA stays. D-3C-13 allows only positive-duration outgoing device evidence to stop the new timer. Schema is not applied. `phase-3c/66_FINAL_PERSONAL_SIM_IMPLEMENTATION_READINESS_REPORT.md`. Not built. |
 | CALL-002 | Native `tel:` dialer and auto-log remain. `classifyNativeTalk(null)` currently stores `no_answer`. The personal-SIM design forbids that for new evidence. Not changed in this documentation pass. |
-| CALL-003 | Device call-log bulk sync uploads rows that are not limited to CRM numbers. The personal-SIM privacy design forbids extending that upload. Not changed in this documentation pass. |
+| CALL-003 | Broad device call-log upload is disabled in 3C.1R. The bulk route persists nothing. Historical `agent_call_logs` rows are unchanged. |
 
 ## Phase 2.1 notes
 

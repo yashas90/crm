@@ -1,6 +1,8 @@
 # Concurrency and security tests
 
-Not executed. Phase 3B scenarios A–Z stay. Provider-only cases stay historical.
+The PostgreSQL race matrix below is not executed. Phase 3B scenarios A–Z stay. Provider-only cases stay historical.
+
+Phase 3C.1R ran unit tests only. Those tests mock the native module. They do not prove OEM call types on a handset. Passed: missing module, permission denied, read failure, no match, ambiguous match, zero and positive outgoing durations, Indian and international number matching, no automatic row for an unverified read, broad sync disabled, authenticated bulk discard, unauthenticated bulk rejection, forged version header still discarded, no phone number in the route response or console spies, `combinedCallStats`, `incentiveMath`, leaderboard rank, follow-up unit tests, and `authSecurity`. Not executed: the two-connection matrix, physical Android, Expo Go call-log proof, EAS, and the full monorepo suite.
 
 PostgreSQL races use two connections, the real service, a barrier, and `pg_stat_activity` when a lock wait is the proof. Both orders swap who takes the lead lock first. A rolled-back transaction leaves no session, evidence, `call_records` row, or notification.
 

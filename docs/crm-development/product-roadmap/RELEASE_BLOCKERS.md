@@ -35,7 +35,7 @@ Management's conditional development acceptance of Phase 3A and Phase 3B does no
 | Final live duplicate-form verification | Open. The 409 contract test is not a live form submission |
 | Responsive browser verification | Open. Phase 3B device-metrics override did not shrink the embedded canvas |
 | Mixed-version ownership writer cutover | Open. Drain old writers, apply migration 0073, deploy the episode-aware API together. Do not backfill episode UUIDs. Do not execute this cutover from the acceptance commit |
-| Personal call-log upload | Open. Current bulk sync can store unmatched numbers. The server must discard every bulk row and ignore a client version. That discard is not built |
+| Personal call-log upload | Local discard is built on `phase-3c-1r-calling-privacy-remediation` and is not production-accepted. Old apps can still transmit. The server persists nothing. Historical retention is a separate open item |
 | Historical `agent_call_logs` retention | Open. No cleanup is approved |
 | Android distribution channel | Open. Public Play `READ_CALL_LOG` eligibility is not granted |
 | Physical Android and dual-SIM proof | Open. Not run |

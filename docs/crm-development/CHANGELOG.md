@@ -1,5 +1,21 @@
 # CRM Development Changelog
 
+## 2026-12-08 — Calling privacy remediation
+
+Branch: `phase-3c-1r-calling-privacy-remediation`.
+
+### Recorded
+
+- A missing or ambiguous native call-log read no longer becomes `no_answer`.
+- Outgoing Android matching is required for the automatic duration read.
+- `POST /api/locations/call-logs/bulk` persists nothing.
+- No schema change and no migration 0074.
+
+### Not done
+
+- No escalation timer, call-attempt session, or device-evidence table.
+- No production release.
+
 ## 2026-12-08 — Schema integrity corrections
 
 Branch: `phase-3c-lead-escalation`.

@@ -1,8 +1,10 @@
 # Phase 3C progress
 
-- Branch: `phase-3c-lead-escalation`, from Phase 3B acceptance `133c047e9f5a49724cc310736ce051b57e63060b`.
+- Implementation branch: `phase-3c-1r-calling-privacy-remediation`, from `e235eb89558c56443146342a68e97810d1e49a56` on `phase-3c-lead-escalation`.
 - Phase 3B: conditionally accepted for local development. Not production acceptance.
-- Classification: PHASE 3C EXACT SCHEMA CORRECTED — MANAGEMENT MIGRATION APPROVAL REQUIRED.
-- Decisions D-3C-01 through D-3C-13 are approved. D-3C-13 is positive duration only.
+- Schema classification, unchanged: PHASE 3C EXACT SCHEMA CORRECTED — MANAGEMENT MIGRATION APPROVAL REQUIRED.
+- 3C.1R classification: PHASE 3C.1R REMEDIATION COMPLETE — LOCAL ACCEPTANCE REQUIRED.
+- Decisions D-3C-01 through D-3C-13 are approved. D-3C-13 is positive duration only. This batch does not resolve a timer.
 - Corrected candidate, not applied: `60_EXACT_PERSONAL_SIM_SCHEMA_APPROVAL_CANDIDATE.md`. Corrections: `67_FINAL_SCHEMA_INTEGRITY_CORRECTIONS.md`.
-- Phase 3C.2 is not started.
+- 3C.1R report: `68_PHASE_3C_1R_CALLING_PRIVACY_IMPLEMENTATION_REPORT.md`.
+- Phase 3C.2 is not started. Migration 0074 does not exist.

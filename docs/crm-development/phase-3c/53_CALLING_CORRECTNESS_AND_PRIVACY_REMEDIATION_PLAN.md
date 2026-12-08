@@ -1,6 +1,6 @@
 # Calling correctness and privacy remediation
 
-No source change in this phase.
+Phase 3C.1R implemented the schema-independent rows on `phase-3c-1r-calling-privacy-remediation`. The table below is the plan that batch followed. The result is `68_PHASE_3C_1R_CALLING_PRIVACY_IMPLEMENTATION_REPORT.md`. Migration 0074 was not created.
 
 | Current | Behavior | Proposed | Tests | Migration |
 |---------|----------|----------|-------|-----------|
