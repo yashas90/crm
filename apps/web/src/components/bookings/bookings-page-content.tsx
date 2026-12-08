@@ -48,7 +48,9 @@ export function BookingsPageContent() {
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Bookings</h1>
         <p className="text-sm text-muted-foreground">
-          Units marked booked generate a booking reference and PDF summary automatically.
+          These rows are booking PDFs for inventory units. The PDF preparer is not the sales owner.
+          Confirmed-booking achievement stays unavailable until the booking-time owner snapshot is
+          approved. Unit price is the property sale value, not PropNinja revenue.
         </p>
       </div>
 
@@ -109,7 +111,9 @@ export function BookingsPageContent() {
                     <th className="pb-2 pr-4 font-medium">Reference</th>
                     <th className="pb-2 pr-4 font-medium">Project / Unit</th>
                     <th className="pb-2 pr-4 font-medium">Lead</th>
-                    {canFilterAgents ? <th className="pb-2 pr-4 font-medium">Agent</th> : null}
+                    {canFilterAgents ? (
+                      <th className="pb-2 pr-4 font-medium">PDF prepared by</th>
+                    ) : null}
                     <th className="pb-2 pr-4 font-medium">Price</th>
                     <th className="pb-2 pr-4 font-medium">Status</th>
                     <th className="pb-2 pr-4 font-medium">Booked</th>

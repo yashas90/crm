@@ -71,6 +71,10 @@ export function BookingsScreen({ navigation }: Props) {
       }
       ListHeaderComponent={
         <View style={styles.searchWrap}>
+          <Text style={styles.notice}>
+            Booking PDFs are listed here. Sales-owner achievement stays unavailable until the
+            booking-time snapshot is approved.
+          </Text>
           <TextInput
             style={styles.search}
             placeholder="Search bookings…"
@@ -152,6 +156,11 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm,
     color: colors.text,
     backgroundColor: colors.card,
+  },
+  notice: {
+    ...typography.caption,
+    color: colors.textMuted,
+    marginBottom: spacing.sm,
   },
   empty: {
     ...typography.body,

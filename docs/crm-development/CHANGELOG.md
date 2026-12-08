@@ -1,5 +1,18 @@
 # CRM Development Changelog
 
+## 2026-12-08 — Phase 7 booking snapshot proposal
+
+Branch: `phase-7-bookings-sales`.
+
+### Recorded
+
+- Confirmed-booking achievement stays unavailable. The proposed `sales_bookings` snapshot is not applied.
+- Booking PDF lists now say the preparer is not the sales owner. Unit price stays property sale value.
+
+### Not done
+
+- No schema execution, no production deploy, no remote push, and no Phase 8 or Phase 9 work.
+
 ## 2026-12-08 — Phase 6 site visit management
 
 Branch: `phase-6-site-visit-management`.
