@@ -47,11 +47,15 @@ function nextWorkingOpen(wall: Date, workingDays: Set<number>, opens: number): D
 }
 
 /** Frozen deadline. Minutes outside the working window do not count. */
-export function addWorkingMinutes(start: Date, schedule: PersonalSimWorkingSchedule): Date {
+export function addWorkingMinutes(
+  start: Date | string,
+  schedule: PersonalSimWorkingSchedule,
+): Date {
+  const instant = start instanceof Date ? start : new Date(start);
   const opens = minutesOf(schedule.opensAt);
   const closes = minutesOf(schedule.closesAt);
   const workingDays = new Set(schedule.workingDays);
-  let cursor = wallClock(start);
+  let cursor = wallClock(instant);
   let remaining = schedule.deadlineWorkingMinutes;
 
   for (let step = 0; step < 21 && remaining > 0; step += 1) {

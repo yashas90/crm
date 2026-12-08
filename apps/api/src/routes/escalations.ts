@@ -57,8 +57,25 @@ escalationsRoute.put("/schedule", async (c) => {
   if (!parsed.success) {
     return c.json({ ok: false, error: { code: "VALIDATION_ERROR", message: "Invalid body" } }, 400);
   }
-  const row = await saveEscalationSchedule(parsed.data);
-  return c.json({ ok: true, data: row });
+  if (parsed.data.opensAt && parsed.data.closesAt && parsed.data.opensAt >= parsed.data.closesAt) {
+    return c.json(
+      { ok: false, error: { code: "VALIDATION_ERROR", message: "Opening must be before closing" } },
+      400,
+    );
+  }
+  try {
+    const row = await saveEscalationSchedule(parsed.data);
+    return c.json({ ok: true, data: row });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "";
+    if (message.includes("escalation_schedules") || message.includes("check")) {
+      return c.json(
+        { ok: false, error: { code: "VALIDATION_ERROR", message: "Working hours are invalid" } },
+        400,
+      );
+    }
+    throw error;
+  }
 });
 
 escalationsRoute.get("/breaches", async (c) => {
@@ -73,8 +90,10 @@ escalationsRoute.get("/breaches", async (c) => {
       leadCode: leads.leadCode,
       assigneeUserId: leadAssignmentEscalations.assigneeUserId,
       assigneeName: users.name,
+      startedAt: leadAssignmentEscalations.startedAt,
       dueAt: leadAssignmentEscalations.dueAt,
       escalatedAt: leadAssignmentEscalations.escalatedAt,
+      notificationDeliveredAt: leadAssignmentEscalations.notificationDeliveredAt,
       contactClassification: leadAssignmentEscalations.contactClassification,
       resolvedAt: leadAssignmentEscalations.resolvedAt,
       resolutionReason: leadAssignmentEscalations.resolutionReason,

@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { parseSchedulerMode, resolveSchedulerPlan } from "./schedulerMode.js";
+import {
+  BULLMQ_OVERLAP_JOB_IDS,
+  IN_PROCESS_ONLY_JOB_IDS,
+  parseSchedulerMode,
+  resolveSchedulerPlan,
+} from "./schedulerMode.js";
 
 describe("schedulerMode", () => {
   it("defaults invalid values to auto", () => {
@@ -39,6 +44,16 @@ describe("schedulerMode", () => {
     const plan = resolveSchedulerPlan("bullmq", { redisEnabled: false, vitest: false });
     expect(plan.activeMode).toBe("disabled");
     expect(plan.error).toMatch(/REDIS_URL/);
+  });
+
+  it("registers personal SIM escalation once, beside the existing SLA job", () => {
+    expect(BULLMQ_OVERLAP_JOB_IDS).toContain("personal-sim-escalation");
+    expect(BULLMQ_OVERLAP_JOB_IDS).toContain("sla-breach-sync");
+    expect(IN_PROCESS_ONLY_JOB_IDS).not.toContain("personal-sim-escalation");
+    const bull = resolveSchedulerPlan("auto", { redisEnabled: true, vitest: false });
+    const legacy = resolveSchedulerPlan("auto", { redisEnabled: false, vitest: false });
+    expect(bull.useBullmq && bull.startOverlappingLegacy).toBe(false);
+    expect(legacy.useBullmq && legacy.startOverlappingLegacy).toBe(false);
   });
 
   it("forces legacy even when Redis is configured", () => {

@@ -1,12 +1,16 @@
 import { runExclusiveJob } from "../lib/jobExecutionLock.js";
 import { logger } from "../lib/logger.js";
-import { evaluatePersonalSimEscalations } from "../services/personalSimCallingService.js";
+import {
+  evaluatePersonalSimEscalations,
+  expirePersonalSimSessions,
+} from "../services/personalSimCallingService.js";
 
 const INTERVAL_MS = 60 * 1000;
 let timer: ReturnType<typeof setInterval> | undefined;
 
 export async function syncPersonalSimEscalations() {
   return runExclusiveJob("personal-sim-escalation", async () => {
+    await expirePersonalSimSessions();
     const result = await evaluatePersonalSimEscalations();
     if (result.notified > 0) {
       logger.info("Personal SIM escalation notices recorded", result);

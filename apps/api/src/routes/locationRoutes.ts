@@ -403,6 +403,8 @@ locationRoutes.post("/device", writeRateLimit, validate("json", deviceBodySchema
 
   return jsonOk(c, {
     ok: true as const,
+    id: device.id,
+    installationId: device.installationId,
     healthStatus: device.healthStatus,
     deviceStatus: device.deviceStatus,
   });

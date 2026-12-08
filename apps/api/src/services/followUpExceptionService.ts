@@ -285,7 +285,7 @@ export async function applyEpisodeChange(
     })
     .where(eq(leads.id, lead.id))
     .returning();
-  if (row) {
+  if (row && decision.episodeReplaced) {
     await openAssignmentEscalation(
       tx,
       {
@@ -294,7 +294,8 @@ export async function applyEpisodeChange(
         assignedTo: row.assignedTo,
         assignmentEpisodeId: row.assignmentEpisodeId,
       },
-      decision.episodeReplaced ? lead.assignmentEpisodeId : null,
+      lead.assignmentEpisodeId,
+      input.nextAssignedTo ? "reassigned" : "unassigned",
     );
   }
   return row ?? null;

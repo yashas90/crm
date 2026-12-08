@@ -29,14 +29,43 @@ export class PersonalSimCallingError extends Error {
   }
 }
 
-function snapshot(version: number) {
+function snapshot(
+  schedule: { workingDays: number[]; opensAt: string; closesAt: string },
+  version: number,
+) {
   return {
-    timezone: DEFAULT_PERSONAL_SIM_SCHEDULE.timezone,
-    working_days: DEFAULT_PERSONAL_SIM_SCHEDULE.workingDays,
-    opens_at: DEFAULT_PERSONAL_SIM_SCHEDULE.opensAt,
-    closes_at: DEFAULT_PERSONAL_SIM_SCHEDULE.closesAt,
+    timezone: "Asia/Kolkata",
+    working_days: schedule.workingDays.map((day) => Number(day)),
+    opens_at: schedule.opensAt.slice(0, 5),
+    closes_at: schedule.closesAt.slice(0, 5),
     version,
   };
+}
+
+function asDate(value: Date | string | number | null | undefined, fallback = new Date()): Date {
+  if (value instanceof Date && !Number.isNaN(value.getTime())) return value;
+  if (typeof value === "string" || typeof value === "number") {
+    const parsed = new Date(value);
+    if (!Number.isNaN(parsed.getTime())) return parsed;
+  }
+  return fallback;
+}
+
+function errorText(error: unknown): string {
+  if (error instanceof Error)
+    return `${error.message} ${errorText((error as { cause?: unknown }).cause)}`;
+  return "";
+}
+
+function isUniqueViolation(error: unknown): boolean {
+  const seen = new Set<unknown>();
+  let current: unknown = error;
+  while (current && typeof current === "object" && !seen.has(current)) {
+    seen.add(current);
+    if ("code" in current && (current as { code?: string }).code === "23505") return true;
+    current = (current as { cause?: unknown }).cause;
+  }
+  return errorText(error).includes("duplicate key");
 }
 
 async function destinationDigits(tx: Tx, raw: string): Promise<string> {
@@ -48,6 +77,33 @@ async function destinationDigits(tx: Tx, raw: string): Promise<string> {
   return digits;
 }
 
+export async function resolveAssignmentEpisode(
+  tx: Tx,
+  leadId: string,
+  episodeId: string,
+  reason: "reassigned" | "unassigned" | "archived",
+): Promise<void> {
+  await tx
+    .update(leadAssignmentEscalations)
+    .set({ resolvedAt: sql`clock_timestamp()`, resolutionReason: reason })
+    .where(
+      and(
+        eq(leadAssignmentEscalations.assignmentEpisodeId, episodeId),
+        sql`${leadAssignmentEscalations.resolvedAt} is null`,
+      ),
+    );
+  await tx
+    .update(callAttemptSessions)
+    .set({ state: "superseded" })
+    .where(
+      and(
+        eq(callAttemptSessions.leadId, leadId),
+        eq(callAttemptSessions.state, "authorized"),
+        eq(callAttemptSessions.assignmentEpisodeId, episodeId),
+      ),
+    );
+}
+
 export async function openAssignmentEscalation(
   tx: Tx,
   lead: {
@@ -57,27 +113,11 @@ export async function openAssignmentEscalation(
     assignmentEpisodeId: string | null;
   },
   previousEpisodeId: string | null,
+  resolutionReason: "reassigned" | "unassigned" | "archived" = "reassigned",
+  startedAt?: Date,
 ): Promise<void> {
   if (previousEpisodeId && previousEpisodeId !== lead.assignmentEpisodeId) {
-    await tx
-      .update(leadAssignmentEscalations)
-      .set({ resolvedAt: sql`clock_timestamp()`, resolutionReason: "reassigned" })
-      .where(
-        and(
-          eq(leadAssignmentEscalations.assignmentEpisodeId, previousEpisodeId),
-          sql`${leadAssignmentEscalations.resolvedAt} is null`,
-        ),
-      );
-    await tx
-      .update(callAttemptSessions)
-      .set({ state: "superseded" })
-      .where(
-        and(
-          eq(callAttemptSessions.leadId, lead.id),
-          eq(callAttemptSessions.state, "authorized"),
-          eq(callAttemptSessions.assignmentEpisodeId, previousEpisodeId),
-        ),
-      );
+    await resolveAssignmentEpisode(tx, lead.id, previousEpisodeId, resolutionReason);
   }
   if (!lead.assignedTo || !lead.assignmentEpisodeId) return;
 
@@ -86,10 +126,12 @@ export async function openAssignmentEscalation(
     .from(escalationSchedules)
     .where(eq(escalationSchedules.orgId, lead.orgId))
     .for("update");
-  if (!schedule) return;
+  if (!schedule?.enabled) return;
 
-  const [clock] = await tx.execute<{ started: Date }>(sql`select clock_timestamp() as started`);
-  const started = clock?.started ?? new Date();
+  const [clock] = await tx.execute<{ started: Date | string }>(
+    sql`select clock_timestamp() as started`,
+  );
+  const started = asDate(startedAt ?? clock?.started);
   const working: PersonalSimWorkingSchedule = {
     ...DEFAULT_PERSONAL_SIM_SCHEDULE,
     workingDays: schedule.workingDays,
@@ -106,11 +148,22 @@ export async function openAssignmentEscalation(
       leadId: lead.id,
       assigneeUserId: lead.assignedTo,
       scheduleVersion: 1,
-      scheduleSnapshot: snapshot(1),
+      scheduleSnapshot: snapshot(schedule, 1),
       startedAt: started,
       dueAt: addWorkingMinutes(started, working),
     })
     .onConflictDoNothing();
+}
+
+export async function expirePersonalSimSessions() {
+  const expired = await getDb().execute<{ id: string }>(sql`
+    update call_attempt_sessions
+    set state = 'expired'
+    where state = 'authorized'
+      and evidence_accept_until < clock_timestamp()
+    returning id
+  `);
+  return { expired: expired.length };
 }
 
 export async function createPersonalSimSession(input: {
@@ -120,8 +173,42 @@ export async function createPersonalSimSession(input: {
   installationId: string;
   destination: string;
 }) {
+  const digits = await destinationDigits(getDb() as unknown as Tx, input.destination);
+  try {
+    return await insertPersonalSimSession(input, digits);
+  } catch (error) {
+    if (!isUniqueViolation(error)) throw error;
+    const [existing] = await getDb()
+      .select({
+        id: callAttemptSessions.id,
+        actorUserId: callAttemptSessions.actorUserId,
+        digits: callAttemptSessions.destinationDigits,
+      })
+      .from(callAttemptSessions)
+      .where(
+        and(
+          eq(callAttemptSessions.leadId, input.leadId),
+          eq(callAttemptSessions.state, "authorized"),
+        ),
+      );
+    if (existing?.actorUserId === input.actorUserId && existing.digits === digits) {
+      return { sessionId: existing.id, destinationDigits: existing.digits };
+    }
+    throw new PersonalSimCallingError("another call session is already open", 409);
+  }
+}
+
+async function insertPersonalSimSession(
+  input: {
+    actorUserId: string;
+    leadId: string;
+    agentDeviceId: string;
+    installationId: string;
+    destination: string;
+  },
+  digits: string,
+) {
   return getDb().transaction(async (tx) => {
-    const digits = await destinationDigits(tx, input.destination);
     await tx.execute(sql`select id from leads where id = ${input.leadId} for update`);
     const [lead] = await tx
       .select({
@@ -144,28 +231,73 @@ export async function createPersonalSimSession(input: {
       .where(
         and(eq(callAttemptSessions.leadId, lead.id), eq(callAttemptSessions.state, "authorized")),
       );
-    const [session] = await tx
-      .insert(callAttemptSessions)
-      .values({
-        orgId: lead.orgId,
-        leadId: lead.id,
-        actorUserId: input.actorUserId,
-        assignmentEpisodeId: lead.episode,
-        agentDeviceId: input.agentDeviceId,
-        installationId: input.installationId,
-        destinationE164: input.destination,
-        destinationDigits: digits,
-        state: "authorized",
-        createdAt: sql`clock_timestamp()`,
-        expiresAt: sql`clock_timestamp() + interval '15 minutes'`,
-        evidenceAcceptUntil: sql`clock_timestamp() + interval '7 days'`,
-      })
-      .returning({ id: callAttemptSessions.id, digits: callAttemptSessions.destinationDigits });
-    return { sessionId: session!.id, destinationDigits: session!.digits };
+    const inserted = await tx.execute<{ id: string; digits: string }>(sql`
+      insert into call_attempt_sessions (
+        org_id, lead_id, actor_user_id, assignment_episode_id, agent_device_id, installation_id,
+        destination_e164, destination_digits, state, created_at, expires_at, evidence_accept_until
+      )
+      select
+        ${lead.orgId}, ${lead.id}, ${input.actorUserId}, ${lead.episode},
+        ${input.agentDeviceId}, ${input.installationId}, ${input.destination}, ${digits},
+        'authorized', started, started + interval '15 minutes', started + interval '7 days'
+      from (select clock_timestamp() as started) clock
+      returning id, destination_digits as digits
+    `);
+    const session = inserted[0];
+    if (!session) throw new PersonalSimCallingError("call session was not created", 500);
+    return { sessionId: session.id, destinationDigits: session.digits };
   });
 }
 
 export async function submitPersonalSimEvidence(input: {
+  actorUserId: string;
+  sessionId: string;
+  callLogId: string;
+  durationSeconds: number;
+  deviceObservedAt: Date;
+  normalizedCallStart: Date;
+  technicalFailure: boolean;
+}) {
+  try {
+    return await insertPersonalSimEvidence(input);
+  } catch (error) {
+    if (!isUniqueViolation(error)) throw error;
+    const [session] = await getDb()
+      .select({ deviceId: callAttemptSessions.agentDeviceId })
+      .from(callAttemptSessions)
+      .where(eq(callAttemptSessions.id, input.sessionId));
+    const [existing] = session
+      ? await getDb()
+          .select({
+            id: deviceCallEvidence.id,
+            eligible: deviceCallEvidence.eligible,
+            sessionId: deviceCallEvidence.sessionId,
+          })
+          .from(deviceCallEvidence)
+          .where(
+            and(
+              eq(deviceCallEvidence.agentDeviceId, session.deviceId),
+              eq(deviceCallEvidence.callLogId, input.callLogId),
+            ),
+          )
+      : [];
+    if (!existing || existing.sessionId !== input.sessionId) {
+      throw new PersonalSimCallingError("this device call was already recorded", 409);
+    }
+    const [call] = await getDb()
+      .select({ id: callRecords.id })
+      .from(callRecords)
+      .where(eq(callRecords.callAttemptSessionId, input.sessionId));
+    return {
+      evidenceId: existing.id,
+      eligible: existing.eligible,
+      callRecordId: call?.id ?? null,
+      unverified: !existing.eligible,
+    };
+  }
+}
+
+async function insertPersonalSimEvidence(input: {
   actorUserId: string;
   sessionId: string;
   callLogId: string;
@@ -195,6 +327,30 @@ export async function submitPersonalSimEvidence(input: {
         session.state === "expired" ||
         session.state === "consumed");
     if (!current && !previous) {
+      const [existing] = await tx
+        .select({
+          id: deviceCallEvidence.id,
+          eligible: deviceCallEvidence.eligible,
+        })
+        .from(deviceCallEvidence)
+        .where(
+          and(
+            eq(deviceCallEvidence.sessionId, session.id),
+            eq(deviceCallEvidence.callLogId, input.callLogId),
+          ),
+        );
+      if (existing) {
+        const [call] = await tx
+          .select({ id: callRecords.id })
+          .from(callRecords)
+          .where(eq(callRecords.callAttemptSessionId, session.id));
+        return {
+          evidenceId: existing.id,
+          eligible: existing.eligible,
+          callRecordId: call?.id ?? null,
+          unverified: !existing.eligible,
+        };
+      }
       throw new PersonalSimCallingError("this session cannot accept evidence", 409);
     }
     const eligible = current && input.durationSeconds > 0 && !input.technicalFailure;
@@ -257,18 +413,22 @@ export async function submitPersonalSimEvidence(input: {
         .where(eq(leadAssignmentEscalations.assignmentEpisodeId, session.assignmentEpisodeId))
         .for("update");
       if (escalation && !escalation.resolvedAt && evidence) {
-        const late = evidence.receipt >= escalation.dueAt;
-        await tx
-          .update(leadAssignmentEscalations)
-          .set({
-            contactEvidenceId: evidence.id,
-            contactReceiptAt: evidence.receipt,
-            contactProcessedAt: evidence.receipt,
-            contactClassification: late ? "late" : "timely",
-            resolvedAt: evidence.receipt,
-            resolutionReason: "contact_attempt",
-          })
-          .where(eq(leadAssignmentEscalations.assignmentEpisodeId, session.assignmentEpisodeId));
+        await tx.execute(sql`
+          update lead_assignment_escalations as escalation
+          set contact_evidence_id = evidence.id,
+              contact_receipt_at = evidence.contact_receipt_at,
+              contact_processed_at = evidence.contact_receipt_at,
+              contact_classification = case
+                when evidence.contact_receipt_at >= escalation.due_at then 'late'
+                else 'timely'
+              end,
+              resolved_at = evidence.contact_receipt_at,
+              resolution_reason = 'contact_attempt'
+          from device_call_evidence as evidence
+          where escalation.assignment_episode_id = ${session.assignmentEpisodeId}
+            and evidence.id = ${evidence.id}
+            and escalation.resolved_at is null
+        `);
       }
     }
     return {
@@ -311,6 +471,20 @@ async function notifyEpisode(tx: Tx, episodeId: string, now: Date) {
       break;
     }
   }
+  if (managerId && row.missingManagerAt && !row.resolvedAt && row.notificationRetryAt) {
+    const delayMinutes = Math.min(60, 5 * 2 ** Math.max(0, row.notificationAttemptCount));
+    const candidate = new Date(now.getTime() + delayMinutes * 60 * 1000);
+    const currentRetry = asDate(row.notificationRetryAt);
+    const retry = currentRetry > candidate ? currentRetry : candidate;
+    await tx
+      .update(leadAssignmentEscalations)
+      .set({
+        notificationRetryAt: retry,
+        notificationAttemptCount: row.notificationAttemptCount + 1,
+      })
+      .where(eq(leadAssignmentEscalations.assignmentEpisodeId, episodeId));
+    return;
+  }
   if (!managerId) {
     const [schedule] = await tx
       .select({ enabled: escalationSchedules.enabled })
@@ -318,17 +492,18 @@ async function notifyEpisode(tx: Tx, episodeId: string, now: Date) {
       .where(eq(escalationSchedules.orgId, row.orgId));
     const delayMinutes = Math.min(60, 5 * 2 ** Math.max(0, row.notificationAttemptCount));
     const candidate = new Date(now.getTime() + delayMinutes * 60 * 1000);
+    const currentRetry = row.notificationRetryAt ? asDate(row.notificationRetryAt) : null;
     const retry =
       schedule?.enabled && !row.resolvedAt
-        ? row.notificationRetryAt && row.notificationRetryAt > candidate
-          ? row.notificationRetryAt
+        ? currentRetry && currentRetry > candidate
+          ? currentRetry
           : candidate
         : null;
     await tx
       .update(leadAssignmentEscalations)
       .set({
-        escalatedAt: row.escalatedAt ?? row.dueAt,
-        missingManagerAt: row.missingManagerAt ?? now,
+        escalatedAt: asDate(row.escalatedAt ?? row.dueAt),
+        missingManagerAt: row.missingManagerAt ? asDate(row.missingManagerAt) : now,
         notificationRetryAt: retry,
         notificationAttemptCount: row.notificationAttemptCount + 1,
       })
@@ -351,19 +526,22 @@ async function notifyEpisode(tx: Tx, episodeId: string, now: Date) {
   await tx
     .update(leadAssignmentEscalations)
     .set({
-      escalatedAt: row.dueAt,
+      escalatedAt: asDate(row.dueAt),
       notificationId: notice!.id,
       notificationDeliveredAt: now,
       escalationManagerId: managerId,
-      missingManagerAt: row.missingManagerAt,
+      missingManagerAt: row.missingManagerAt ? asDate(row.missingManagerAt) : null,
       notificationRetryAt: null,
     })
     .where(eq(leadAssignmentEscalations.assignmentEpisodeId, episodeId));
 }
 
-export async function evaluatePersonalSimEscalations() {
+export async function evaluatePersonalSimEscalations(asOf?: Date) {
   return getDb().transaction(async (tx) => {
     const schedules = await tx.select().from(escalationSchedules).for("update");
+    const [clock] = await tx.execute<{ now: string }>(sql`select clock_timestamp()::text as now`);
+    const now = asDate(asOf ?? clock?.now);
+    const cutoff = now.toISOString();
     let notified = 0;
     for (const schedule of schedules) {
       if (!schedule.enabled) continue;
@@ -372,7 +550,7 @@ export async function evaluatePersonalSimEscalations() {
         from lead_assignment_escalations
         where org_id = ${schedule.orgId}
           and escalated_at is null
-          and due_at <= clock_timestamp()
+          and due_at <= ${cutoff}::timestamptz
           and (
             resolved_at is null
             or (resolution_reason = 'contact_attempt' and contact_classification = 'late')
@@ -389,13 +567,11 @@ export async function evaluatePersonalSimEscalations() {
           and notification_delivered_at is null
           and missing_manager_at is not null
           and notification_retry_at is not null
-          and notification_retry_at <= clock_timestamp()
+          and notification_retry_at <= ${cutoff}::timestamptz
         order by notification_retry_at
         limit 100
         for update skip locked
       `);
-      const [clock] = await tx.execute<{ now: Date }>(sql`select clock_timestamp() as now`);
-      const now = clock?.now ?? new Date();
       const seen = new Set<string>();
       for (const row of [...due, ...retries]) {
         if (seen.has(row.assignment_episode_id)) continue;
@@ -440,17 +616,28 @@ export async function saveEscalationSchedule(input: {
         .returning();
       return created!;
     }
+    const schedulePatch: {
+      enabled: boolean;
+      workingDays: number[];
+      opensAt: string;
+      closesAt: string;
+      updatedAt: ReturnType<typeof sql>;
+      activatedAt?: ReturnType<typeof sql>;
+      disabledAt?: ReturnType<typeof sql>;
+    } = {
+      enabled: input.enabled,
+      workingDays: days,
+      opensAt: opens,
+      closesAt: closes,
+      updatedAt: sql`clock_timestamp()`,
+    };
+    if (!existing.activatedAt && input.enabled) {
+      schedulePatch.activatedAt = sql`clock_timestamp()`;
+    }
+    if (!input.enabled) schedulePatch.disabledAt = sql`clock_timestamp()`;
     const [updated] = await tx
       .update(escalationSchedules)
-      .set({
-        enabled: input.enabled,
-        workingDays: days,
-        opensAt: opens,
-        closesAt: closes,
-        activatedAt: existing.activatedAt ?? (input.enabled ? sql`clock_timestamp()` : null),
-        disabledAt: input.enabled ? existing.disabledAt : sql`clock_timestamp()`,
-        updatedAt: sql`clock_timestamp()`,
-      })
+      .set(schedulePatch)
       .where(eq(escalationSchedules.orgId, SINGLE_TENANT_ORG_ID))
       .returning();
     if (input.enabled) {
