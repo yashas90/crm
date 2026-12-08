@@ -523,9 +523,14 @@ export default function LeadDetailPage() {
             <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0">
               <CardTitle className="text-base">Contact details</CardTitle>
               {lead.phone ? (
-                <Button size="sm" variant="outline" onClick={() => setShowLogCall(true)}>
-                  Log a call
-                </Button>
+                <div className="flex gap-2">
+                  <Button size="sm" variant="outline" asChild>
+                    <a href={`tel:${lead.phone}`}>Call</a>
+                  </Button>
+                  <Button size="sm" variant="outline" onClick={() => setShowLogCall(true)}>
+                    Log a call
+                  </Button>
+                </div>
               ) : null}
             </CardHeader>
             <CardContent className="space-y-3">

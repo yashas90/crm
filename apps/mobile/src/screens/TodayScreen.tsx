@@ -9,7 +9,12 @@ import { VisitDetailSheet } from "@/components/site-visits/VisitDetailSheet";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { ListSkeleton } from "@/components/ui/Skeleton";
 import { useCurrentUser } from "@/hooks/use-auth";
-import { useLogCall, useTodayCallSummary, useTodayCalls } from "@/hooks/use-calls";
+import {
+  submitPersonalSimEvidence,
+  useLogCall,
+  useTodayCallSummary,
+  useTodayCalls,
+} from "@/hooks/use-calls";
 import {
   type LeadRow,
   useAddLeadNote,
@@ -28,6 +33,7 @@ import { FLAT_LIST_PERF } from "@/lib/flatList";
 import { buildLeadBrowserParams } from "@/lib/lead-browser";
 import { buildLeadStatusPatch, isNaLeadStatus } from "@/lib/lead-status-options";
 import { dialLeadPhone } from "@/lib/leadDialPhone";
+import { openPersonalSimSession } from "@/lib/personalSimDial";
 import type { MainTabParamList } from "@/navigation/types";
 import { colors, radii, shadows, spacing, typography } from "@/theme";
 import { TAB_BAR_SCROLL_PADDING } from "@/theme/layout";
@@ -239,6 +245,7 @@ export function TodayScreen({ route, navigation }: Props) {
 
   const dialerLog = useAutoDialerCallLog({
     logCall: (payload) => logCall.mutateAsync(payload),
+    submitDeviceEvidence: (input) => submitPersonalSimEvidence(input),
     onLogged: async (_outcome, meta) => {
       // useLogCall already invalidates calls/reports; avoid triple-refetching the
       // Today queue while the status sheet opens (main post-call lag driver).
@@ -295,13 +302,17 @@ export function TodayScreen({ route, navigation }: Props) {
       Alert.alert("No phone", "This lead has no phone number.");
       return;
     }
+    const sessionId = await openPersonalSimSession(lead.id, lead.phone);
     const { opened, phone } = await dialLeadPhone({ leadId: lead.id, phone: lead.phone });
     if (opened && phone) {
-      dialerLog.beginCall({
-        leadId: lead.id,
-        leadName: `${lead.firstName} ${lead.lastName ?? ""}`.trim(),
-        phoneNumber: phone,
-      });
+      dialerLog.beginCall(
+        {
+          leadId: lead.id,
+          leadName: `${lead.firstName} ${lead.lastName ?? ""}`.trim(),
+          phoneNumber: phone,
+        },
+        sessionId,
+      );
     }
   }
 

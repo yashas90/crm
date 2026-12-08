@@ -57,6 +57,23 @@ describe("readOutgoingCall", () => {
     await expect(readOutgoingCall("9876543210", 1)).resolves.toEqual({
       kind: "outgoing",
       durationSeconds: 12,
+      callLogId: "",
+    });
+  });
+
+  it("keeps the matched outgoing call log id for the authorized session", async () => {
+    Platform.OS = "android";
+    NativeModules.CallLogModule = {
+      matchOutgoingCall: jest.fn().mockResolvedValue({
+        kind: "outgoing",
+        durationSeconds: 4,
+        callLogId: "row-1",
+      }),
+    };
+    await expect(readOutgoingCall("9876543210", 1)).resolves.toEqual({
+      kind: "outgoing",
+      durationSeconds: 4,
+      callLogId: "row-1",
     });
   });
 
@@ -68,6 +85,7 @@ describe("readOutgoingCall", () => {
     await expect(readOutgoingCall("9876543210", 1)).resolves.toEqual({
       kind: "outgoing",
       durationSeconds: 0,
+      callLogId: "",
     });
   });
 });
@@ -98,7 +116,7 @@ describe("waitForOutgoingCall", () => {
     const pending = waitForOutgoingCall("9876543210", 1, [2000, 2500]);
     await jest.advanceTimersByTimeAsync(2000);
     await jest.advanceTimersByTimeAsync(2500);
-    await expect(pending).resolves.toEqual({ kind: "outgoing", durationSeconds: 0 });
+    await expect(pending).resolves.toEqual({ kind: "outgoing", durationSeconds: 0, callLogId: "" });
     expect(match).toHaveBeenCalledTimes(2);
   });
 

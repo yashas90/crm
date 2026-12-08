@@ -12,7 +12,7 @@ import { LeadDocumentsSection } from "@/components/documents/LeadDocumentsSectio
 import { ScheduleVisitSheet } from "@/components/site-visits/ScheduleVisitSheet";
 import { VisitDetailSheet } from "@/components/site-visits/VisitDetailSheet";
 import { ErrorState } from "@/components/ui/ErrorState";
-import { useCalls, useLogCall } from "@/hooks/use-calls";
+import { submitPersonalSimEvidence, useCalls, useLogCall } from "@/hooks/use-calls";
 import { useLeadBrowser } from "@/hooks/use-lead-browser";
 import {
   type LeadActivity,
@@ -50,6 +50,7 @@ import { getLeadStatusDisplay } from "@/lib/lead-status-display";
 import { buildLeadStatusPatch, isNaLeadStatus } from "@/lib/lead-status-options";
 import { dialLeadPhone } from "@/lib/leadDialPhone";
 import { scoreBadgeStyle } from "@/lib/leadScore";
+import { openPersonalSimSession } from "@/lib/personalSimDial";
 import type { LeadsStackParamList } from "@/navigation/types";
 import { colors, radii, shadows, spacing, typography } from "@/theme";
 import { neuCard } from "@/theme/neubrutal";
@@ -184,6 +185,7 @@ export function LeadDetailScreen({ route, navigation }: Props) {
 
   const dialerLog = useAutoDialerCallLog({
     logCall: (payload) => logCall.mutateAsync(payload),
+    submitDeviceEvidence: (input) => submitPersonalSimEvidence(input),
     onLogged: async (_outcome, meta) => {
       // Invalidation in useLogCall already marks calls/lead detail stale — do not
       // force a second refetch while the status sheet is opening (post-call hitch).
@@ -331,17 +333,21 @@ export function LeadDetailScreen({ route, navigation }: Props) {
   async function startDial(which: "primary" | "secondary" = "primary") {
     if (!lead) return;
     const displayPhone = which === "secondary" ? lead.secondaryPhone : lead.phone;
+    const sessionId = await openPersonalSimSession(lead.id, displayPhone ?? "");
     const { opened, phone } = await dialLeadPhone({
       leadId: lead.id,
       phone: displayPhone,
       which,
     });
     if (opened && phone) {
-      dialerLog.beginCall({
-        leadId: lead.id,
-        leadName: `${lead.firstName} ${lead.lastName}`,
-        phoneNumber: phone,
-      });
+      dialerLog.beginCall(
+        {
+          leadId: lead.id,
+          leadName: `${lead.firstName} ${lead.lastName}`,
+          phoneNumber: phone,
+        },
+        sessionId,
+      );
     }
   }
 
@@ -425,6 +431,9 @@ export function LeadDetailScreen({ route, navigation }: Props) {
                 </View>
               ) : null}
 
+              {dialerLog.verificationMessage ? (
+                <Text style={styles.infoLabel}>{dialerLog.verificationMessage}</Text>
+              ) : null}
               <Pressable
                 onPress={() => lead.phone && void dialWithConsentCheck("primary")}
                 style={styles.infoRow}

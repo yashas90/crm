@@ -9,6 +9,7 @@ export function outcomeFromTalkSeconds(seconds: number): CallOutcome {
 export type NativeCallRead = {
   kind: "unavailable" | "permission_denied" | "read_failed" | "no_match" | "ambiguous" | "outgoing";
   durationSeconds?: number;
+  callLogId?: string;
 };
 
 export type AutoLogDecision =

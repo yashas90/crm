@@ -119,4 +119,37 @@ describe("useAutoDialerCallLog auto-record", () => {
     });
     expect(logCall).not.toHaveBeenCalled();
   });
+
+  it("submits one outgoing row to the explicit session and does not also log a call", async () => {
+    (waitForOutgoingCall as jest.Mock).mockResolvedValue({
+      kind: "outgoing",
+      durationSeconds: 4,
+      callLogId: "row-9",
+    });
+    const logCall = jest.fn().mockResolvedValue({ ok: true });
+    const submitDeviceEvidence = jest.fn().mockResolvedValue({ eligible: true, unverified: false });
+    const { result } = renderHook(() => useAutoDialerCallLog({ logCall, submitDeviceEvidence }));
+    act(() => {
+      result.current.beginCall(
+        { leadId: "lead-1", leadName: "Test", phoneNumber: "+918971558855" },
+        "session-1",
+      );
+    });
+    const tracking = (useCallDurationTracking as jest.Mock).mock.results.at(-1)?.value as {
+      __onReturn: (info: { calledAt: string; durationMinutes: number }) => void;
+    };
+    act(() => {
+      tracking.__onReturn({
+        calledAt: new Date(Date.now() - 20_000).toISOString(),
+        durationMinutes: 0,
+      });
+    });
+    await waitFor(() => {
+      expect(submitDeviceEvidence).toHaveBeenCalledWith(
+        expect.objectContaining({ sessionId: "session-1", callLogId: "row-9", durationSeconds: 4 }),
+      );
+    });
+    expect(logCall).not.toHaveBeenCalled();
+    expect(result.current.verificationMessage).toMatch(/does not prove a person answered/);
+  });
 });

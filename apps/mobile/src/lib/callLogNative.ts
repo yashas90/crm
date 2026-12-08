@@ -7,7 +7,7 @@ type CallLogModuleShape = {
   matchOutgoingCall?: (
     phoneNumber: string,
     afterTimestampMs: number,
-  ) => Promise<{ kind?: string; durationSeconds?: number } | null>;
+  ) => Promise<{ kind?: string; durationSeconds?: number; callLogId?: string } | null>;
 };
 
 function getCallLogModule(): CallLogModuleShape | undefined {
@@ -84,7 +84,8 @@ export async function readOutgoingCall(
     if (kind !== "outgoing") return { kind };
     const durationSeconds = parseTalkSeconds(raw?.durationSeconds);
     if (durationSeconds == null) return { kind: "read_failed" };
-    return { kind: "outgoing", durationSeconds };
+    const callLogId = typeof raw?.callLogId === "string" ? raw.callLogId : "";
+    return { kind: "outgoing", durationSeconds, callLogId };
   } catch {
     return { kind: "read_failed" };
   }

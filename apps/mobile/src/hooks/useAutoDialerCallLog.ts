@@ -9,8 +9,20 @@ import { decideAutoLog, outcomeFromTalkSeconds } from "@/lib/callOutcomeFromTalk
 import type { CallOutcome } from "@propninja/types/enums";
 import { useCallback, useEffect, useRef, useState } from "react";
 
+type DeviceEvidenceInput = {
+  sessionId: string;
+  callLogId: string;
+  durationSeconds: number;
+  deviceObservedAt: string;
+  normalizedCallStart: string;
+  technicalFailure: boolean;
+};
+
 type UseAutoDialerCallLogOptions = {
   logCall: (payload: LogCallInput) => Promise<unknown>;
+  submitDeviceEvidence?: (
+    input: DeviceEvidenceInput,
+  ) => Promise<{ eligible: boolean; unverified: boolean }>;
   onLogged?: (outcome: CallOutcome, meta: AutoLoggedCall) => void;
   onLogError?: (error: unknown) => void;
 };
@@ -66,10 +78,13 @@ export function resolveTalkSeconds(params: {
  */
 export function useAutoDialerCallLog({
   logCall,
+  submitDeviceEvidence,
   onLogged,
   onLogError,
 }: UseAutoDialerCallLogOptions) {
   const sessionRef = useRef<CallSessionContext | null>(null);
+  const personalSessionRef = useRef<string | null>(null);
+  const [verificationMessage, setVerificationMessage] = useState<string | null>(null);
   const [autoLoggedCall, setAutoLoggedCall] = useState<AutoLoggedCall | null>(null);
   const loggingRef = useRef(false);
   /** Prevents double-counting the same dial. */
@@ -78,9 +93,11 @@ export function useAutoDialerCallLog({
   const onLoggedRef = useRef(onLogged);
   const onLogErrorRef = useRef(onLogError);
   const logCallRef = useRef(logCall);
+  const submitEvidenceRef = useRef(submitDeviceEvidence);
   onLoggedRef.current = onLogged;
   onLogErrorRef.current = onLogError;
   logCallRef.current = logCall;
+  submitEvidenceRef.current = submitDeviceEvidence;
 
   useEffect(() => {
     return () => {
@@ -163,8 +180,47 @@ export function useAutoDialerCallLog({
         callStartMs - 5_000,
         undefined,
         abort.signal,
-      ).then((read) => {
+      ).then(async (read) => {
         if (generation !== nativeReadGenerationRef.current || abort.signal.aborted) return;
+        const sessionId = personalSessionRef.current;
+        if (sessionId && read.kind === "outgoing" && read.callLogId && submitEvidenceRef.current) {
+          const observed = new Date().toISOString();
+          let result: { eligible: boolean; unverified: boolean };
+          try {
+            result = await submitEvidenceRef.current({
+              sessionId,
+              callLogId: read.callLogId,
+              durationSeconds: read.durationSeconds ?? 0,
+              deviceObservedAt: observed,
+              normalizedCallStart: calledAt,
+              technicalFailure: false,
+            });
+          } catch (error) {
+            onLogErrorRef.current?.(error);
+            setVerificationMessage("Call evidence was not saved. You can retry from the lead.");
+            return;
+          }
+          setVerificationMessage(
+            result.unverified
+              ? "Call not verified. No operational record was created."
+              : "Device reported a connected duration. That does not prove a person answered.",
+          );
+          if (!result.eligible) return;
+          const decision = decideAutoLog(read);
+          if (!decision.log) return;
+          onLoggedRef.current?.(decision.outcome, {
+            leadId: context.leadId,
+            phoneNumber: context.phoneNumber,
+            durationSeconds: decision.durationSeconds,
+            durationIsTalkOnly: true,
+            outcome: decision.outcome,
+          });
+          return;
+        }
+        if (sessionId && read.kind !== "outgoing") {
+          setVerificationMessage("Call not verified. No device evidence was submitted.");
+          return;
+        }
         const decision = decideAutoLog(read);
         if (!decision.log) return;
         const pending: PostCallPrompt = {
@@ -185,13 +241,15 @@ export function useAutoDialerCallLog({
   });
 
   const beginCall = useCallback(
-    (context: CallSessionContext) => {
+    (context: CallSessionContext, sessionId?: string | null) => {
       talkAbortRef.current?.abort();
       talkAbortRef.current = null;
       nativeReadGenerationRef.current += 1;
       sessionRef.current = context;
+      personalSessionRef.current = sessionId ?? null;
       callCountedRef.current = false;
       setAutoLoggedCall(null);
+      setVerificationMessage(null);
       trackCall(context);
     },
     [trackCall],
@@ -227,6 +285,7 @@ export function useAutoDialerCallLog({
 
   return {
     beginCall,
+    verificationMessage,
     /** Set after a successful automatic call count write. */
     autoLoggedCall,
     clearAutoLoggedCall,

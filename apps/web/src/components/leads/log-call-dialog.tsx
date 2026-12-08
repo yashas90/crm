@@ -77,8 +77,8 @@ export function LogCallDialog({ lead, open, onOpenChange, onLogged }: LogCallDia
         <DialogHeader>
           <DialogTitle>Log a call</DialogTitle>
           <DialogDescription>
-            Record a manual call with {lead.firstName}. Outbound calls from the web are logged for
-            the timeline only.
+            Record a manual call with {lead.firstName}. A web entry stays unverified. The duration
+            you type does not prove a person answered, and it does not create device evidence.
           </DialogDescription>
         </DialogHeader>
 

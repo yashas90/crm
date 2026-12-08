@@ -589,7 +589,7 @@ export async function requestLocationPermissionsOnce(): Promise<boolean> {
 
 export async function registerTrackingDevice(options?: {
   notifyPermissionDenied?: boolean;
-}): Promise<void> {
+}): Promise<{ id: string; installationId: string } | null> {
   const [deviceId, installationId, perms, networkStatus, batteryLevel, queuedCount, lastBootAt] =
     await Promise.all([
       getOrCreateDeviceId(),
@@ -605,7 +605,7 @@ export async function registerTrackingDevice(options?: {
     : Number((await AsyncStorage.getItem(PERMISSION_DENIED_COUNT_KEY)) ?? "0") || 0;
   const hw = deviceHardwareInfo();
   try {
-    await apiPost(
+    const registered = await apiPost<{ id?: string; installationId?: string | null }>(
       "/api/locations/device",
       {
         deviceId,
@@ -631,8 +631,10 @@ export async function registerTrackingDevice(options?: {
     );
     lastDeviceRegisterAtMs = Date.now();
     lastHeartbeatAtMs = Date.now();
+    if (!registered.id || !registered.installationId) return null;
+    return { id: registered.id, installationId: registered.installationId };
   } catch {
-    // Best-effort registration.
+    return null;
   }
 }
 
