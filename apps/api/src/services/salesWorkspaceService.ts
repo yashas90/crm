@@ -17,6 +17,7 @@ import {
 } from "../lib/workspaceQueue.js";
 import type { AuthUser } from "../middleware/auth.js";
 import { listDashboardTeamUserIds } from "./adminDashboardService.js";
+import { loadWorkspaceTargets, presentMetric } from "./individualTargetService.js";
 
 const TERMINAL = `('lost', 'won', 'not_interested', 'dropped')`;
 const TEAM_CAP = 200;
@@ -480,7 +481,8 @@ export async function getSalesWorkspace(db: Database, user: AuthUser, query: Wor
       bookingsThisMonth: num(bookingActual[0]?.count),
       salesValueThisMonth: num(bookingActual[0]?.value),
     },
-    targets: {
+    targets: await loadWorkspaceTargets(db, ids, day.dateKey),
+    legacyMonthly: {
       monthlyCalls: progress(configured ? targetCalls : null, num(callActual[0]?.count)),
       monthlySiteVisits: progress(configured ? targetVisits : null, num(visitActual[0]?.count)),
       monthlyBookings: progress(configured ? targetBookings : null, num(bookingActual[0]?.count)),
@@ -492,12 +494,7 @@ export async function getSalesWorkspace(db: Database, user: AuthUser, query: Wor
         percent: null,
         actualSource: "incentives_and_tcf",
       },
-      unsupported: [
-        { id: "daily_call", label: "Daily call target" },
-        { id: "daily_talk_time", label: "Daily talk-time target" },
-        { id: "daily_follow_up", label: "Daily follow-up target" },
-        { id: "daily_site_visit", label: "Daily site-visit target" },
-      ],
+      unsupported: [{ id: "daily_call", label: "Daily call target" }],
     },
     queue: {
       ...emptyQueue,
@@ -568,7 +565,6 @@ function emptyPayload(
   truncated: boolean,
   queue: { items: never[]; total: number; page: number; pageSize: number },
 ) {
-  const blank = progress(null, 0);
   return {
     scope,
     date,
@@ -589,23 +585,18 @@ function emptyPayload(
       salesValueThisMonth: 0,
     },
     targets: {
-      monthlyCalls: blank,
-      monthlySiteVisits: blank,
-      monthlyBookings: blank,
-      monthlyRevenue: {
-        configured: false,
-        target: null,
-        actual: null,
-        remaining: null,
-        percent: null,
-        actualSource: "incentives_and_tcf",
-      },
-      unsupported: [
-        { id: "daily_call", label: "Daily call target" },
-        { id: "daily_talk_time", label: "Daily talk-time target" },
-        { id: "daily_follow_up", label: "Daily follow-up target" },
-        { id: "daily_site_visit", label: "Daily site-visit target" },
-      ],
+      date,
+      mandatoryDailyAssessment: false,
+      pendingDaily: null,
+      pendingMonthly: null,
+      dailyCalls: presentMetric(null, 0),
+      dailyTalkSeconds: presentMetric(null, 0),
+      dailyFollowUps: presentMetric(null, 0),
+      dailyVisits: presentMetric(null, 0),
+      monthlyCalls: presentMetric(null, 0),
+      monthlyVisits: presentMetric(null, 0),
+      monthlyBookings: presentMetric(null, null, true),
+      monthlyRevenue: presentMetric(null, 0),
     },
     queue,
     followUps: [],

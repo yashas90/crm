@@ -1,7 +1,6 @@
 import {
   agentCallingData,
   agentDevices,
-  agentTargets,
   contactCallLogs,
   leads,
   projects,
@@ -41,6 +40,7 @@ import {
 import { dateInQuarter, quarterFromDate } from "../lib/quarters.js";
 import { sqlTimestamptz } from "../lib/sqlTimestamp.js";
 import type { AuthUser } from "../middleware/auth.js";
+import { operationalRevenueTarget } from "./individualTargetService.js";
 import { loadLeaderboardFacts } from "./leaderboardService.js";
 
 const CALLBACK_LIMIT = 20;
@@ -212,7 +212,7 @@ export async function buildMorningBrief(
   const clock = getIstHourMinute(now);
   const quarter = quarterFromDate(dateKey) ?? quarterFromDate(now);
 
-  const [facts, profileRow, targetRows, deviceRows] = await Promise.all([
+  const [facts, profileRow, deviceRows] = await Promise.all([
     loadLeaderboardFacts(db, now),
     db
       .select({
@@ -223,13 +223,6 @@ export async function buildMorningBrief(
       .from(users)
       .where(eq(users.id, user.id))
       .limit(1),
-    db
-      .select({
-        userId: agentTargets.userId,
-        targetRevenue: agentTargets.targetRevenue,
-      })
-      .from(agentTargets)
-      .where(and(eq(agentTargets.orgId, SINGLE_TENANT_ORG_ID), eq(agentTargets.month, monthKey))),
     db
       .select({
         trackingEnabled: agentDevices.trackingEnabled,
@@ -258,9 +251,10 @@ export async function buildMorningBrief(
     } satisfies LeaderboardPerson);
 
   const scopeIds = dataUserIds(user.role, facts.people, user.id);
-  const storedByUser = new Map(
-    targetRows.map((row) => [row.userId, Number(row.targetRevenue ?? 0)]),
-  );
+  const storedByUser = new Map<string, number | null>();
+  for (const id of new Set([user.id, ...scopeIds])) {
+    storedByUser.set(id, await operationalRevenueTarget(db, id, dateKey));
+  }
   const personalTarget = resolveMonthlyTarget({
     monthlyBasic: viewer.monthlyBasic,
     band: viewer.band,

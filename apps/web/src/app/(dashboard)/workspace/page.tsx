@@ -12,8 +12,10 @@ type Progress = {
   configured: boolean;
   target: number | null;
   actual: number | null;
+  actualState?: "value" | "unavailable";
   remaining: number | null;
   percent: number | null;
+  state?: string;
 };
 
 type Workspace = {
@@ -35,11 +37,17 @@ type Workspace = {
     salesValueThisMonth: number;
   };
   targets: {
+    mandatoryDailyAssessment?: boolean;
+    pendingDaily?: string | null;
+    pendingMonthly?: string | null;
+    dailyCalls: Progress;
+    dailyTalkSeconds: Progress;
+    dailyFollowUps: Progress;
+    dailyVisits: Progress;
     monthlyCalls: Progress;
-    monthlySiteVisits: Progress;
+    monthlyVisits: Progress;
     monthlyBookings: Progress;
-    monthlyRevenue: Progress & { actualSource: string };
-    unsupported: { id: string; label: string }[];
+    monthlyRevenue: Progress;
   };
   queue: {
     items: {
@@ -148,7 +156,9 @@ function TargetRow({ label, metric }: { label: string; metric: Progress }) {
     <div className="grid grid-cols-5 gap-2 border-b py-2 text-sm last:border-0">
       <span>{label}</span>
       <span className="tabular-nums">{metric.configured ? metric.target : "Not set"}</span>
-      <span className="tabular-nums">{metric.actual ?? "—"}</span>
+      <span className="tabular-nums">
+        {metric.actualState === "unavailable" ? "Unavailable" : (metric.actual ?? "—")}
+      </span>
       <span className="tabular-nums">{metric.remaining ?? "—"}</span>
       <span className="tabular-nums">{metric.percent == null ? "—" : `${metric.percent}%`}</span>
     </div>
@@ -457,23 +467,36 @@ export default function SalesWorkspacePage() {
 
           <Card>
             <CardHeader className="pb-2">
-              <CardTitle className="text-base">Monthly targets</CardTitle>
+              <CardTitle className="text-base">Targets</CardTitle>
             </CardHeader>
             <CardContent>
-              <div className="grid grid-cols-5 gap-2 text-xs text-muted-foreground">
+              <div className="grid grid-cols-2 gap-2 text-xs text-muted-foreground md:grid-cols-5">
                 <span>Target</span>
                 <span>Set</span>
                 <span>Actual</span>
                 <span>Remaining</span>
                 <span>Achievement</span>
               </div>
-              <TargetRow label="Calls" metric={data.targets.monthlyCalls} />
-              <TargetRow label="Site visits" metric={data.targets.monthlySiteVisits} />
+              <TargetRow label="Daily attempts" metric={data.targets.dailyCalls} />
+              <TargetRow label="Talk seconds" metric={data.targets.dailyTalkSeconds} />
+              <TargetRow label="Follow-ups" metric={data.targets.dailyFollowUps} />
+              <TargetRow label="Daily visits" metric={data.targets.dailyVisits} />
+              <TargetRow label="Monthly calls" metric={data.targets.monthlyCalls} />
+              <TargetRow label="Monthly visits" metric={data.targets.monthlyVisits} />
               <TargetRow label="Bookings" metric={data.targets.monthlyBookings} />
               <TargetRow label="Revenue" metric={data.targets.monthlyRevenue} />
               <p className="pt-3 text-sm text-muted-foreground">
-                Revenue achievement stays on TCF and incentives. Daily call, talk-time, follow-up,
-                and site-visit targets are not stored.
+                {data.targets.mandatoryDailyAssessment === false
+                  ? "Monday actuals are shown. Daily achievement is not required. "
+                  : null}
+                {data.targets.pendingDaily
+                  ? `Daily change on ${data.targets.pendingDaily}. `
+                  : null}
+                {data.targets.pendingMonthly
+                  ? `Monthly change on ${data.targets.pendingMonthly}. `
+                  : null}
+                Booking achievement is unavailable until owner history exists. Revenue uses
+                collected closure share.
                 {canSeeTeam ? (
                   <>
                     {" "}

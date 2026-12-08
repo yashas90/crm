@@ -113,12 +113,19 @@ type WorkspaceSnap = {
   };
   queue: { items: QueueItem[]; total: number };
   targets: {
+    pendingDaily?: string | null;
+    dailyCalls?: {
+      configured: boolean;
+      actual: number | null;
+      target: number | null;
+    };
     monthlyCalls: {
       configured: boolean;
       percent: number | null;
       actual: number | null;
       target: number | null;
     };
+    monthlyBookings?: { actualState?: string };
   };
 };
 
@@ -307,11 +314,16 @@ export function HomeScreen({ navigation }: Props) {
                 </View>
               ))}
               <Text style={styles.body}>
-                Monthly calls{" "}
-                {workspace.data?.targets.monthlyCalls.configured
-                  ? `${workspace.data.targets.monthlyCalls.actual ?? 0}/${workspace.data.targets.monthlyCalls.target ?? 0}`
+                Attempts{" "}
+                {workspace.data?.targets.dailyCalls?.configured
+                  ? `${workspace.data.targets.dailyCalls.actual ?? 0}/${workspace.data.targets.dailyCalls.target ?? 0}`
                   : "not set"}
-                . Daily call, talk-time, follow-up, and visit targets are not stored.
+                {workspace.data?.targets.monthlyBookings?.actualState === "unavailable"
+                  ? ". Booking achievement unavailable"
+                  : ""}
+                {workspace.data?.targets.pendingDaily
+                  ? `. Next daily ${workspace.data.targets.pendingDaily}`
+                  : ""}
               </Text>
             </>
           )}
