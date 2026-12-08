@@ -6,6 +6,7 @@ import { SINGLE_TENANT_ORG_ID } from "../lib/constants.js";
 import type { Database } from "../lib/db.js";
 import { NextActionRequiredError } from "../lib/nextActionRequirement.js";
 import { extractPostgresErrorMeta } from "../lib/postgresErrorMeta.js";
+import { openAssignmentEscalation } from "./personalSimCallingService.js";
 
 type Tx = Parameters<Parameters<Database["transaction"]>[0]>[0];
 
@@ -284,6 +285,18 @@ export async function applyEpisodeChange(
     })
     .where(eq(leads.id, lead.id))
     .returning();
+  if (row) {
+    await openAssignmentEscalation(
+      tx,
+      {
+        id: row.id,
+        orgId: row.orgId,
+        assignedTo: row.assignedTo,
+        assignmentEpisodeId: row.assignmentEpisodeId,
+      },
+      decision.episodeReplaced ? lead.assignmentEpisodeId : null,
+    );
+  }
   return row ?? null;
 }
 

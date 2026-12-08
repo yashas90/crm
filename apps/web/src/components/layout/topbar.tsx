@@ -42,6 +42,7 @@ const PAGE_TITLES: Record<string, string> = {
   "/analytics": "Analytics",
   "/performance": "My Performance",
   "/sla": "Lead SLA",
+  "/settings/escalations": "Personal SIM escalation",
   "/settings/lead-scoring": "Lead Scoring",
   "/settings": "Settings",
   "/settings/security": "Security",

@@ -119,6 +119,34 @@ export function useTodayCallSummary() {
  * Must invalidate with default (active) refetch so mounted lists update;
  * callers must not await this from the mutation critical path.
  */
+export function createPersonalSimSession(input: {
+  leadId: string;
+  agentDeviceId: string;
+  installationId: string;
+  destination: string;
+}) {
+  return apiPost<{ sessionId: string; destinationDigits: string }>(
+    "/api/calls/personal-sim/sessions",
+    input,
+  );
+}
+
+export function submitPersonalSimEvidence(input: {
+  sessionId: string;
+  callLogId: string;
+  durationSeconds: number;
+  deviceObservedAt: string;
+  normalizedCallStart: string;
+  technicalFailure: boolean;
+}) {
+  return apiPost<{
+    evidenceId: string;
+    eligible: boolean;
+    callRecordId: string | null;
+    unverified: boolean;
+  }>("/api/calls/personal-sim/evidence", input);
+}
+
 export function useLogCall() {
   const queryClient = useQueryClient();
 

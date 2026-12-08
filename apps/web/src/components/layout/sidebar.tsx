@@ -71,6 +71,12 @@ const navItems: NavItem[] = [
     icon: AlertTriangle,
     roles: ["admin", "manager", "agent"],
   },
+  {
+    href: "/settings/escalations",
+    label: "Escalations",
+    icon: AlertTriangle,
+    roles: ["admin", "manager"],
+  },
   { href: "/projects", label: "Projects", icon: Building2, roles: ["admin", "manager", "agent"] },
   {
     href: "/site-visits",

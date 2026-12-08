@@ -120,6 +120,7 @@ export const BULLMQ_OVERLAP_JOB_IDS = [
   "purge-expired-tracking",
   "tracking-health-eval",
   "sla-breach-sync",
+  "personal-sim-escalation",
   "task-due-notifications",
 ] as const;
 

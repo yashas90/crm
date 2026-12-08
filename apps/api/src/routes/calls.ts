@@ -8,6 +8,11 @@ import type { AuthUser } from "../middleware/auth.js";
 import { callsLogRateLimit } from "../middleware/rateLimit.js";
 import { callService } from "../services/callService.js";
 import { leadService } from "../services/leadService.js";
+import {
+  PersonalSimCallingError,
+  createPersonalSimSession,
+  submitPersonalSimEvidence,
+} from "../services/personalSimCallingService.js";
 
 export const callsRoute = new Hono();
 
@@ -201,4 +206,71 @@ callsRoute.get("/summary", async (c) => {
   });
 
   return c.json({ ok: true, data: summary });
+});
+
+const sessionSchema = z.object({
+  leadId: z.string().uuid(),
+  agentDeviceId: z.string().uuid(),
+  installationId: z.string().min(1),
+  destination: z.string().min(8),
+});
+
+callsRoute.post("/personal-sim/sessions", async (c) => {
+  const authUser = c.get("authUser") as AuthUser;
+  const parsed = sessionSchema.safeParse(await c.req.json());
+  if (!parsed.success) {
+    return c.json({ ok: false, error: { code: "VALIDATION_ERROR", message: "Invalid body" } }, 400);
+  }
+  try {
+    const data = await createPersonalSimSession({
+      actorUserId: authUser.id,
+      ...parsed.data,
+    });
+    return c.json({ ok: true, data });
+  } catch (error) {
+    if (error instanceof PersonalSimCallingError) {
+      return c.json(
+        { ok: false, error: { code: "PERSONAL_SIM", message: error.message } },
+        error.status as 400,
+      );
+    }
+    throw error;
+  }
+});
+
+const evidenceSchema = z.object({
+  sessionId: z.string().uuid(),
+  callLogId: z.string().min(1),
+  durationSeconds: z.number().int().nonnegative().max(14400),
+  deviceObservedAt: z.string().datetime(),
+  normalizedCallStart: z.string().datetime(),
+  technicalFailure: z.boolean().default(false),
+});
+
+callsRoute.post("/personal-sim/evidence", async (c) => {
+  const authUser = c.get("authUser") as AuthUser;
+  const parsed = evidenceSchema.safeParse(await c.req.json());
+  if (!parsed.success) {
+    return c.json({ ok: false, error: { code: "VALIDATION_ERROR", message: "Invalid body" } }, 400);
+  }
+  try {
+    const data = await submitPersonalSimEvidence({
+      actorUserId: authUser.id,
+      sessionId: parsed.data.sessionId,
+      callLogId: parsed.data.callLogId,
+      durationSeconds: parsed.data.durationSeconds,
+      deviceObservedAt: new Date(parsed.data.deviceObservedAt),
+      normalizedCallStart: new Date(parsed.data.normalizedCallStart),
+      technicalFailure: parsed.data.technicalFailure,
+    });
+    return c.json({ ok: true, data });
+  } catch (error) {
+    if (error instanceof PersonalSimCallingError) {
+      return c.json(
+        { ok: false, error: { code: "PERSONAL_SIM", message: error.message } },
+        error.status as 400,
+      );
+    }
+    throw error;
+  }
 });

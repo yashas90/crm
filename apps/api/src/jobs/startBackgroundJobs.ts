@@ -21,6 +21,7 @@ import { startLeadScoringJob } from "./leadScoringJob.js";
 import { startLeaderboardJob } from "./leaderboardJob.js";
 import { startMetaLeadContinuity } from "./metaLeadContinuityJob.js";
 import { startNaPoolJob } from "./naPoolJob.js";
+import { startPersonalSimEscalationJob } from "./personalSimEscalationJob.js";
 import { startPurgeExpiredLeadsJob } from "./purgeExpiredLeadsJob.js";
 import { startPurgeExpiredTrackingJob } from "./purgeExpiredTrackingJob.js";
 import { reclassifyZeroDurationAnsweredCalls } from "./reclassifyZeroDurationCalls.js";
@@ -43,6 +44,7 @@ function startOverlappingLegacyJobs() {
   startPurgeExpiredTrackingJob();
   startTrackingHealthJob();
   startSlaBreachJob();
+  startPersonalSimEscalationJob();
   startTaskDueNotificationJob();
 }
 

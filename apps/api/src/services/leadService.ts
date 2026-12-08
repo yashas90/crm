@@ -80,6 +80,7 @@ import {
 import { recordLeadAssignment } from "./leadAssignmentService.js";
 import { recordReEnquiryActivity } from "./leadReEnquiry.js";
 import { recalculateLeadScore } from "./leadScoringService.js";
+import { openAssignmentEscalation } from "./personalSimCallingService.js";
 import { SLA_DEFAULT_INACTIVE_DAYS, lastEngagementAtSql, slaInactiveSql } from "./slaService.js";
 
 type LeadStatus =
@@ -1005,6 +1006,18 @@ export const leadService = {
             durationHours: qualification.exception.durationHours,
             at,
           });
+        }
+        if (created?.assignedTo && created.assignmentEpisodeId) {
+          await openAssignmentEscalation(
+            tx,
+            {
+              id: created.id,
+              orgId: created.orgId,
+              assignedTo: created.assignedTo,
+              assignmentEpisodeId: created.assignmentEpisodeId,
+            },
+            null,
+          );
         }
         return created!;
       });
