@@ -177,7 +177,10 @@ CREATE TABLE lead_assignment_escalations (
         AND device_call_evidence_id IS NOT NULL
         AND contact_receipt_at >= started_at
         AND contact_processed_at >= contact_receipt_at
-        AND contact_classification IN ('timely', 'late')
+        AND (
+          (contact_classification = 'timely' AND contact_receipt_at < due_at)
+          OR (contact_classification = 'late' AND contact_receipt_at >= due_at)
+        )
       )
     ) IS TRUE
   ),
@@ -340,6 +343,9 @@ BEGIN
     OR (OLD.notification_delivered_at IS NOT NULL AND NEW.notification_delivered_at IS DISTINCT FROM OLD.notification_delivered_at)
     OR (OLD.escalation_manager_id IS NOT NULL AND NEW.escalation_manager_id IS DISTINCT FROM OLD.escalation_manager_id)
     OR (OLD.contact_receipt_at IS NOT NULL AND NEW.contact_receipt_at IS DISTINCT FROM OLD.contact_receipt_at)
+    OR (OLD.contact_processed_at IS NOT NULL AND NEW.contact_processed_at IS DISTINCT FROM OLD.contact_processed_at)
+    OR (OLD.resolved_at IS NOT NULL AND NEW.resolved_at IS DISTINCT FROM OLD.resolved_at)
+    OR (OLD.resolution_reason IS NOT NULL AND NEW.resolution_reason IS DISTINCT FROM OLD.resolution_reason)
   ) THEN
     RAISE EXCEPTION 'escalation history fields are immutable';
   END IF;
@@ -471,6 +477,30 @@ export const deviceCallEvidence = pgTable(
       ],
       name: "device_call_evidence_session_identity_fk",
     }),
+    check(
+      "device_call_evidence_eligible_check",
+      sql`(
+        (
+          ${table.eligibleForEscalation} = true
+          and ${table.durationSeconds} > 0
+          and ${table.direction} = 'outgoing'
+          and ${table.ineligibilityReason} is null
+        )
+        or (
+          ${table.eligibleForEscalation} = false
+          and (
+            (${table.ineligibilityReason} = 'zero_duration' and ${table.direction} = 'outgoing' and ${table.durationSeconds} = 0)
+            or (${table.ineligibilityReason} = 'technical_failure')
+            or (${table.ineligibilityReason} = 'previous_episode' and ${table.direction} = 'outgoing')
+            or (${table.ineligibilityReason} = 'unauthorized_device' and ${table.direction} = 'outgoing')
+            or (${table.ineligibilityReason} = 'incoming' and ${table.direction} = 'incoming')
+            or (${table.ineligibilityReason} = 'missed' and ${table.direction} = 'missed')
+            or (${table.ineligibilityReason} = 'rejected' and ${table.direction} = 'rejected')
+            or (${table.ineligibilityReason} = 'unknown_direction' and ${table.direction} = 'unknown')
+          )
+        )
+      ) is true`,
+    ),
   ],
 );
 
@@ -497,10 +527,30 @@ export const leadAssignmentEscalations = pgTable("lead_assignment_escalations", 
   resolvedAt: timestamp("resolved_at", { withTimezone: true }),
   resolutionReason: text("resolution_reason"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
-});
+}, (table) => [
+  check(
+    "lead_assignment_escalations_contact_check",
+    sql`(
+      (
+        ${table.contactReceiptAt} is null and ${table.contactProcessedAt} is null
+        and ${table.contactClassification} is null and ${table.deviceCallEvidenceId} is null
+      )
+      or (
+        ${table.contactReceiptAt} is not null and ${table.contactProcessedAt} is not null
+        and ${table.deviceCallEvidenceId} is not null
+        and ${table.contactReceiptAt} >= ${table.startedAt}
+        and ${table.contactProcessedAt} >= ${table.contactReceiptAt}
+        and (
+          (${table.contactClassification} = 'timely' and ${table.contactReceiptAt} < ${table.dueAt})
+          or (${table.contactClassification} = 'late' and ${table.contactReceiptAt} >= ${table.dueAt})
+        )
+      )
+    ) is true`,
+  ),
+]);
 ```
 
-Add nullable `callAttemptSessionId` on the existing `callRecords` table. The session unique index and the identity trigger stay in SQL.
+Add nullable `callAttemptSessionId` on the existing `callRecords` table. The session unique index, the evaluation check, and the identity triggers stay in the SQL above. The evaluation check is not repeated here because it is the same statement as `lead_assignment_escalations_evaluation_check`.
 
 ## Journal, locks, rollback
 
