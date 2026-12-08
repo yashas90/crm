@@ -6,23 +6,28 @@ export function outcomeFromTalkSeconds(seconds: number): CallOutcome {
   return hasMeasurableTalk(seconds) ? "answered" : "no_answer";
 }
 
+export type NativeCallRead = {
+  kind: "unavailable" | "permission_denied" | "read_failed" | "no_match" | "ambiguous" | "outgoing";
+  durationSeconds?: number;
+};
+
+export type AutoLogDecision =
+  | { log: false; reason: NativeCallRead["kind"] | "zero_duration" }
+  | { log: true; durationSeconds: number; outcome: CallOutcome };
+
 /**
- * Classify an Android CallLog talk-time read.
- * `null` means the OS row was not found (or not Android) — that is not proof of answer.
- * `0` means the outgoing call exists but the customer never picked up.
+ * A missing, failed, ambiguous, or zero-duration read does not become an operational call.
+ * A positive outgoing duration uses the existing 3-second talk rule.
  */
-export function classifyNativeTalk(nativeSecs: number | null): {
-  durationSeconds: number;
-  durationIsTalkOnly: boolean;
-  outcome: CallOutcome;
-} {
-  if (nativeSecs == null) {
-    return { durationSeconds: 0, durationIsTalkOnly: false, outcome: "no_answer" };
+export function decideAutoLog(read: NativeCallRead): AutoLogDecision {
+  if (read.kind !== "outgoing") return { log: false, reason: read.kind };
+  const durationSeconds = Math.round(read.durationSeconds ?? 0);
+  if (!Number.isFinite(durationSeconds) || durationSeconds <= 0) {
+    return { log: false, reason: "zero_duration" };
   }
-  const durationSeconds = Math.max(0, Math.round(nativeSecs));
   return {
+    log: true,
     durationSeconds,
-    durationIsTalkOnly: true,
     outcome: outcomeFromTalkSeconds(durationSeconds),
   };
 }

@@ -6,17 +6,13 @@ import {
   trackingSettings,
   users,
 } from "@propninja/db";
-import { CALL_DEDUPE_WINDOW_MS } from "@propninja/types/call-metrics";
 import { getIstDateKey, istWallClockToDate } from "@propninja/types/ist";
 import { deriveAgentAvailabilityStatus, isLastKnownLocation } from "@propninja/types/tracking";
 import { and, asc, desc, eq, gte, lte, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
-import { callPhoneKey } from "../lib/combinedCallStats.js";
-import { sqlRows } from "../lib/contactPool/sql.js";
 import type { Database } from "../lib/db.js";
 import { jsonError, jsonOk } from "../lib/response.js";
-import { sqlTimestamptz } from "../lib/sqlTimestamp.js";
 import {
   getTrackingConfig,
   getTrackingConfigForOrg,
@@ -451,93 +447,22 @@ locationRoutes.post(
   validate("json", bulkCallLogsSchema),
   async (c) => {
     const authUser = c.get("authUser");
+    if (!authUser?.id) {
+      return jsonError(c, "UNAUTHORIZED", "Authentication required", 401);
+    }
     const body = c.req.valid("json");
-    const db = c.get("db");
-    const config = await getTrackingConfigForOrg(db, authUser.orgId);
-    const cutoff = Date.now() - config.retentionDays * 24 * 60 * 60 * 1000;
-
-    let inserted = 0;
-    let duplicates = 0;
-    let skipped = 0;
-    let lastDeviceId: string | null = null;
-    const seenLogIds = new Set<string>();
-    const seenPhoneStarts: { phone: string; startMs: number }[] = [];
-
-    for (const item of body.items) {
-      const start = new Date(item.callStartTime);
-      if (start.getTime() < cutoff) {
-        skipped += 1;
-        continue;
-      }
-
-      const phoneKey = callPhoneKey(item.phoneNumber);
-      const startMs = start.getTime();
-      const repeatedInBatch =
-        (item.callLogId != null && seenLogIds.has(item.callLogId)) ||
-        (phoneKey != null &&
-          seenPhoneStarts.some(
-            (seen) =>
-              seen.phone === phoneKey && Math.abs(seen.startMs - startMs) <= CALL_DEDUPE_WINDOW_MS,
-          ));
-      if (item.callLogId) seenLogIds.add(item.callLogId);
-      if (phoneKey) seenPhoneStarts.push({ phone: phoneKey, startMs });
-      if (repeatedInBatch) {
-        duplicates += 1;
-        continue;
-      }
-
-      const from = sqlTimestamptz(new Date(startMs - CALL_DEDUPE_WINDOW_MS));
-      const to = sqlTimestamptz(new Date(startMs + CALL_DEDUPE_WINDOW_MS));
-      const alreadyStored = await db.execute(sql`
-        select id
-        from agent_call_logs
-        where user_id = ${authUser.id}::uuid
-          and (
-            (${item.callLogId ?? null}::text is not null and call_log_id = ${item.callLogId ?? null})
-            or (
-              ${phoneKey}::text is not null
-              and right(regexp_replace(coalesce(phone_number, ''), '\\D', '', 'g'), 10) = ${phoneKey}
-              and call_start_time >= ${from}
-              and call_start_time <= ${to}
-            )
-          )
-        limit 1
-      `);
-      if (sqlRows(alreadyStored).length > 0) {
-        duplicates += 1;
-        continue;
-      }
-
-      const rows = await db
-        .insert(agentCallLogs)
-        .values({
-          eventId: item.eventId,
-          userId: authUser.id,
-          deviceId: item.deviceId,
-          callLogId: item.callLogId ?? null,
-          phoneNumber: item.phoneNumber ?? null,
-          callType: item.callType,
-          callStartTime: start,
-          callEndTime: item.callEndTime ? new Date(item.callEndTime) : null,
-          durationSeconds: item.durationSeconds ?? null,
-        })
-        .onConflictDoNothing({ target: [agentCallLogs.userId, agentCallLogs.eventId] })
-        .returning({ id: agentCallLogs.id });
-
-      if (rows.length > 0) {
-        inserted += 1;
-        lastDeviceId = item.deviceId;
-      } else duplicates += 1;
-    }
-
-    if (lastDeviceId) {
-      await db
-        .update(agentDevices)
-        .set({ lastCallLogSyncAt: new Date(), updatedAt: new Date() })
-        .where(and(eq(agentDevices.userId, authUser.id), eq(agentDevices.deviceId, lastDeviceId)));
-    }
-
-    return jsonOk(c, { inserted, duplicates, skipped }, undefined, 201);
+    // Personal device call history is not an operational store. The payload is discarded
+    // after validation. Client version, user agent, and device id do not change that.
+    return jsonOk(
+      c,
+      {
+        inserted: 0,
+        duplicates: 0,
+        skipped: body.items.length,
+      },
+      undefined,
+      200,
+    );
   },
 );
 

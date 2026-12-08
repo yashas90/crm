@@ -4,8 +4,8 @@ import {
   type CallSessionContext,
   useCallDurationTracking,
 } from "@/hooks/useCallDurationTracking";
-import { waitForOutgoingCallTalkSeconds } from "@/lib/callLogNative";
-import { classifyNativeTalk, outcomeFromTalkSeconds } from "@/lib/callOutcomeFromTalk";
+import { waitForOutgoingCall } from "@/lib/callLogNative";
+import { decideAutoLog, outcomeFromTalkSeconds } from "@/lib/callOutcomeFromTalk";
 import type { CallOutcome } from "@propninja/types/enums";
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -16,7 +16,7 @@ type UseAutoDialerCallLogOptions = {
 };
 
 export type PostCallPrompt = {
-  /** Connected talk seconds from Android CallLog (0 when not answered / unavailable). */
+  /** Connected talk seconds from one matched outgoing Android row. */
   durationSeconds: number;
   /** True when durationSeconds is Android CallLog talk-only (answer → hangup). */
   durationIsTalkOnly: boolean;
@@ -59,9 +59,8 @@ export function resolveTalkSeconds(params: {
 }
 
 /**
- * Tracks native dialer sessions. When the agent returns from the dialer, the call is
- * **automatically recorded** from OS talk time. Ring/wall-clock is never counted as answered.
- * Agents cannot edit outcome or duration — those drive Call Report counts.
+ * Tracks native dialer sessions. A call is recorded only when one outgoing Android row
+ * has positive talk time. A missing or ambiguous read is left unverified.
  *
  * After auto-log, screens may open a lead-status sheet (notes / stage only).
  */
@@ -159,24 +158,23 @@ export function useAutoDialerCallLog({
       const abort = new AbortController();
       talkAbortRef.current = abort;
 
-      // Android writes the call-log row after hangup. DURATION is talk time only —
-      // ring time is never proof the customer picked up. Retry until the OS flushes.
-      void waitForOutgoingCallTalkSeconds(
+      void waitForOutgoingCall(
         context.phoneNumber,
         callStartMs - 5_000,
         undefined,
         abort.signal,
-      ).then((nativeSecs) => {
+      ).then((read) => {
         if (generation !== nativeReadGenerationRef.current || abort.signal.aborted) return;
-        const classified = classifyNativeTalk(nativeSecs);
+        const decision = decideAutoLog(read);
+        if (!decision.log) return;
         const pending: PostCallPrompt = {
-          durationSeconds: classified.durationSeconds,
-          durationIsTalkOnly: classified.durationIsTalkOnly,
+          durationSeconds: decision.durationSeconds,
+          durationIsTalkOnly: true,
           phoneNumber: context.phoneNumber,
           leadId: context.leadId,
           calledAt,
         };
-        void submitCallLog(pending, classified.outcome).catch(() => undefined);
+        void submitCallLog(pending, decision.outcome).catch(() => undefined);
       });
     },
     [submitCallLog],

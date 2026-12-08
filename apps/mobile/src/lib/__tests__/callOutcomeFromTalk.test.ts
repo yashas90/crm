@@ -1,40 +1,43 @@
-import { classifyNativeTalk, outcomeFromTalkSeconds } from "@/lib/callOutcomeFromTalk";
+import { decideAutoLog, outcomeFromTalkSeconds } from "@/lib/callOutcomeFromTalk";
 
 describe("outcomeFromTalkSeconds", () => {
-  it("maps real talk time to answered", () => {
+  it("maps measured talk of at least 3 seconds to answered", () => {
     expect(outcomeFromTalkSeconds(3)).toBe("answered");
     expect(outcomeFromTalkSeconds(42)).toBe("answered");
   });
 
-  it("maps ringing artifacts and zero talk time to no_answer", () => {
+  it("keeps the existing short-talk mapping for a duration the caller already measured", () => {
     expect(outcomeFromTalkSeconds(0)).toBe("no_answer");
     expect(outcomeFromTalkSeconds(1)).toBe("no_answer");
     expect(outcomeFromTalkSeconds(2)).toBe("no_answer");
   });
 });
 
-describe("classifyNativeTalk", () => {
-  it("treats a missing OS row as no_answer, not ring time", () => {
-    expect(classifyNativeTalk(null)).toEqual({
-      durationSeconds: 0,
-      durationIsTalkOnly: false,
-      outcome: "no_answer",
+describe("decideAutoLog", () => {
+  it.each(["unavailable", "permission_denied", "read_failed", "no_match", "ambiguous"] as const)(
+    "does not create an operational call for %s",
+    (kind) => {
+      expect(decideAutoLog({ kind })).toEqual({ log: false, reason: kind });
+    },
+  );
+
+  it("does not treat a zero-duration outgoing row as no_answer", () => {
+    expect(decideAutoLog({ kind: "outgoing", durationSeconds: 0 })).toEqual({
+      log: false,
+      reason: "zero_duration",
     });
   });
 
-  it("treats OS talk duration 0 as no_answer", () => {
-    expect(classifyNativeTalk(0)).toEqual({
-      durationSeconds: 0,
-      durationIsTalkOnly: true,
-      outcome: "no_answer",
-    });
-  });
-
-  it("treats positive OS talk duration as answered", () => {
-    expect(classifyNativeTalk(12)).toEqual({
+  it("logs a positive outgoing duration with the existing talk rule", () => {
+    expect(decideAutoLog({ kind: "outgoing", durationSeconds: 12 })).toEqual({
+      log: true,
       durationSeconds: 12,
-      durationIsTalkOnly: true,
       outcome: "answered",
+    });
+    expect(decideAutoLog({ kind: "outgoing", durationSeconds: 2 })).toEqual({
+      log: true,
+      durationSeconds: 2,
+      outcome: "no_answer",
     });
   });
 });

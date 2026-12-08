@@ -816,7 +816,7 @@ export function registerLocationWatchdog(): Promise<void> {
   return watchdogRegisterInFlight;
 }
 
-/** Skip duplicate GPS + OS call-log sync when AppState "active" fires twice (auth + navigator). */
+/** Skip duplicate GPS work when AppState "active" fires twice (auth + navigator). */
 const FOREGROUND_SYNC_DEBOUNCE_MS = 60_000;
 let lastForegroundSyncAt = 0;
 

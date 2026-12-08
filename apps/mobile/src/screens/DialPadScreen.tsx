@@ -5,8 +5,8 @@ import { useLogCall } from "@/hooks/use-calls";
 import type { LeadRow } from "@/hooks/use-leads";
 import { useCallDurationTracking } from "@/hooks/useCallDurationTracking";
 import { apiGet } from "@/lib/apiClient";
-import { waitForOutgoingCallTalkSeconds } from "@/lib/callLogNative";
-import { classifyNativeTalk, outcomeFromTalkSeconds } from "@/lib/callOutcomeFromTalk";
+import { waitForOutgoingCall } from "@/lib/callLogNative";
+import { decideAutoLog, outcomeFromTalkSeconds } from "@/lib/callOutcomeFromTalk";
 import { dialPhoneNumber, normalizeTelPhone } from "@/lib/phoneActions";
 import type { MainTabParamList } from "@/navigation/types";
 import { colors, radii, spacing, typography } from "@/theme";
@@ -63,28 +63,23 @@ export function DialPadScreen({ navigation }: Props) {
     talkAbortRef.current?.abort();
     const abort = new AbortController();
     talkAbortRef.current = abort;
-    void waitForOutgoingCallTalkSeconds(phone, startMs - 5_000, undefined, abort.signal)
-      .then((nativeSecs) => {
+    void waitForOutgoingCall(phone, startMs - 5_000, undefined, abort.signal)
+      .then((read) => {
         if (generation !== nativeReadGenerationRef.current || abort.signal.aborted) return;
-        const classified = classifyNativeTalk(nativeSecs);
-        const endedAt = new Date();
-        setPendingCall({
-          phoneNumber: phone,
-          startedAt: new Date(startMs).toISOString(),
-          endedAt: endedAt.toISOString(),
-          durationSeconds: classified.durationSeconds,
-        });
+        const decision = decideAutoLog(read);
+        if (decision.log) {
+          const endedAt = new Date();
+          setPendingCall({
+            phoneNumber: phone,
+            startedAt: new Date(startMs).toISOString(),
+            endedAt: endedAt.toISOString(),
+            durationSeconds: decision.durationSeconds,
+          });
+        }
         setResolvingTalk(false);
       })
       .catch(() => {
         if (generation !== nativeReadGenerationRef.current || abort.signal.aborted) return;
-        const endedAt = new Date();
-        setPendingCall({
-          phoneNumber: phone,
-          startedAt: new Date(startMs).toISOString(),
-          endedAt: endedAt.toISOString(),
-          durationSeconds: 0,
-        });
         setResolvingTalk(false);
       });
   }, []);

@@ -1,6 +1,5 @@
 jest.mock("@/lib/callLogNative", () => ({
-  waitForOutgoingCallTalkSeconds: jest.fn(),
-  getOutgoingCallTalkSeconds: jest.fn(),
+  waitForOutgoingCall: jest.fn(),
 }));
 
 jest.mock("@/hooks/useCallDurationTracking", () => ({
@@ -13,13 +12,16 @@ jest.mock("@/hooks/useCallDurationTracking", () => ({
 
 import { useAutoDialerCallLog } from "@/hooks/useAutoDialerCallLog";
 import { useCallDurationTracking } from "@/hooks/useCallDurationTracking";
-import { waitForOutgoingCallTalkSeconds } from "@/lib/callLogNative";
+import { waitForOutgoingCall } from "@/lib/callLogNative";
 import { act, renderHook, waitFor } from "@testing-library/react-native";
 
 describe("useAutoDialerCallLog auto-record", () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    (waitForOutgoingCallTalkSeconds as jest.Mock).mockResolvedValue(12);
+    (waitForOutgoingCall as jest.Mock).mockResolvedValue({
+      kind: "outgoing",
+      durationSeconds: 12,
+    });
   });
 
   function startDial(logCall: jest.Mock) {
@@ -93,49 +95,28 @@ describe("useAutoDialerCallLog auto-record", () => {
     expect(result.current.pendingLog).toBeNull();
   });
 
-  it("auto-logs no_answer when OS talk time is 0", async () => {
-    (waitForOutgoingCallTalkSeconds as jest.Mock).mockResolvedValue(0);
+  it.each([
+    ["zero duration", { kind: "outgoing", durationSeconds: 0 }],
+    ["missing row", { kind: "no_match" }],
+    ["incoming or other rejected direction", { kind: "ambiguous" }],
+    ["permission denied", { kind: "permission_denied" }],
+    ["read failure", { kind: "read_failed" }],
+    ["missing module", { kind: "unavailable" }],
+  ] as const)("does not invent a call record for %s", async (_label, read) => {
+    (waitForOutgoingCall as jest.Mock).mockResolvedValue(read);
     const logCall = jest.fn().mockResolvedValue({ ok: true });
     const { tracking } = startDial(logCall);
 
     act(() => {
       tracking.__onReturn({
         calledAt: new Date(Date.now() - 20_000).toISOString(),
-        durationMinutes: 0,
-      });
-    });
-
-    await waitFor(() => expect(logCall).toHaveBeenCalled());
-
-    expect(logCall).toHaveBeenCalledWith(
-      expect.objectContaining({
-        duration_seconds: 0,
-        outcome: "no_answer",
-        source: "mobile-auto",
-      }),
-    );
-  });
-
-  it("does not treat dial-to-return ring time as answered when OS talk time is missing", async () => {
-    (waitForOutgoingCallTalkSeconds as jest.Mock).mockResolvedValue(null);
-    const logCall = jest.fn().mockResolvedValue({ ok: true });
-    const { tracking } = startDial(logCall);
-
-    act(() => {
-      tracking.__onReturn({
-        calledAt: new Date(Date.now() - 45_000).toISOString(),
         durationMinutes: 1,
       });
     });
 
-    await waitFor(() => expect(logCall).toHaveBeenCalled());
-
-    expect(logCall).toHaveBeenCalledWith(
-      expect.objectContaining({
-        duration_seconds: 0,
-        outcome: "no_answer",
-        source: "mobile-auto",
-      }),
-    );
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(logCall).not.toHaveBeenCalled();
   });
 });

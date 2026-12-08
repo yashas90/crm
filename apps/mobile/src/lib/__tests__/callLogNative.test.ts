@@ -1,67 +1,131 @@
-import { getOutgoingCallTalkSeconds, waitForOutgoingCallTalkSeconds } from "@/lib/callLogNative";
-import { NativeModules, Platform } from "react-native";
+import { readOutgoingCall, waitForOutgoingCall } from "@/lib/callLogNative";
+import { NativeModules, PermissionsAndroid, Platform } from "react-native";
 
-describe("getOutgoingCallTalkSeconds", () => {
+describe("readOutgoingCall", () => {
   const originalOs = Platform.OS;
+
+  beforeEach(() => {
+    jest.spyOn(PermissionsAndroid, "check").mockResolvedValue(true);
+  });
 
   afterEach(() => {
     Platform.OS = originalOs;
     NativeModules.CallLogModule = undefined;
+    jest.restoreAllMocks();
   });
 
-  it("returns 0 when the OS recorded an unanswered outgoing call", async () => {
+  it("reports a missing native module without a duration", async () => {
     Platform.OS = "android";
-    NativeModules.CallLogModule = {
-      getLastCallDuration: jest.fn().mockResolvedValue(0),
-    };
-
-    await expect(getOutgoingCallTalkSeconds("9876543210", 1)).resolves.toBe(0);
+    NativeModules.CallLogModule = undefined;
+    await expect(readOutgoingCall("9876543210", 1)).resolves.toEqual({ kind: "unavailable" });
   });
 
-  it("returns null when no matching OS row exists", async () => {
+  it("reports permission denied and permission revoked as denied", async () => {
+    Platform.OS = "android";
+    NativeModules.CallLogModule = { matchOutgoingCall: jest.fn() };
+    jest.spyOn(PermissionsAndroid, "check").mockResolvedValue(false);
+    await expect(readOutgoingCall("9876543210", 1)).resolves.toEqual({
+      kind: "permission_denied",
+    });
+    expect(NativeModules.CallLogModule.matchOutgoingCall).not.toHaveBeenCalled();
+  });
+
+  it("reports a native read failure", async () => {
     Platform.OS = "android";
     NativeModules.CallLogModule = {
-      getLastCallDuration: jest.fn().mockResolvedValue(null),
+      matchOutgoingCall: jest.fn().mockRejectedValue(new Error("resolver")),
     };
+    await expect(readOutgoingCall("9876543210", 1)).resolves.toEqual({ kind: "read_failed" });
+  });
 
-    await expect(getOutgoingCallTalkSeconds("9876543210", 1)).resolves.toBeNull();
+  it.each(["no_match", "ambiguous", "permission_denied", "read_failed"] as const)(
+    "passes through %s without inventing a duration",
+    async (kind) => {
+      Platform.OS = "android";
+      NativeModules.CallLogModule = {
+        matchOutgoingCall: jest.fn().mockResolvedValue({ kind }),
+      };
+      await expect(readOutgoingCall("9876543210", 1)).resolves.toEqual({ kind });
+    },
+  );
+
+  it("returns an outgoing duration only when the native result says outgoing", async () => {
+    Platform.OS = "android";
+    NativeModules.CallLogModule = {
+      matchOutgoingCall: jest.fn().mockResolvedValue({ kind: "outgoing", durationSeconds: 12 }),
+    };
+    await expect(readOutgoingCall("9876543210", 1)).resolves.toEqual({
+      kind: "outgoing",
+      durationSeconds: 12,
+    });
+  });
+
+  it("keeps a zero-duration outgoing row as zero and not as a missing read", async () => {
+    Platform.OS = "android";
+    NativeModules.CallLogModule = {
+      matchOutgoingCall: jest.fn().mockResolvedValue({ kind: "outgoing", durationSeconds: 0 }),
+    };
+    await expect(readOutgoingCall("9876543210", 1)).resolves.toEqual({
+      kind: "outgoing",
+      durationSeconds: 0,
+    });
   });
 });
 
-describe("waitForOutgoingCallTalkSeconds", () => {
+describe("waitForOutgoingCall", () => {
   const originalOs = Platform.OS;
+
+  beforeEach(() => {
+    jest.spyOn(PermissionsAndroid, "check").mockResolvedValue(true);
+  });
 
   afterEach(() => {
     Platform.OS = originalOs;
     NativeModules.CallLogModule = undefined;
     jest.useRealTimers();
+    jest.restoreAllMocks();
   });
 
-  it("retries a missing row and accepts a later 0-second talk time", async () => {
+  it("retries only a missing row", async () => {
     jest.useFakeTimers();
     Platform.OS = "android";
-    const getLast = jest.fn().mockResolvedValueOnce(null).mockResolvedValueOnce(0);
-    NativeModules.CallLogModule = { getLastCallDuration: getLast };
+    const match = jest
+      .fn()
+      .mockResolvedValueOnce({ kind: "no_match" })
+      .mockResolvedValueOnce({ kind: "outgoing", durationSeconds: 0 });
+    NativeModules.CallLogModule = { matchOutgoingCall: match };
 
-    const pending = waitForOutgoingCallTalkSeconds("9876543210", 1, [2000, 2500]);
+    const pending = waitForOutgoingCall("9876543210", 1, [2000, 2500]);
     await jest.advanceTimersByTimeAsync(2000);
     await jest.advanceTimersByTimeAsync(2500);
-    await expect(pending).resolves.toBe(0);
-    expect(getLast).toHaveBeenCalledTimes(2);
+    await expect(pending).resolves.toEqual({ kind: "outgoing", durationSeconds: 0 });
+    expect(match).toHaveBeenCalledTimes(2);
   });
 
-  it("stops retrying when aborted by a new dial", async () => {
+  it("does not retry permission denial, read failure, or an ambiguous match", async () => {
     jest.useFakeTimers();
     Platform.OS = "android";
-    const getLast = jest.fn().mockResolvedValue(null);
-    NativeModules.CallLogModule = { getLastCallDuration: getLast };
+    const match = jest.fn().mockResolvedValue({ kind: "ambiguous" });
+    NativeModules.CallLogModule = { matchOutgoingCall: match };
+
+    const pending = waitForOutgoingCall("9876543210", 1, [2000, 2500]);
+    await jest.advanceTimersByTimeAsync(2000);
+    await expect(pending).resolves.toEqual({ kind: "ambiguous" });
+    expect(match).toHaveBeenCalledTimes(1);
+  });
+
+  it("stops when a new dial aborts the read", async () => {
+    jest.useFakeTimers();
+    Platform.OS = "android";
+    const match = jest.fn().mockResolvedValue({ kind: "no_match" });
+    NativeModules.CallLogModule = { matchOutgoingCall: match };
     const abort = new AbortController();
 
-    const pending = waitForOutgoingCallTalkSeconds("9876543210", 1, [2000, 2500], abort.signal);
+    const pending = waitForOutgoingCall("9876543210", 1, [2000, 2500], abort.signal);
     await jest.advanceTimersByTimeAsync(500);
     abort.abort();
     await jest.advanceTimersByTimeAsync(5000);
-    await expect(pending).resolves.toBeNull();
-    expect(getLast).toHaveBeenCalledTimes(0);
+    await expect(pending).resolves.toEqual({ kind: "no_match" });
+    expect(match).not.toHaveBeenCalled();
   });
 });

@@ -1,0 +1,25 @@
+import fs from "node:fs";
+import path from "node:path";
+
+const source = fs.readFileSync(
+  path.join(__dirname, "../../../plugins/withCallLogModule.js"),
+  "utf8",
+);
+
+describe("call log plugin contract", () => {
+  it("matches only Android outgoing rows and rejects other directions in the generated module", () => {
+    expect(source).toContain("Calls.OUTGOING_TYPE");
+    expect(source).not.toContain("takeLast(10)");
+    expect(source).toContain('OutgoingMatch("ambiguous")');
+    expect(source).toContain('OutgoingMatch("no_match")');
+    expect(source).toContain('OutgoingMatch("read_failed")');
+    expect(source).toContain('OutgoingMatch("permission_denied")');
+    expect(source).not.toContain("CALL_PHONE");
+  });
+
+  it("does not query the broad call history", () => {
+    const recent = source.slice(source.indexOf("fun getRecentCalls"));
+    expect(recent).toContain("promise.resolve(Arguments.createArray())");
+    expect(recent).not.toContain("contentResolver.query");
+  });
+});

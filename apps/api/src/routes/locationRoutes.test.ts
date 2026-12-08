@@ -425,6 +425,78 @@ describe("locationRoutes", () => {
     vi.useRealTimers();
   });
 
+  it("discards authenticated personal call-log uploads", async () => {
+    const app = appWithUser("agent");
+    const phoneNumber = "9876543210";
+    const logs: string[] = [];
+    const spy = vi.spyOn(console, "info").mockImplementation((...args: unknown[]) => {
+      logs.push(args.map(String).join(" "));
+    });
+    const warn = vi.spyOn(console, "warn").mockImplementation((...args: unknown[]) => {
+      logs.push(args.map(String).join(" "));
+    });
+    const error = vi.spyOn(console, "error").mockImplementation((...args: unknown[]) => {
+      logs.push(args.map(String).join(" "));
+    });
+
+    const res = await app.request("/api/locations/call-logs/bulk", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-propninja-app-version": "0.0.1",
+        "user-agent": "PropNinja/0.0.1",
+      },
+      body: JSON.stringify({
+        items: [
+          {
+            eventId: "call_dev_1_99",
+            deviceId: "dev-1",
+            callLogId: "99",
+            phoneNumber,
+            callType: "INCOMING",
+            callStartTime: "2026-08-20T05:00:00.000Z",
+            durationSeconds: 40,
+          },
+        ],
+      }),
+    });
+
+    expect(res.status).toBe(200);
+    const json = (await res.json()) as {
+      ok: boolean;
+      data: { inserted: number; duplicates: number; skipped: number };
+    };
+    expect(json.data).toEqual({ inserted: 0, duplicates: 0, skipped: 1 });
+    expect(JSON.stringify(json)).not.toContain(phoneNumber);
+    expect(insert).not.toHaveBeenCalled();
+    expect(execute).not.toHaveBeenCalled();
+    expect(logs.join("\n")).not.toContain(phoneNumber);
+    spy.mockRestore();
+    warn.mockRestore();
+    error.mockRestore();
+  });
+
+  it("rejects a personal call-log upload with no authenticated user", async () => {
+    const app = new Hono();
+    app.route("/api/locations", locationRoutes);
+    const res = await app.request("/api/locations/call-logs/bulk", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        items: [
+          {
+            eventId: "call_dev_1_99",
+            deviceId: "dev-1",
+            callType: "OUTGOING",
+            callStartTime: "2026-08-20T05:00:00.000Z",
+          },
+        ],
+      }),
+    });
+    expect(res.status).toBe(401);
+    expect(insert).not.toHaveBeenCalled();
+  });
+
   it("lists alerts for admins", async () => {
     listOpenTrackingAlerts.mockResolvedValue([
       {

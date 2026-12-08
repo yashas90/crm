@@ -13,12 +13,10 @@ import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactContextBaseJavaModule
 import com.facebook.react.bridge.ReactMethod
-import com.facebook.react.bridge.WritableArray
 import com.facebook.react.bridge.WritableMap
 
 /**
- * Reads Android system call-log metadata only (no audio).
- * Used for CRM dialer duration matching and optional bulk sync (max 14 days).
+ * Reads one outgoing call placed from this CRM. It does not upload call history.
  */
 class CallLogModule(private val reactContext: ReactApplicationContext) :
     ReactContextBaseJavaModule(reactContext) {
@@ -31,108 +29,97 @@ class CallLogModule(private val reactContext: ReactApplicationContext) :
 
     @ReactMethod
     fun getLastCallDuration(phoneNumber: String, afterTimestampMs: Double, promise: Promise) {
-        if (!hasPermission()) {
+        val matched = matchOutgoing(phoneNumber, afterTimestampMs)
+        if (matched.kind == "outgoing") {
+            promise.resolve(matched.durationSeconds)
+        } else {
             promise.resolve(null)
-            return
         }
+    }
 
-        try {
-            // Do not filter TYPE=OUTGOING only — some OEMs store connected dials as
-            // UNKNOWN / other types, which made auto-log write duration 0 / no_answer.
+    @ReactMethod
+    fun matchOutgoingCall(phoneNumber: String, afterTimestampMs: Double, promise: Promise) {
+        val matched = matchOutgoing(phoneNumber, afterTimestampMs)
+        val map = Arguments.createMap()
+        map.putString("kind", matched.kind)
+        if (matched.kind == "outgoing") {
+            map.putDouble("durationSeconds", matched.durationSeconds)
+            map.putString("callLogId", matched.callLogId)
+        }
+        promise.resolve(map)
+    }
+
+    private data class OutgoingMatch(
+        val kind: String,
+        val durationSeconds: Double = 0.0,
+        val callLogId: String = "",
+    )
+
+    private fun matchOutgoing(phoneNumber: String, afterTimestampMs: Double): OutgoingMatch {
+        if (!hasPermission()) return OutgoingMatch("permission_denied")
+        return try {
             val cursor = reactContext.contentResolver.query(
                 Calls.CONTENT_URI,
-                arrayOf(Calls.DURATION, Calls.DATE, Calls.NUMBER, Calls.TYPE),
+                arrayOf(Calls._ID, Calls.DURATION, Calls.DATE, Calls.NUMBER, Calls.TYPE),
                 "\${Calls.DATE} >= ?",
                 arrayOf(afterTimestampMs.toLong().toString()),
                 "\${Calls.DATE} DESC",
             )
-
+            var matches = 0
+            var duration = 0.0
+            var callLogId = ""
             cursor?.use {
+                val idIdx = it.getColumnIndexOrThrow(Calls._ID)
                 val durationIdx = it.getColumnIndexOrThrow(Calls.DURATION)
-                val numberIdx   = it.getColumnIndexOrThrow(Calls.NUMBER)
-                val typeIdx     = it.getColumnIndexOrThrow(Calls.TYPE)
-                // Cap scan — unbounded CallLog walks OOM / ANR after many dials.
+                val numberIdx = it.getColumnIndexOrThrow(Calls.NUMBER)
+                val typeIdx = it.getColumnIndexOrThrow(Calls.TYPE)
                 var scanned = 0
                 while (it.moveToNext() && scanned < 80) {
                     scanned += 1
-                    val number   = it.getString(numberIdx) ?: continue
+                    if (it.getInt(typeIdx) != Calls.OUTGOING_TYPE) continue
+                    val number = it.getString(numberIdx) ?: continue
                     if (!numbersMatch(number, phoneNumber)) continue
-                    val type = it.getInt(typeIdx)
-                    // Skip pure missed/rejected shells; prefer connected / outgoing / unknown.
-                    if (type == Calls.MISSED_TYPE || type == Calls.REJECTED_TYPE) continue
-                    val duration = it.getLong(durationIdx)
-                    // Newest matching row (query is DATE DESC).
-                    promise.resolve(duration.toDouble())
-                    return
+                    matches += 1
+                    if (matches == 1) {
+                        duration = it.getLong(durationIdx).toDouble()
+                        callLogId = it.getLong(idIdx).toString()
+                    }
                 }
             }
-
-            promise.resolve(null)
+            when {
+                matches == 0 -> OutgoingMatch("no_match")
+                matches > 1 -> OutgoingMatch("ambiguous")
+                else -> OutgoingMatch("outgoing", duration, callLogId)
+            }
         } catch (e: Exception) {
-            promise.resolve(null)
+            OutgoingMatch("read_failed")
         }
     }
 
     /**
-     * Returns call metadata since [sinceTimestampMs], newest first, capped at [limit].
-     * Fields: callLogId, phoneNumber, callType, callStartTimeMs, durationSeconds.
+     * Broad call-history reads are disabled. This does not query the phone call log.
      */
     @ReactMethod
     fun getRecentCalls(sinceTimestampMs: Double, limit: Double, promise: Promise) {
-        if (!hasPermission()) {
-            promise.resolve(Arguments.createArray())
-            return
-        }
-
-        try {
-            val maxRows = limit.toInt().coerceIn(1, 500)
-            val cursor = reactContext.contentResolver.query(
-                Calls.CONTENT_URI,
-                arrayOf(Calls._ID, Calls.NUMBER, Calls.TYPE, Calls.DATE, Calls.DURATION),
-                "\${Calls.DATE} >= ?",
-                arrayOf(sinceTimestampMs.toLong().toString()),
-                "\${Calls.DATE} DESC",
-            )
-
-            val out: WritableArray = Arguments.createArray()
-            var count = 0
-            cursor?.use {
-                val idIdx = it.getColumnIndexOrThrow(Calls._ID)
-                val numberIdx = it.getColumnIndexOrThrow(Calls.NUMBER)
-                val typeIdx = it.getColumnIndexOrThrow(Calls.TYPE)
-                val dateIdx = it.getColumnIndexOrThrow(Calls.DATE)
-                val durationIdx = it.getColumnIndexOrThrow(Calls.DURATION)
-
-                while (it.moveToNext() && count < maxRows) {
-                    val map: WritableMap = Arguments.createMap()
-                    map.putString("callLogId", it.getLong(idIdx).toString())
-                    map.putString("phoneNumber", it.getString(numberIdx))
-                    map.putString("callType", mapCallType(it.getInt(typeIdx)))
-                    map.putDouble("callStartTimeMs", it.getLong(dateIdx).toDouble())
-                    map.putDouble("durationSeconds", it.getLong(durationIdx).toDouble())
-                    out.pushMap(map)
-                    count += 1
-                }
-            }
-            promise.resolve(out)
-        } catch (e: Exception) {
-            promise.resolve(Arguments.createArray())
-        }
+        promise.resolve(Arguments.createArray())
     }
 
-    private fun mapCallType(type: Int): String = when (type) {
-        Calls.INCOMING_TYPE -> "INCOMING"
-        Calls.OUTGOING_TYPE -> "OUTGOING"
-        Calls.MISSED_TYPE -> "MISSED"
-        Calls.REJECTED_TYPE -> "REJECTED"
-        else -> "UNKNOWN"
+    private fun digitsOnly(value: String): String = value.replace(Regex("[^\\\\d]"), "")
+
+    private fun indianNational(digits: String): String? = when {
+        digits.length == 10 -> digits
+        digits.length == 12 && digits.startsWith("91") -> digits.substring(2)
+        else -> null
     }
 
     private fun numbersMatch(a: String, b: String): Boolean {
-        val clean = { s: String -> s.replace(Regex("[^\\\\d]"), "").takeLast(10) }
-        val ca = clean(a)
-        val cb = clean(b)
-        return ca.isNotEmpty() && ca == cb
+        val left = digitsOnly(a)
+        val right = digitsOnly(b)
+        if (left.isEmpty() || right.isEmpty()) return false
+        if (left == right) return true
+        val leftIndian = indianNational(left)
+        val rightIndian = indianNational(right)
+        return leftIndian != null && leftIndian == rightIndian
     }
 }
 `;
