@@ -15,4 +15,4 @@ Approved on 2026-12-08. These seven decisions are closed. They are not open ques
 
 The earlier recommendations in `14_MANAGEMENT_DECISION_REGISTER.md` are historical. Where they differ, `52_FINAL_APPROVED_PERSONAL_SIM_DECISIONS.md` wins.
 
-D-3C-09 through D-3C-13 are approved in `52_FINAL_APPROVED_PERSONAL_SIM_DECISIONS.md`. D-3C-13 allows only a positive-duration outgoing device row to stop the timer. Zero duration is ineligible. That row is not carrier evidence. Personal SIM calling is the primary path.
+D-3C-09 through D-3C-15 are approved in `52_FINAL_APPROVED_PERSONAL_SIM_DECISIONS.md`. D-3C-13 allows only a positive-duration outgoing device row to stop the timer. D-3C-14 keeps the first overdue notice after a late contact. D-3C-15 stores previous-episode evidence as ineligible. Personal SIM calling is the primary path.

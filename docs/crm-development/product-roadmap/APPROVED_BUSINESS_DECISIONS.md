@@ -42,7 +42,7 @@ Accepted: `qualified` and `negotiation` next-action enforcement; whole-hour exce
 
 D-LEAD-08 contact eligibility is now D-3C-02. Management approved successful and genuine unsuccessful outbound attempts, and excluded manual, incoming, technical, and previous-episode events. The phase-3 proposal list is still not the approval. No current `call_records` writer meets D-3C-02. See `phase-3c/18_CONTACT_EVENT_PROVENANCE_AND_EPISODE_BINDING.md`.
 
-D-3C-01 through D-3C-13 are approved in `phase-3c/52_FINAL_APPROVED_PERSONAL_SIM_DECISIONS.md`. D-3C-13 is positive duration only. The corrected schema is not applied. The escalation is not built.
+D-3C-01 through D-3C-15 are approved in `phase-3c/52_FINAL_APPROVED_PERSONAL_SIM_DECISIONS.md`. D-3C-14 is strict SLA. D-3C-15 retains previous-episode evidence as ineligible. The corrected schema is not applied. The escalation is not built.
 
 ## Partially approved
 

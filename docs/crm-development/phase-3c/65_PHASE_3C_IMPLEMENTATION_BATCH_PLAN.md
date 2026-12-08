@@ -1,6 +1,6 @@
 # Implementation batches
 
-3C.1R is conditionally accepted for local development only. It is not production release. Schema approval is still the gate for 3C.2A. Later batches are not started.
+3C.1R is conditionally accepted for local development only. It is not production release. The final SQL candidate is ready for a separate isolated migration approval. That approval is still the gate for 3C.2A. Later batches are not started.
 
 | Batch | Depends on | Scope |
 |-------|------------|-------|

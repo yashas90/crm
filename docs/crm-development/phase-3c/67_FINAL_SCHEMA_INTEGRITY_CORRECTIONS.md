@@ -1,6 +1,22 @@
 # Schema integrity corrections
 
-The migration is still not approved. D-3C-13 is approved: only a positive-duration correlated outgoing row may stop the timer. Zero duration stays stored and ineligible. Option B is not an active alternative.
+The migration is still not approved. D-3C-01 through D-3C-15 are approved. D-3C-01 through D-3C-13 are unchanged.
+
+## Correction after D-3C-14 and D-3C-15
+
+`60_EXACT_PERSONAL_SIM_SCHEMA_APPROVAL_CANDIDATE.md` is the candidate. The hash `22aa4b37aaba809a150a604880e5df6eb56167ae8c4c2c969795be9378fc0f04` is superseded.
+
+| Defect | Correction |
+|--------|------------|
+| The due index required `resolved_at IS NULL`, so a late contact left the scheduler before the first notice | D-3C-14. The due index keeps a late `contact_attempt` until `escalated_at` is set. The evidence transaction does not insert the notice. The scheduler inserts it once |
+| Recovery could be read as still due after contact resolved | The recovery index requires `resolved_at IS NULL` and a retry timestamp. A missing-manager row whose contact is already resolved stores no retry and cannot gain a delivery |
+| `notification_retry_at` was not tied to `missing_manager_at` | The check requires the retry to be null, or at or after `missing_manager_at` |
+| The evidence guard required the lead's current episode and `authorized` | D-3C-15. A superseded session can store `previous_episode`. That insert does not update the current escalation and does not create `call_records` |
+| `unauthorized_device`, incoming, missed, rejected, and unknown were stored reasons the guard or privacy rule could not reach | Those reasons are not stored. The insert is rejected |
+| The acceptance window was not in the guard | The guard requires the normalized start inside the approved two-minute skew, duration at most 14400, and receipt inside `evidence_accept_until`. `normalized_call_start` is a separate column from `device_observed_at` |
+| The migration mixed `CREATE INDEX CONCURRENTLY` with several commits | The isolated first run is one `drizzle-kit migrate` transaction and an ordinary unique index. `CONCURRENTLY` is withdrawn |
+
+A late contact resolves the contact obligation and stays late. It does not remove the first notice. D-3C-10 still limits recovery to an unresolved episode. The sections below are the earlier correction history.
 
 ## Correction after conditional 3C.1R acceptance
 
@@ -18,7 +34,7 @@ The candidate in `60_EXACT_PERSONAL_SIM_SCHEMA_APPROVAL_CANDIDATE.md` replaces t
 
 The earlier rows below remain the history of the previous correction. Where they say an old client is attached because one session is open, the table above replaces that rule.
 
-A late contact at or after `due_at` resolves the episode and is stored as `late`. D-3C-10 sends a notification only while the episode is unresolved, so the following poll does not send one. If the poll committed a notification first, the later contact does not send a second.
+The paragraph that said a late contact leaves the due index and is not notified is withdrawn. D-3C-14 requires that first notice. D-3C-10 still applies only to recovery.
 
 | Defect | Revision | Future test | Limit that remains |
 |--------|----------|-------------|--------------------|

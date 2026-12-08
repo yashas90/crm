@@ -32,7 +32,7 @@ D-3C-01 through D-3C-13 stay approved. Personal SIM stays the primary path. Only
 
 ## Schema handoff
 
-The candidate is the file `60_EXACT_PERSONAL_SIM_SCHEMA_APPROVAL_CANDIDATE.md` as stored in commit `e235eb89558c56443146342a68e97810d1e49a56`. It was not modified in 3C.1R. SHA-256 `a491bfdb0eb440bd26410316da30f057d69b26d170d457aea4ac8589015793ec`.
+The candidate is the file `60_EXACT_PERSONAL_SIM_SCHEMA_APPROVAL_CANDIDATE.md` as stored in commit `e235eb89558c56443146342a68e97810d1e49a56`. It was not modified in 3C.1R. SHA-256 `a491bfdb0eb440bd26410316da30f057d69b26d170d457aea4ac8589015793ec`. Later documentation commits replaced that file. The current candidate is the file in the branch head, not this historical hash.
 
 ## Legacy deduplication
 

@@ -1,5 +1,20 @@
 # CRM Development Changelog
 
+## 2026-12-08 — Final schema candidate for isolated migration approval
+
+Branch: `phase-3c-1r-calling-privacy-remediation`.
+
+### Recorded
+
+- D-3C-14 and D-3C-15 are approved. D-3C-01 through D-3C-13 are unchanged.
+- A late contact stays on the due index until the first overdue notice commits. Recovery still requires an unresolved contact.
+- Previous-episode evidence can be stored ineligible and cannot resolve the current episode or create an operational call row.
+- The isolated migration candidate is one transaction with an ordinary unique index. Migration 0074 is not created.
+
+### Not done
+
+- No database execution, product change, migration approval, or production release.
+
 ## 2026-12-08 — Schema SQL integrity correction
 
 Branch: `phase-3c-1r-calling-privacy-remediation`.
