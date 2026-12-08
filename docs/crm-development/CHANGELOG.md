@@ -1,5 +1,16 @@
 # CRM Development Changelog
 
+## 2026-12-08 — Phase 3B conditional development acceptance
+
+Branch: `phase-3b-follow-up-management`.
+
+### Recorded
+
+- Management accepted the reconciliation at `f9b4c65c2c50e0b6db280627f692dcf7c5ce33ab` for local development.
+- Classification: PHASE 3B CONDITIONALLY ACCEPTED FOR LOCAL DEVELOPMENT.
+- Production release blockers and the migration 0073 mixed-version cutover stay open.
+- No product source change.
+
 ## 2026-12-08 — Phase 3B evidence reconciliation
 
 Branch: `phase-3b-follow-up-management`.

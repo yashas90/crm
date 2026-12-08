@@ -21,7 +21,7 @@ Production deployment is not authorized. These items stay open until evidence ex
 
 ## Phase 3 production release blockers
 
-Management's conditional acceptance of Phase 3A does not close these. They remain open after Phase 3B as well.
+Management's conditional development acceptance of Phase 3A and Phase 3B does not close these. Phase 3B baseline: `f9b4c65c2c50e0b6db280627f692dcf7c5ce33ab`.
 
 | Item | Status |
 |------|--------|
@@ -33,3 +33,5 @@ Management's conditional acceptance of Phase 3A does not close these. They remai
 | Refresh endpoint rate-limit policy | Open. No new threshold was added |
 | Final integrated screenshot evidence | Open. Phase 3A frames include misnamed and emulation artifacts. See `phase-3/screenshots/final-acceptance/README.md` |
 | Final live duplicate-form verification | Open. The 409 contract test is not a live form submission |
+| Responsive browser verification | Open. Phase 3B device-metrics override did not shrink the embedded canvas |
+| Mixed-version ownership writer cutover | Open. Drain old writers, apply migration 0073, deploy the episode-aware API together. Do not backfill episode UUIDs. Do not execute this cutover from the acceptance commit |

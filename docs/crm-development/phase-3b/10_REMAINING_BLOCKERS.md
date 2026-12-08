@@ -1,6 +1,10 @@
 # Remaining blockers
 
-Development verification is in `25_PHASE_3B_FINAL_VERIFICATION_REPORT.md`. Phase 3B does not close the production release blockers. Production cutover still requires draining old ownership writers, applying migration 0073, and deploying the episode-aware API together.
+Phase 3B is conditionally accepted for local development at `f9b4c65c2c50e0b6db280627f692dcf7c5ce33ab`. Evidence: `25_PHASE_3B_FINAL_VERIFICATION_REPORT.md`. That acceptance does not close the production release blockers.
+
+Production cutover still requires draining old ownership writers, applying migration 0073, and deploying the episode-aware API together. Do not backfill historical episode UUIDs. Do not run that cutover from this documentation change.
+
+The product-decision bullets below this table are historical. Exception persistence, negotiation enforcement, the concurrency matrix, and signed-in sessions are closed for local development by the acceptance report. They are not production evidence.
 
 | Blocker | Phase 3B result |
 |---------|-----------------|

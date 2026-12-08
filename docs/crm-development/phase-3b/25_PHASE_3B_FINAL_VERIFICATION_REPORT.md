@@ -2,9 +2,11 @@
 
 Date: 2026-12-08.
 
-Classification: **PHASE 3B READY FOR CONDITIONAL DEVELOPMENT ACCEPTANCE**
+Classification: **PHASE 3B CONDITIONALLY ACCEPTED FOR LOCAL DEVELOPMENT**
 
-This is not management approval and not a production release. The evidence below closes the reconciliation gaps from the earlier "25 scenarios" count. Production release blockers stay open.
+Management authorized this acceptance on 2026-12-08 after the reconciliation at `f9b4c65c2c50e0b6db280627f692dcf7c5ce33ab`. Parent: `ccfb858ce1fa625e0d2ccf3bd78a07016248c789`. Approved migration candidate: `839fda2db57bdf741877328ad03cf94d9bb1f2b6`, implemented as `packages/db/migrations/0073_lead_follow_up_exceptions.sql` on the isolated database only.
+
+This is development acceptance. It is not production acceptance. The evidence sections below are unchanged. Production release blockers stay open. No further product source change is part of this acceptance.
 
 ## Checkpoint
 
@@ -156,9 +158,29 @@ These stay open:
 
 No remote push, merge, or deploy was performed. Phase 3C was not started. No new migration was added.
 
+## Management acceptance
+
+Accepted baseline: `f9b4c65c2c50e0b6db280627f692dcf7c5ce33ab` on `phase-3b-follow-up-management`. Working tree was clean at acceptance review. `ccfb858` is the parent. `839fda2` is an ancestor. Migration 0073 is the implemented candidate. No product source file is changed by the acceptance commit.
+
+Accepted functionality: qualified and negotiation next-action enforcement, operational `assignment_episode_id`, follow-up exceptions, and the web and mobile exception panels already in that baseline.
+
+Mandatory verification recorded in this file, and checked against the test names without a rerun:
+
+- Identifiers A–Z: 26. P and Q share `P and Q store the locked lead episode and organization`.
+- `followUpException.concurrency.pg.test.ts`: 27 passed, including concurrent round-robin allocation and the exception-row clock wait.
+- `followUpException.pg.test.ts`: 5 passed, including the approved constraint cases.
+- API TypeScript for the reconciliation passed. The earlier five-package TypeScript check and `pnpm lint` passed and were not repeated.
+- Administrator, manager, and agent browser sessions are in the Browser section.
+- Transactional allocation rollback is scenario S. Assignment history preservation is Z. History-less A to B to A is T. Same-user reassignment is K. User deletion is Y. Lazy initialization is U. Lead-lock expiry is I. Exception-lock expiry is `follow-up completion reads clock_timestamp after the exception lock`.
+- No mandatory development blocker remained in the reconciliation.
+
+Production release blockers that stay open: native mobile runtime, responsive browser verification, Linux standalone build, full monorepo regression, 100,000-lead benchmark, production-like load testing, refresh rate-limit policy, live duplicate form verification, and mixed-version ownership writer cutover.
+
+Migration 0073 production cutover, when later authorized: drain old ownership writers, apply 0073, and deploy the episode-aware API together. Do not backfill historical episode UUIDs. Do not enable exceptions while an old writer can still assign a lead.
+
 ## Final commit and working tree
 
+- Reconciliation commit: `f9b4c65c2c50e0b6db280627f692dcf7c5ce33ab`
 - Reconciliation parent: `ccfb858ce1fa625e0d2ccf3bd78a07016248c789`
-- Branch: `phase-3b-follow-up-management`
-- This report is included in the reconciliation commit. After that commit, `git status` is clean.
+- Acceptance documentation is a later commit on `phase-3b-follow-up-management`.
 - No remote was updated.

@@ -42,3 +42,8 @@ Record of durable decisions. Prefer amending this file over rediscovering tribal
 
 **Status:** Accepted (Phase 1A final)  
 **Decision:** Wipe/destructive seed only against designated disposable DB names on loopback/compose hosts, with `ALLOW_DESTRUCTIVE_ON_DATABASE` exact match, live `current_database()` verification, and wipe confirmations. Cloud/staging/`NODE_ENV=production` are never overridable. Execution-boundary guards live in wipe/seed (CLI preflight is additional).
+
+## ADR-008 — Operational assignment episode
+
+**Status:** Accepted for local development (Phase 3B, baseline `f9b4c65c2c50e0b6db280627f692dcf7c5ce33ab`)  
+**Decision:** `leads.assignment_episode_id` is the operational assignment identity. Explicit assignment always allocates a new UUID. An unchanged-owner patch keeps it. History-less reassignment rotates it and does not write `lead_assignments`. Unassigned leads store null. Follow-up exceptions copy the UUID. They do not foreign-key it. Production cutover still requires draining old ownership writers before migration 0073 and the episode-aware API are activated together. Historical episode UUIDs are not backfilled.

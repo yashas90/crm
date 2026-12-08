@@ -1,13 +1,13 @@
 # Module Implementation Tracker
 
 **Baseline for new work:** `phase-2.1-consolidated-baseline` @ `4e6acdc`  
-**Next step:** Phase 3B is ready for conditional development acceptance. Do not start Phase 3C from this tracker.
+**Next step:** Phase 3B is conditionally accepted for local development. Phase 3C product code stays unauthorized until a later approval. Architecture planning, when authorized, is documentation only.
 
 Lead Management has a local implementation branch. Do not start another module from `main`.
 
 | Module | State | Branch | Open decisions before build | Notes |
 |--------|-------|--------|-----------------------------|-------|
-| Lead Management | 3A CONDITIONALLY ACCEPTED FOR LOCAL DEVELOPMENT. 3B READY FOR CONDITIONAL DEVELOPMENT ACCEPTANCE | `phase-3b-follow-up-management` | Verification is in `phase-3b/25_PHASE_3B_FINAL_VERIFICATION_REPORT.md`. Phase 3C is not started | Isolated database only. Production blockers stay open |
+| Lead Management | 3A CONDITIONALLY ACCEPTED FOR LOCAL DEVELOPMENT. 3B CONDITIONALLY ACCEPTED FOR LOCAL DEVELOPMENT | `phase-3b-follow-up-management` | Accepted baseline `f9b4c65`. Evidence: `phase-3b/25_PHASE_3B_FINAL_VERIFICATION_REPORT.md`. Phase 3C implementation is not started | Isolated database only. Production blockers stay open |
 | Sales Executive Workspace | NOT STARTED | — | Talk-time formula frozen (D-CALL-02). Exotel excluded | Reuse dialer, contact pool, combined reports |
 | Projects and Developers | NOT STARTED | — | D-PROJ items in Phase 2 PRD; no marketplace | Reuse `projects`, `project_units`, documents |
 | Site Visit Management | NOT STARTED | — | D-VISIT-02 keep GPS rules. D-SALE-01 open for credit | Reuse visit APIs |

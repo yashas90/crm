@@ -7,5 +7,5 @@
 - Web follow-up panel, edit hint, and inbox review control: implemented.
 - Mobile: requirement text on the existing follow-up card. No native runtime.
 - Tests and the isolated admin, manager, and agent session notes: `09_TEST_AND_RUNTIME_EVIDENCE.md`.
-- Classification: PHASE 3B READY FOR CONDITIONAL DEVELOPMENT ACCEPTANCE. See `25_PHASE_3B_FINAL_VERIFICATION_REPORT.md`. This is not management approval. Production release blockers stay open.
-- Phase 3C: not started.
+- Classification: PHASE 3B CONDITIONALLY ACCEPTED FOR LOCAL DEVELOPMENT. Accepted baseline `f9b4c65c2c50e0b6db280627f692dcf7c5ce33ab`. See `25_PHASE_3B_FINAL_VERIFICATION_REPORT.md` and `23_FINAL_PHASE_3B_ACCEPTANCE_CLOSURE.md`. This is not production acceptance.
+- Phase 3C product implementation: not started. Architecture planning is a separate branch and authorization.

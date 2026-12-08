@@ -34,6 +34,14 @@ Phase 3 management rulings are included. Open operational details are listed and
 | Design | Premium, light and dark, reusable system, responsive web and native mobile | Applying it outside a lead batch |
 | Roadmap exclusions | No production deploy from this work, no marketplace, no standalone HRMS or payroll, no Exotel in the current roadmap | D-CALL-05 and D-HR-01 as permanent choices |
 
+## Phase 3B local acceptance
+
+On 2026-12-08 management conditionally accepted Phase 3B for local development at `f9b4c65c2c50e0b6db280627f692dcf7c5ce33ab`.
+
+Accepted: `qualified` and `negotiation` next-action enforcement; whole-hour exceptions from 1 to 168, default 48; `leads.assignment_episode_id`; migration 0073 on the isolated test database only. Production cutover is not accepted. The earlier sentence in the follow-up row that says persistence is not implemented is historical and is superseded for the isolated baseline only.
+
+D-LEAD-08 is unchanged. The existing first-contact SLA stays. The 30-working-minute escalation is not built. The contact-event list in `phase-3/09_PHASE_3C_ESCALATION_POLICY_PROPOSAL.md` is not an approval.
+
 ## Partially approved
 
 | ID | Approved | Still required before build |
