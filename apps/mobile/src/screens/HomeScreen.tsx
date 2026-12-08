@@ -5,6 +5,7 @@ import { useIsAdmin, useIsAgent, useIsManager } from "@/hooks/use-role";
 import { apiGet, apiPost } from "@/lib/apiClient";
 import { dialPhoneNumber } from "@/lib/phoneActions";
 import { queryClient } from "@/lib/queryClient";
+import { workspaceTargetText } from "@/lib/workspaceTargets";
 import type { MainTabParamList } from "@/navigation/types";
 import { useNetwork } from "@/providers/network-provider";
 import { colors, spacing, typography } from "@/theme";
@@ -281,49 +282,44 @@ export function HomeScreen({ navigation }: Props) {
                 <Text style={styles.link}>Try again</Text>
               </Pressable>
             </View>
-          ) : workspace.data && workspace.data.queue.items.length === 0 ? (
-            <Text style={styles.body}>Nothing needs attention right now.</Text>
           ) : (
             <>
-              <Text style={styles.body}>
-                {workspace.data?.kpis.unattended ?? 0} unattended ·{" "}
-                {workspace.data?.kpis.overdueFollowUps ?? 0} overdue ·{" "}
-                {workspace.data?.kpis.followUpsToday ?? 0} due today ·{" "}
-                {workspace.data?.kpis.callsLoggedToday ?? 0} calls logged
-              </Text>
-              {(workspace.data?.queue.items ?? []).map((item) => (
-                <View key={item.leadId} style={styles.queueRow}>
-                  <Pressable
-                    onPress={() =>
-                      navigation.navigate("LeadsTab", {
-                        screen: "LeadDetailScreen",
-                        params: { leadId: item.leadId },
-                      })
-                    }
-                  >
-                    <Text style={styles.link}>{item.name}</Text>
-                    <Text style={styles.body}>
-                      {item.reasonLabel} · {item.status}
-                    </Text>
-                  </Pressable>
-                  {item.phone ? (
-                    <Pressable onPress={() => void dialPhoneNumber(item.phone!)}>
-                      <Text style={styles.link}>Call</Text>
-                    </Pressable>
-                  ) : null}
-                </View>
-              ))}
-              <Text style={styles.body}>
-                Attempts{" "}
-                {workspace.data?.targets.dailyCalls?.configured
-                  ? `${workspace.data.targets.dailyCalls.actual ?? 0}/${workspace.data.targets.dailyCalls.target ?? 0}`
-                  : "not set"}
-                {workspace.data?.targets.monthlyBookings?.actualState === "unavailable"
-                  ? ". Booking achievement unavailable"
-                  : ""}
-                {workspace.data?.targets.pendingDaily
-                  ? `. Next daily ${workspace.data.targets.pendingDaily}`
-                  : ""}
+              {workspace.data?.queue.items.length === 0 ? (
+                <Text style={styles.body}>Nothing needs attention right now.</Text>
+              ) : (
+                <>
+                  <Text style={styles.body}>
+                    {workspace.data?.kpis.unattended ?? 0} unattended ·{" "}
+                    {workspace.data?.kpis.overdueFollowUps ?? 0} overdue ·{" "}
+                    {workspace.data?.kpis.followUpsToday ?? 0} due today ·{" "}
+                    {workspace.data?.kpis.callsLoggedToday ?? 0} calls logged
+                  </Text>
+                  {(workspace.data?.queue.items ?? []).map((item) => (
+                    <View key={item.leadId} style={styles.queueRow}>
+                      <Pressable
+                        onPress={() =>
+                          navigation.navigate("LeadsTab", {
+                            screen: "LeadDetailScreen",
+                            params: { leadId: item.leadId },
+                          })
+                        }
+                      >
+                        <Text style={styles.link}>{item.name}</Text>
+                        <Text style={styles.body}>
+                          {item.reasonLabel} · {item.status}
+                        </Text>
+                      </Pressable>
+                      {item.phone ? (
+                        <Pressable onPress={() => void dialPhoneNumber(item.phone!)}>
+                          <Text style={styles.link}>Call</Text>
+                        </Pressable>
+                      ) : null}
+                    </View>
+                  ))}
+                </>
+              )}
+              <Text testID="workspace-targets" style={styles.body}>
+                {workspaceTargetText(workspace.data?.targets)}
               </Text>
             </>
           )}
