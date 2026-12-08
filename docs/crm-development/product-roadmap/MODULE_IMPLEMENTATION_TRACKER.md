@@ -1,7 +1,7 @@
 # Module Implementation Tracker
 
 **Baseline for new work:** `phase-2.1-consolidated-baseline` @ `4e6acdc`  
-**Next step:** Phase 3B is conditionally accepted for local development. D-3C-01 through D-3C-08 are approved. The hybrid design is documented and is waiting on provider capability verification (`phase-3c/34_FINAL_HYBRID_ARCHITECTURE_READINESS_REPORT.md`). Do not start Phase 3C.2. Do not connect Exotel.
+**Next step:** Phase 3B is conditionally accepted for local development. D-3C-01 through D-3C-08 are approved. D-3C-09 through D-3C-11 are pending. The Exotel verification protocol is ready (`phase-3c/40_PHASE_3C_1V_EXECUTION_APPROVAL_CHECKLIST.md`). Do not create an Exotel account, and do not start Phase 3C.2.
 
 Lead Management has a local implementation branch. Do not start another module from `main`.
 

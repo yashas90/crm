@@ -2,6 +2,8 @@
 
 Provisional. Not submitted for approval. Not migration 0074. Do not add a file under `packages/db/migrations` and do not edit `packages/db/src/schema/index.ts`.
 
+`contact_receipt_at` on the escalation row means the first authenticated qualifying read, not an inbox arrival. `telephony_provider_events.received_at` stays an untrusted callback time. A lost connect response must not fill `provider_call_sid` from a `From`/`To` search. Which columns depend on unverified provider behavior is listed in `35_PROVIDER_VERIFICATION_PROTOCOL.md`. The SQL below is unchanged and still not approvable.
+
 Journal idx 73 remains `0073_lead_follow_up_exceptions`. The next hand-written tag would be `0074_assignment_escalation`. Phase 3C.1V must confirm the unverified Exotel reads in `26_EXOTEL_CAPABILITY_AND_PROVENANCE_REVIEW.md` before anyone treats this SQL as an approval candidate. The forced-null verification check from `19_EXACT_SCHEMA_APPROVAL_CANDIDATE.md` is withdrawn because it would make the hybrid channel impossible. The lifecycle checks below replace it.
 
 No existing rows are updated. `enabled` defaults false. No backfill. `CREATE TABLE` locks only the new names. `assignee_id`, `actor_id`, and `escalation_manager_id` have no user foreign key, matching follow-up exceptions, so user delete is not blocked. `lead_id` is `ON DELETE RESTRICT`. Leads are soft-deleted.

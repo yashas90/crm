@@ -46,7 +46,7 @@ Record of durable decisions. Prefer amending this file over rediscovering tribal
 ## ADR-010 — Hybrid verified calling, not accepted
 
 **Status:** Proposed. Waiting on provider capability verification.  
-**Decision:** Not accepted. D-3C-08 keeps `call_records` as operational history and adds a separate evidence path. The provisional tables are in `phase-3c/30_REVISED_EXACT_SCHEMA_APPROVAL_CANDIDATE.md`. Exotel is the evaluation candidate only. No account is connected. Do not apply the SQL until sandbox results exist and management approves the migration separately.
+**Decision:** Not accepted. D-3C-08 keeps `call_records` as operational history and adds a separate evidence path. The provisional tables are in `phase-3c/30_REVISED_EXACT_SCHEMA_APPROVAL_CANDIDATE.md`. Verified receipt is the first authenticated qualifying read. A lost Call SID is not recovered from a From/To search. The verification protocol is `phase-3c/35_PROVIDER_VERIFICATION_PROTOCOL.md`. No account is connected. Do not apply the SQL until that protocol has been authorized, executed, and the migration is approved separately.
 
 ## ADR-009 — Assignment escalation, not accepted
 

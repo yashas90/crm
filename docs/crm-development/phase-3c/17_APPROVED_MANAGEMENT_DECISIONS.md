@@ -15,4 +15,4 @@ Approved on 2026-12-08. These seven decisions are closed. They are not open ques
 
 The earlier recommendations in `14_MANAGEMENT_DECISION_REGISTER.md` are historical. Where they differ, this file wins.
 
-D-3C-01 through D-3C-07 do not by themselves make `call_records` trustworthy. D-3C-08 adds a separate channel. `18_CONTACT_EVENT_PROVENANCE_AND_EPISODE_BINDING.md` still records that the current log cannot prove a call. `26_EXOTEL_CAPABILITY_AND_PROVENANCE_REVIEW.md` records what Exotel's documentation does and does not establish.
+D-3C-01 through D-3C-07 do not by themselves make `call_records` trustworthy. D-3C-08 adds a separate channel. D-3C-09, D-3C-10, and D-3C-11 are not in this file. They remain pending in `14_MANAGEMENT_DECISION_REGISTER.md`.

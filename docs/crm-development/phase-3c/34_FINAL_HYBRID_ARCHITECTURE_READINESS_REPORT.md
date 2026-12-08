@@ -1,6 +1,8 @@
 # Hybrid architecture readiness
 
-Classification: **PHASE 3C HYBRID ARCHITECTURE FINALIZED — PROVIDER CAPABILITY VERIFICATION REQUIRED**
+Historical classification: PHASE 3C HYBRID ARCHITECTURE FINALIZED — PROVIDER CAPABILITY VERIFICATION REQUIRED.
+
+Current preparation status: **PHASE 3C.1V VERIFICATION PROTOCOL READY — CONTROLLED PROVIDER TEST AUTHORIZATION REQUIRED**. See `35_PROVIDER_VERIFICATION_PROTOCOL.md`. The schema is still not approved. Receipt backdating and automatic Sid attachment are withdrawn.
 
 D-3C-01 through D-3C-07 stay as approved in `17_APPROVED_MANAGEMENT_DECISIONS.md`. D-3C-08, the hybrid channel, is recorded there as well. The schema in `30_REVISED_EXACT_SCHEMA_APPROVAL_CANDIDATE.md` is provisional. It is not approved and it is not migration 0074.
 

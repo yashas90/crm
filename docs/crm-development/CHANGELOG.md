@@ -1,5 +1,20 @@
 # CRM Development Changelog
 
+## 2026-12-08 — Exotel verification protocol
+
+Branch: `phase-3c-lead-escalation`.
+
+### Recorded
+
+- Exotel's testing guide says there is no separate sandbox. A trial on the production API is the minimum later test, and it is not authorized.
+- Verified receipt is the first authenticated qualifying read. An earlier callback is not backdated into that receipt.
+- A From/To/time search does not attach a lost Call SID.
+- The attempt cap in the protocol is 12. No account was created.
+
+### Not done
+
+- No harness, credential, call, schema file, or migration.
+
 ## 2026-12-08 — Hybrid calling architecture
 
 Branch: `phase-3c-lead-escalation`.

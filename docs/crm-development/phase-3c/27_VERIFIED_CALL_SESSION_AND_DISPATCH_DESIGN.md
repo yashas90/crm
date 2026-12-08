@@ -14,7 +14,7 @@ The server allocates the id. The row stores organization, lead, actor, `assignme
 
 The provider call runs outside any database transaction. The claim transaction sets `dispatching` only from `authorized`, only before expiry, and only when the locked lead still has the same episode and owner. A second claim updates zero rows.
 
-There is no documented Exotel idempotency key. A timeout or a lost body becomes `unknown`. The worker must not call connect again. Recovery lists calls for that From, To, and a tight `DateCreated` window, which the v1 bulk API documents. Exactly one unbound `Sid` may be attached. Zero or more than one leaves `unknown`. An administrator may later attach a `Sid` only after an authenticated read matches the session numbers. Nobody dials again as part of recovery.
+There is no documented Exotel idempotency key. A timeout or a lost body becomes `unknown`. The worker must not call connect again. A unique `From`, `To`, and `DateCreated` hit is not session identity, including when two calls share those numbers. Automatic attachment is withdrawn. See `38_PROVIDER_DISPATCH_CORRELATION_AND_RECOVERY.md`. An authorized recovery may attach a `Sid` only when an authenticated read shows a correlation value that was stored on that one session before the call. Nobody dials again as part of recovery.
 
 If the callback arrives before `Call.Sid` is stored, the inbox keeps it, keyed by the provider `CallSid`. It does not resolve a timer. Binding happens when the connect response, or the recovery rule above, stores the same `Sid` on the session, and a subsequent authenticated read matches From, To, and account.
 

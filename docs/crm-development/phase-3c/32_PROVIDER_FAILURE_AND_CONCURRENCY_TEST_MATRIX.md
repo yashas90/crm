@@ -25,7 +25,7 @@ PostgreSQL races use two connections, the real service functions, a gate, and `p
 | Leg `failed` | Fake GET | `technical_failure`. No evidence |
 | Machine or not sure | Fake GET | No evidence |
 | Same-user reassignment, delayed E1 evidence | `assignLead` | New episode. E1 evidence does not resolve it |
-| Inbox before `due_at`, GET after | Lead lock | Receipt stays the inbox time. Classification uses the unconfirmed equality rule only after management confirms it |
+| Inbox before `due_at`, GET after | Lead lock | Inbox time is kept and is not the receipt. Receipt is the authenticated read. A forged early callback does not make a late GET timely |
 | Evidence versus job | Both | One evidence row. Notification only if the job commits first and the receipt is not timely |
 | Two workers, one episode | Escalation update | One notification |
 | Notification insert throws | One transaction | `escalated_at` null |

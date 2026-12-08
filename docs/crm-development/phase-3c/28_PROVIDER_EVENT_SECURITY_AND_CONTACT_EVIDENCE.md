@@ -13,7 +13,7 @@
 | Authenticated `GET` of `Call.Sid` | Trusted to describe that call when the account, From, and To match the session |
 | `Call.Sid` | Correlation only after that GET |
 | Customer-leg status on that GET | Trusted for eligibility under the matrix below |
-| Inbox `received_at` | Trusted as the server's first receipt of those bytes, using `clock_timestamp()` at insert. It becomes the contact receipt only after the GET confirms the same `CallSid`, account, and customer-leg status |
+| Inbox `received_at` | Untrusted callback arrival time. It is kept and is not the verified contact receipt. Matching account, From, To, `CallSid`, and status does not authenticate the earlier POST |
 | Database commit | Trusted as durability |
 | Escalation job | Trusted to apply the stored receipt to the stored episode. It does not invent evidence |
 
@@ -41,7 +41,7 @@ Eligible only when the authenticated read matches the session and leg 2 was actu
 
 ## Receipt
 
-`contact_receipt_at` is set once. If an inbox row for that `CallSid` already exists and the GET confirms it, the receipt is that inbox `received_at`. If there was no inbox row, the receipt is `clock_timestamp()` when the GET result is first stored. Provider `DateUpdated` and any client time are not the receipt. A later retry does not overwrite it. Processing time is a different column.
+`contact_receipt_at` is the first time an authenticated read returns a qualifying customer-leg outcome for that session. It is `clock_timestamp()` at that persistence, and a later read does not replace it. Inbox `received_at`, provider `DateUpdated`, and client times stay separate and do not backdate it. The decision table is `37_TRUSTED_RECEIPT_TIMESTAMP_CORRECTION.md`.
 
 Proposed comparison, not approved: receipt strictly before `due_at` is timely; receipt equal to or after `due_at` is late. Equality needs an explicit management confirmation before implementation. If a notification already exists and the receipt is timely, the classification becomes `timely_processed_late` and the notification stays.
 
