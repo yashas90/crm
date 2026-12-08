@@ -1,5 +1,19 @@
 # CRM Development Changelog
 
+## 2026-12-08 — Phase 6 site visit management
+
+Branch: `phase-6-site-visit-management`.
+
+### Recorded
+
+- Manual confirmation uses the existing `confirmed_by_client` flag. Scheduling, reminders, and calendar export do not set it.
+- Visit lists, the calendar, the sales workspace, and mobile visit detail reuse the current visit APIs. Completed visits remain the only visits that count toward individual targets.
+- Booking conversion, new customer messaging, and a new visit status were not added.
+
+### Not done
+
+- No schema change, no production deploy, no remote push, and no Phase 7 work.
+
 ## 2026-12-08 — Phase 5 simplified developers and projects
 
 Branch: `phase-5-projects-developers`.

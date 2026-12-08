@@ -91,7 +91,17 @@ export function VisitDetailSlideOver({
       description={`${v.visitDate} · ${formatVisitTime(v.visitTime)} · ${v.duration} min`}
       footer={
         <div className="flex flex-wrap gap-2">
-          {v.status === "scheduled" ? (
+          {(v.status === "scheduled" || v.status === "reminder_sent") && !v.confirmedByClient ? (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => void updateVisit.mutateAsync({ id: v.id, payload: { confirm: true } })}
+              disabled={updateVisit.isPending}
+            >
+              Confirm visit
+            </Button>
+          ) : null}
+          {v.status === "scheduled" || v.status === "reminder_sent" ? (
             <Button
               size="sm"
               onClick={() => void handleMarkComplete()}

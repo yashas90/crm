@@ -153,6 +153,19 @@ export function VisitDetailSheet({ visit, visible, onClose, onCompleted }: Visit
           </View>
 
           <View style={styles.actions}>
+            {(visit.status === "scheduled" || visit.status === "reminder_sent") &&
+            !visit.confirmedByClient ? (
+              <Pressable
+                style={styles.secondaryBtn}
+                onPress={() =>
+                  void updateVisit
+                    .mutateAsync({ id: visit.id, payload: { confirm: true } })
+                    .then(onClose)
+                }
+              >
+                <Text style={styles.secondaryBtnText}>Confirm visit</Text>
+              </Pressable>
+            ) : null}
             {visit.status === "scheduled" ? (
               <Pressable style={styles.primaryBtn} onPress={() => setCompleteSheetOpen(true)}>
                 <Text style={styles.primaryBtnText}>Mark complete</Text>

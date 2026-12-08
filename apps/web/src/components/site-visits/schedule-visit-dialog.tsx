@@ -58,7 +58,7 @@ export function ScheduleVisitDialog({
   const createVisit = useCreateSiteVisit();
   const { data: leadsData } = useLeads({ pageSize: "100" }, { enabled: open });
   const { data: projects } = useProjects({ availability: true });
-  const { data: users } = useUsers();
+  const { data: users } = useUsers(undefined, { enabled: open && isManager });
 
   const [leadId, setLeadId] = useState(defaultLeadId ?? "");
   const [projectId, setProjectId] = useState("");
@@ -259,7 +259,9 @@ export function ScheduleVisitDialog({
                   <option value="">No project</option>
                   {(projects ?? []).map((project) => (
                     <option key={project.id} value={project.id}>
-                      {project.name}
+                      {project.builderName?.trim()
+                        ? `${project.builderName} · ${project.name}`
+                        : project.name}
                     </option>
                   ))}
                 </select>

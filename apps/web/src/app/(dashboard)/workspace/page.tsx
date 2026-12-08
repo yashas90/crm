@@ -69,6 +69,18 @@ type Workspace = {
     pageSize: number;
   };
   followUps: { leadId: string; leadCode: string; name: string; status: string; at: string }[];
+  visitOps?: {
+    todayScheduled: number;
+    upcoming: number;
+    pendingConfirmation: number;
+    completedToday: number;
+    completedMonth: number;
+    missed: number;
+    cancelled: number;
+    rescheduled: number;
+    upcomingWeekend: number;
+    needsFollowUp: number;
+  };
   visits: {
     id: string;
     leadId: string;
@@ -439,6 +451,15 @@ export default function SalesWorkspacePage() {
                 <p className="text-muted-foreground">
                   Customer confirmation stays manual. This list does not confirm a visit.
                 </p>
+                {data.visitOps ? (
+                  <p>
+                    Today {data.visitOps.todayScheduled} scheduled ·{" "}
+                    {data.visitOps.pendingConfirmation} awaiting confirmation ·{" "}
+                    {data.visitOps.completedToday} completed · {data.visitOps.missed} missed this
+                    month · {data.visitOps.needsFollowUp} need a follow-up ·{" "}
+                    {data.visitOps.upcomingWeekend} upcoming weekend
+                  </p>
+                ) : null}
                 {data.visits.length === 0 ? (
                   <p className="text-muted-foreground">No visits in the next two weeks.</p>
                 ) : (

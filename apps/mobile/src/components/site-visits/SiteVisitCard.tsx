@@ -38,6 +38,10 @@ export const SiteVisitCard = memo(function SiteVisitCard({
         </View>
       </View>
       <Text style={styles.leadName}>{visitLeadName(visit)}</Text>
+      {visit.confirmedByClient === false &&
+      (visit.status === "scheduled" || visit.status === "reminder_sent") ? (
+        <Text style={styles.meta}>Confirmation pending</Text>
+      ) : null}
       <Text style={styles.meta} numberOfLines={2}>
         {visitLocation(visit)}
         {showAgent && visit.agent?.name ? ` · ${visit.agent.name}` : ""}

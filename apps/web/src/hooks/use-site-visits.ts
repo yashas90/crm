@@ -45,6 +45,7 @@ export type SiteVisit = {
   agentNotes?: string | null;
   googleCalendarEventId: string | null;
   propertyLabel: string | null;
+  confirmedByClient?: boolean;
   reminderSent: boolean;
   remindersSent: Array<{ tierMinutes: number; sentAt: string }>;
   createdAt: string;
@@ -68,6 +69,26 @@ export type SiteVisitDashboardSummary = {
   completed: number;
   cancelled: number;
   missed: number;
+  pendingConfirmation?: number;
+  confirmed?: number;
+  rescheduled?: number;
+  upcomingWeekend?: number;
+};
+
+export type VisitOperations = {
+  denominator: string;
+  total: number;
+  completed: number;
+  cancelled: number;
+  noShow: number;
+  rescheduled: number;
+  completionRate: number | null;
+  cancellationRate: number | null;
+  noShowRate: number | null;
+  completedByAgent: Array<{ id: string; visits: number }>;
+  completedByProject: Array<{ id: string; visits: number }>;
+  repeatCustomerLeads: number;
+  bookingConversion: null;
 };
 
 export type SiteVisitsListParams = {
@@ -124,12 +145,25 @@ export function useTodaySiteVisits(agentId?: string) {
   });
 }
 
-export function useSiteVisitsCalendar(dateFrom: string, dateTo: string, agentId?: string) {
+export function useSiteVisitsCalendar(
+  dateFrom: string,
+  dateTo: string,
+  agentId?: string,
+  filters?: { projectId?: string; status?: string },
+) {
   return useQuery({
-    queryKey: ["site-visits", "calendar", dateFrom, dateTo, agentId ?? "all"],
+    queryKey: [
+      "site-visits",
+      "calendar",
+      dateFrom,
+      dateTo,
+      agentId ?? "all",
+      filters?.projectId ?? null,
+      filters?.status ?? null,
+    ],
     queryFn: () =>
       apiGet<{ dates: Record<string, SiteVisit[]>; total: number }>(
-        `/api/site-visits/calendar${buildQuery({ dateFrom, dateTo, agentId })}`,
+        `/api/site-visits/calendar${buildQuery({ dateFrom, dateTo, agentId, ...filters })}`,
       ),
     enabled: Boolean(dateFrom && dateTo),
     staleTime: 30_000,
@@ -172,6 +206,24 @@ export function useSiteVisitSummary(agentId?: string) {
     queryFn: () => apiGet<SiteVisitDashboardSummary>(`/api/site-visits/summary${qs}`),
     staleTime: 30_000,
     meta: { errorContext: "site visit summary", suppressErrorToast: true },
+  });
+}
+
+export function useVisitOperations(params: {
+  dateFrom: string;
+  dateTo: string;
+  agentId?: string;
+  projectId?: string;
+}) {
+  const search = new URLSearchParams({ dateFrom: params.dateFrom, dateTo: params.dateTo });
+  if (params.agentId) search.set("agentId", params.agentId);
+  if (params.projectId) search.set("projectId", params.projectId);
+  const query = search.toString();
+  return useQuery({
+    queryKey: ["site-visits", "analytics", query],
+    queryFn: () => apiGet<VisitOperations>(`/api/site-visits/analytics?${query}`),
+    staleTime: 30_000,
+    meta: { errorContext: "visit analytics", suppressErrorToast: true },
   });
 }
 

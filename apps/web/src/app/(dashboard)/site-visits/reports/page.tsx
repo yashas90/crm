@@ -46,7 +46,7 @@ export default function SiteVisitReportsPage() {
             <Stat label="Visits" value={String(report.total)} />
             <Stat label="Avg duration" value={`${report.avgDurationMinutes} min`} />
             <Stat label="Avg stars" value={report.avgStars} />
-            <Stat label="Visits to won" value={report.conversionPercent} />
+            <Stat label="Outcome deal closed" value={report.conversionPercent} />
             <Stat label="No-show rate" value={report.noShowRate} />
             <Stat label="Completed" value={String(report.completed)} />
           </div>

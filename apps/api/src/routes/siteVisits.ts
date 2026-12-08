@@ -4,9 +4,14 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { AUDIT_ACTIONS } from "../lib/auditActions.js";
 import { maskLeadContactFields } from "../lib/leadMasking.js";
-import { listPaginationSchema } from "../lib/pagination.js";
+import { LIST_PAGE_SIZE_MAX, listPaginationSchema } from "../lib/pagination.js";
 import { canEditLead } from "../lib/permissions.js";
 import { jsonError, jsonOk } from "../lib/response.js";
+import {
+  VisitChangeError,
+  resolveVisitAgentScope,
+  summarizeVisitOperations,
+} from "../lib/siteVisitPhase6.js";
 import { SiteVisitOverlapError, SiteVisitProjectRequiredError } from "../lib/siteVisitTime.js";
 import { validate } from "../lib/validate.js";
 import type { AuthUser } from "../middleware/auth.js";
@@ -83,6 +88,7 @@ const updateSiteVisitSchema = z.object({
   visitTime: visitTimeSchema.optional(),
   duration: z.number().int().min(15).max(480).optional(),
   status: visitStatusEnum.optional(),
+  confirm: z.literal(true).optional(),
   outcome: z
     .enum([
       "very_interested",
@@ -109,6 +115,7 @@ const listSiteVisitsSchema = listPaginationSchema.extend({
   leadId: z.string().uuid().optional(),
   projectId: z.string().uuid().optional(),
   status: visitStatusEnum.optional(),
+  confirmation: z.enum(["pending", "confirmed"]).optional(),
   date: z
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/)
@@ -133,20 +140,32 @@ const calendarSchema = z.object({
     .regex(/^\d{4}-\d{2}-\d{2}$/)
     .optional(),
   agentId: z.string().uuid().optional(),
+  projectId: z.string().uuid().optional(),
+  status: visitStatusEnum.optional(),
 });
 
 function defaultCalendarMonthRange(now = new Date()) {
-  const dateFrom = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
-  const dateTo = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 0));
+  const key = getIstDateKey(now);
+  const [year, month] = key.split("-").map(Number);
+  const last = new Date(Date.UTC(year ?? 1970, month ?? 1, 0)).getUTCDate();
+  const mm = String(month ?? 1).padStart(2, "0");
   return {
-    dateFrom: dateFrom.toISOString().slice(0, 10),
-    dateTo: dateTo.toISOString().slice(0, 10),
+    dateFrom: `${year}-${mm}-01`,
+    dateTo: `${year}-${mm}-${String(last).padStart(2, "0")}`,
   };
 }
 
-function resolveAgentFilter(authUser: AuthUser, agentId?: string) {
-  if (authUser.role === "agent") return authUser.id;
-  return agentId;
+async function visitListScope(authUser: AuthUser, requestedAgentId?: string) {
+  const teamAgentIds =
+    authUser.role === "manager"
+      ? await siteVisitTrackingService.teamAgentIds(authUser.id)
+      : undefined;
+  return resolveVisitAgentScope({
+    role: authUser.role,
+    viewerId: authUser.id,
+    requestedAgentId,
+    teamAgentIds,
+  });
 }
 
 function normalizeOptionalUrl(value: string | null | undefined) {
@@ -187,8 +206,11 @@ function resolveAutomationEvent(
 
 siteVisitsRoutes.get("/summary", async (c) => {
   const authUser = c.get("authUser") as AuthUser;
-  const agentId = resolveAgentFilter(authUser, c.req.query("agentId"));
-  const data = await siteVisitService.dashboardSummary(agentId);
+  const scope = await visitListScope(authUser, c.req.query("agentId"));
+  if ("forbidden" in scope && scope.forbidden) {
+    return jsonError(c, "FORBIDDEN", "Not allowed to view these visits", 403);
+  }
+  const data = await siteVisitService.dashboardSummary(scope);
   return jsonOk(c, data);
 });
 
@@ -199,12 +221,18 @@ siteVisitsRoutes.get("/calendar", async (c) => {
     return jsonError(c, "VALIDATION_ERROR", "Invalid query", 400, parsed.error.flatten());
   }
 
-  const agentId = resolveAgentFilter(authUser, parsed.data.agentId);
+  const scope = await visitListScope(authUser, parsed.data.agentId);
+  if ("forbidden" in scope && scope.forbidden) {
+    return jsonError(c, "FORBIDDEN", "Not allowed to view these visits", 403);
+  }
   const defaults = defaultCalendarMonthRange();
   const data = await siteVisitService.calendar({
     dateFrom: parsed.data.dateFrom ?? defaults.dateFrom,
     dateTo: parsed.data.dateTo ?? defaults.dateTo,
-    agentId,
+    agentId: scope.agentId,
+    agentIds: scope.agentIds,
+    projectId: parsed.data.projectId,
+    status: parsed.data.status,
   });
 
   if (authUser.role === "admin" || authUser.role === "agent") {
@@ -231,9 +259,13 @@ siteVisitsRoutes.get("/today", async (c) => {
     });
   }
 
-  const agentId = queryAgentId;
+  const scope = await visitListScope(authUser, queryAgentId);
+  if ("forbidden" in scope && scope.forbidden) {
+    return jsonError(c, "FORBIDDEN", "Not allowed to view these visits", 403);
+  }
   const data = await siteVisitService.list({
-    agentId,
+    agentId: scope.agentId,
+    agentIds: scope.agentIds,
     date: today,
     pageSize: 500,
   });
@@ -250,14 +282,55 @@ siteVisitsRoutes.get("/", async (c) => {
     return jsonError(c, "VALIDATION_ERROR", "Invalid query", 400, parsed.error.flatten());
   }
 
-  const params = { ...parsed.data };
-  params.agentId = resolveAgentFilter(authUser, params.agentId);
+  const scope = await visitListScope(authUser, parsed.data.agentId);
+  if ("forbidden" in scope && scope.forbidden) {
+    return jsonError(c, "FORBIDDEN", "Not allowed to view these visits", 403);
+  }
+  const params = {
+    ...parsed.data,
+    agentId: scope.agentId,
+    agentIds: scope.agentIds,
+  };
 
   const data = await siteVisitService.list(params);
   return jsonOk(c, {
     ...data,
     items: data.items.map((item) => maskVisitLeadPhones(authUser, item)),
   });
+});
+
+siteVisitsRoutes.get("/analytics", async (c) => {
+  const authUser = c.get("authUser") as AuthUser;
+  const parsed = calendarSchema.safeParse(c.req.query());
+  if (!parsed.success) {
+    return jsonError(c, "VALIDATION_ERROR", "Invalid query", 400, parsed.error.flatten());
+  }
+  const scope = await visitListScope(authUser, parsed.data.agentId);
+  if ("forbidden" in scope && scope.forbidden) {
+    return jsonError(c, "FORBIDDEN", "Not allowed to view these visits", 403);
+  }
+  const defaults = defaultCalendarMonthRange();
+  const data = await siteVisitService.list({
+    agentId: scope.agentId,
+    agentIds: scope.agentIds,
+    projectId: parsed.data.projectId,
+    status: parsed.data.status,
+    dateFrom: parsed.data.dateFrom ?? defaults.dateFrom,
+    dateTo: parsed.data.dateTo ?? defaults.dateTo,
+    page: 1,
+    pageSize: LIST_PAGE_SIZE_MAX,
+  });
+  return jsonOk(
+    c,
+    summarizeVisitOperations(
+      data.items.map((visit) => ({
+        status: visit.status,
+        leadId: visit.leadId,
+        projectId: visit.projectId,
+        agentId: visit.agentId,
+      })),
+    ),
+  );
 });
 
 siteVisitsRoutes.get("/:id/whatsapp-links", async (c) => {
@@ -445,6 +518,9 @@ siteVisitsRoutes.patch(
       }
       if (err instanceof SiteVisitProjectRequiredError) {
         return jsonError(c, "VALIDATION_ERROR", err.message, 400);
+      }
+      if (err instanceof VisitChangeError) {
+        return jsonError(c, err.code, "That visit change is not allowed", 409);
       }
       throw err;
     }

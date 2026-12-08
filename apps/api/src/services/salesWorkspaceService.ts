@@ -233,6 +233,7 @@ export async function getSalesWorkspace(db: Database, user: AuthUser, query: Wor
     notificationResult,
     escalationResult,
     teamResult,
+    visitOpsResult,
   ] = await Promise.all([
     db.execute(sql`
       select
@@ -434,6 +435,60 @@ export async function getSalesWorkspace(db: Database, user: AuthUser, query: Wor
           limit 50
         `)
       : Promise.resolve([]),
+    db.execute(sql`
+      select
+        count(*) filter (
+          where sv.visit_date = ${day.dateKey}::date
+            and sv.status in ('scheduled', 'reminder_sent')
+        )::int as today_scheduled,
+        count(*) filter (
+          where sv.visit_date >= ${day.dateKey}::date
+            and sv.status in ('scheduled', 'reminder_sent')
+        )::int as upcoming,
+        count(*) filter (
+          where sv.visit_date >= ${day.dateKey}::date
+            and sv.status in ('scheduled', 'reminder_sent')
+            and sv.confirmed_by_client = false
+        )::int as pending_confirmation,
+        count(*) filter (
+          where sv.status = 'completed' and sv.visit_date = ${day.dateKey}::date
+        )::int as completed_today,
+        count(*) filter (
+          where sv.status = 'completed'
+            and sv.visit_date >= ${monthStart.toISOString().slice(0, 10)}::date
+            and sv.visit_date <= ${monthEnd.toISOString().slice(0, 10)}::date
+        )::int as completed_month,
+        count(*) filter (
+          where sv.status = 'no_show'
+            and sv.visit_date >= ${monthStart.toISOString().slice(0, 10)}::date
+            and sv.visit_date <= ${monthEnd.toISOString().slice(0, 10)}::date
+        )::int as missed,
+        count(*) filter (
+          where sv.status = 'cancelled'
+            and sv.visit_date >= ${monthStart.toISOString().slice(0, 10)}::date
+            and sv.visit_date <= ${monthEnd.toISOString().slice(0, 10)}::date
+        )::int as cancelled,
+        count(*) filter (
+          where sv.status = 'rescheduled'
+            and sv.visit_date >= ${monthStart.toISOString().slice(0, 10)}::date
+            and sv.visit_date <= ${monthEnd.toISOString().slice(0, 10)}::date
+        )::int as rescheduled,
+        count(*) filter (
+          where sv.visit_date >= ${day.dateKey}::date
+            and extract(dow from sv.visit_date) in (0, 6)
+            and sv.status in ('scheduled', 'reminder_sent')
+        )::int as upcoming_weekend,
+        count(*) filter (
+          where sv.status = 'completed'
+            and sv.visit_date >= ${monthStart.toISOString().slice(0, 10)}::date
+            and sv.visit_date <= ${monthEnd.toISOString().slice(0, 10)}::date
+            and l.next_followup_at is null
+        )::int as needs_follow_up
+      from site_visits sv
+      join leads l on l.id = sv.lead_id
+      where sv.org_id = ${SINGLE_TENANT_ORG_ID}::uuid
+        and sv.agent_id = any(${people})
+    `),
   ]);
 
   const counts = sqlRows(countsResult)[0] ?? {};
@@ -508,6 +563,18 @@ export async function getSalesWorkspace(db: Database, user: AuthUser, query: Wor
       status: text(row.lead_status),
       at: new Date(text(row.next_followup_at)).toISOString(),
     })),
+    visitOps: {
+      todayScheduled: num(sqlRows(visitOpsResult)[0]?.today_scheduled),
+      upcoming: num(sqlRows(visitOpsResult)[0]?.upcoming),
+      pendingConfirmation: num(sqlRows(visitOpsResult)[0]?.pending_confirmation),
+      completedToday: num(sqlRows(visitOpsResult)[0]?.completed_today),
+      completedMonth: num(sqlRows(visitOpsResult)[0]?.completed_month),
+      missed: num(sqlRows(visitOpsResult)[0]?.missed),
+      cancelled: num(sqlRows(visitOpsResult)[0]?.cancelled),
+      rescheduled: num(sqlRows(visitOpsResult)[0]?.rescheduled),
+      upcomingWeekend: num(sqlRows(visitOpsResult)[0]?.upcoming_weekend),
+      needsFollowUp: num(sqlRows(visitOpsResult)[0]?.needs_follow_up),
+    },
     visits: sqlRows(visitsResult).map((row) => ({
       id: text(row.id),
       leadId: text(row.lead_id),
@@ -600,6 +667,18 @@ function emptyPayload(
     },
     queue,
     followUps: [],
+    visitOps: {
+      todayScheduled: 0,
+      upcoming: 0,
+      pendingConfirmation: 0,
+      completedToday: 0,
+      completedMonth: 0,
+      missed: 0,
+      cancelled: 0,
+      rescheduled: 0,
+      upcomingWeekend: 0,
+      needsFollowUp: 0,
+    },
     visits: [],
     activity: [],
     notifications: [],

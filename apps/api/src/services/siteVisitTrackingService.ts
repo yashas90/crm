@@ -448,6 +448,13 @@ export const siteVisitTrackingService = {
   ) {
     const visit = await loadVisit(visitId);
     if (!visit) return null;
+    if (visit.status === "completed") {
+      return {
+        status: "completed" as const,
+        durationMinutes: visit.durationMinutes ?? 0,
+        outcome: visit.outcome,
+      };
+    }
     const now = new Date();
     const started = visit.checkinAt ?? visit.scheduledAt ?? now;
     const durationMinutes = Math.max(1, Math.round((now.getTime() - started.getTime()) / 60_000));

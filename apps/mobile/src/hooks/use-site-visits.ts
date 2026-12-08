@@ -31,6 +31,7 @@ export type SiteVisit = {
   visitTime: string;
   duration: number;
   status: SiteVisitStatus;
+  confirmedByClient?: boolean;
   notes: string | null;
   propertyAddress: string | null;
   meetingLocation?: string | null;

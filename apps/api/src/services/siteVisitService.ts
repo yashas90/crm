@@ -5,6 +5,7 @@ import { and, asc, count, desc, eq, gte, inArray, lte, ne, sql } from "drizzle-o
 import { SINGLE_TENANT_ORG_ID } from "../lib/constants.js";
 import { db } from "../lib/db.js";
 import { LIST_PAGE_SIZE_MAX, boundPageSize } from "../lib/pagination.js";
+import { VisitChangeError, planVisitChange } from "../lib/siteVisitPhase6.js";
 import { generateSiteVisitPublicToken } from "../lib/siteVisitPublicToken.js";
 import {
   DAY_OF_8AM_TIER,
@@ -79,13 +80,16 @@ export interface UpdateSiteVisitInput {
   outcomeNote?: string | null;
   confirmedByClient?: boolean;
   confirmedByClientAt?: Date | null;
+  confirm?: boolean;
 }
 
 export interface ListSiteVisitsParams {
   agentId?: string;
+  agentIds?: string[];
   leadId?: string;
   projectId?: string;
   status?: SiteVisitStatus;
+  confirmation?: "pending" | "confirmed";
   date?: string;
   dateFrom?: string;
   dateTo?: string;
@@ -301,7 +305,15 @@ function mapVisitRow(row: {
 function buildListConditions(params: ListSiteVisitsParams) {
   const conditions = [eq(siteVisits.orgId, SINGLE_TENANT_ORG_ID)];
 
-  if (params.agentId) conditions.push(eq(siteVisits.agentId, params.agentId));
+  if (params.agentIds) conditions.push(inArray(siteVisits.agentId, params.agentIds));
+  else if (params.agentId) conditions.push(eq(siteVisits.agentId, params.agentId));
+  if (params.confirmation === "pending") {
+    conditions.push(eq(siteVisits.confirmedByClient, false));
+    conditions.push(inArray(siteVisits.status, ["scheduled", "reminder_sent"]));
+  }
+  if (params.confirmation === "confirmed") {
+    conditions.push(eq(siteVisits.confirmedByClient, true));
+  }
   if (params.leadId) conditions.push(eq(siteVisits.leadId, params.leadId));
   if (params.projectId) conditions.push(eq(siteVisits.projectId, params.projectId));
   if (params.status) conditions.push(eq(siteVisits.status, params.status));
@@ -357,6 +369,14 @@ async function assertNoOverlap(
 
 export const siteVisitService = {
   async list(params: ListSiteVisitsParams) {
+    if (params.agentIds && params.agentIds.length === 0) {
+      return {
+        items: [],
+        page: params.page ?? 1,
+        pageSize: boundPageSize(params.pageSize),
+        total: 0,
+      };
+    }
     const page = params.page ?? 1;
     const pageSize = boundPageSize(params.pageSize);
     const offset = (page - 1) * pageSize;
@@ -408,9 +428,19 @@ export const siteVisitService = {
     });
   },
 
-  async calendar(params: { dateFrom: string; dateTo: string; agentId?: string }) {
+  async calendar(params: {
+    dateFrom: string;
+    dateTo: string;
+    agentId?: string;
+    agentIds?: string[];
+    projectId?: string;
+    status?: SiteVisitStatus;
+  }) {
     const result = await this.list({
       agentId: params.agentId,
+      agentIds: params.agentIds,
+      projectId: params.projectId,
+      status: params.status,
       dateFrom: params.dateFrom,
       dateTo: params.dateTo,
       page: 1,
@@ -529,6 +559,35 @@ export const siteVisitService = {
     const existing = await this.getById(id);
     if (!existing) return null;
 
+    const plan = planVisitChange(
+      { status: existing.status, confirmedByClient: existing.confirmedByClient },
+      input,
+    );
+    if (plan.kind === "idempotent") return existing;
+    if (plan.kind === "confirm") {
+      await db
+        .update(siteVisits)
+        .set({
+          confirmedByClient: true,
+          confirmedByClientAt: new Date(),
+          updatedAt: new Date(),
+        })
+        .where(eq(siteVisits.id, id));
+      return this.getById(id);
+    }
+    if (plan.kind === "remarks") {
+      await db
+        .update(siteVisits)
+        .set({
+          notes: input.notes !== undefined ? input.notes : existing.notes,
+          outcome: input.outcome !== undefined ? input.outcome : existing.outcome,
+          outcomeNote: input.outcomeNote !== undefined ? input.outcomeNote : existing.outcomeNote,
+          updatedAt: new Date(),
+        })
+        .where(eq(siteVisits.id, id));
+      return this.getById(id);
+    }
+
     const agentId = input.agentId ?? existing.agentId;
     const visitDate = input.visitDate ?? existing.visitDate;
     const visitTime = normalizeVisitTime(input.visitTime ?? existing.visitTime);
@@ -543,7 +602,7 @@ export const siteVisitService = {
       await assertNoOverlap(agentId, visitDate, visitTime, duration, id);
     }
 
-    const nextStatus = input.status ?? existing.status;
+    const nextStatus = plan.nextStatus;
     const nextProjectId = input.projectId !== undefined ? input.projectId : existing.projectId;
 
     if (nextStatus === "completed" && !nextProjectId) {
@@ -723,12 +782,37 @@ export const siteVisitService = {
     await this.markReminderTierSent(id, 30);
   },
 
-  async dashboardSummary(agentId?: string) {
+  async dashboardSummary(scope?: { agentId?: string; agentIds?: string[] }) {
     const today = getIstDateKey();
     const base = [eq(siteVisits.orgId, SINGLE_TENANT_ORG_ID)];
-    if (agentId) base.push(eq(siteVisits.agentId, agentId));
+    if (scope?.agentIds) {
+      if (scope.agentIds.length === 0) {
+        return {
+          today: 0,
+          upcoming: 0,
+          completed: 0,
+          cancelled: 0,
+          missed: 0,
+          pendingConfirmation: 0,
+          confirmed: 0,
+          rescheduled: 0,
+          upcomingWeekend: 0,
+        };
+      }
+      base.push(inArray(siteVisits.agentId, scope.agentIds));
+    } else if (scope?.agentId) base.push(eq(siteVisits.agentId, scope.agentId));
 
-    const [todayRow, upcomingRow, completedRow, cancelledRow, missedRow] = await Promise.all([
+    const [
+      todayRow,
+      upcomingRow,
+      completedRow,
+      cancelledRow,
+      missedRow,
+      pendingRow,
+      confirmedRow,
+      rescheduledRow,
+      weekendRow,
+    ] = await Promise.all([
       db
         .select({ total: count() })
         .from(siteVisits)
@@ -749,6 +833,43 @@ export const siteVisitService = {
         .select({ total: count() })
         .from(siteVisits)
         .where(and(...base, eq(siteVisits.status, "no_show"))),
+      db
+        .select({ total: count() })
+        .from(siteVisits)
+        .where(
+          and(
+            ...base,
+            eq(siteVisits.confirmedByClient, false),
+            inArray(siteVisits.status, ["scheduled", "reminder_sent"]),
+            gte(siteVisits.visitDate, today),
+          ),
+        ),
+      db
+        .select({ total: count() })
+        .from(siteVisits)
+        .where(
+          and(
+            ...base,
+            eq(siteVisits.confirmedByClient, true),
+            inArray(siteVisits.status, ["scheduled", "reminder_sent"]),
+            gte(siteVisits.visitDate, today),
+          ),
+        ),
+      db
+        .select({ total: count() })
+        .from(siteVisits)
+        .where(and(...base, eq(siteVisits.status, "rescheduled"))),
+      db
+        .select({ total: count() })
+        .from(siteVisits)
+        .where(
+          and(
+            ...base,
+            inArray(siteVisits.status, ["scheduled", "reminder_sent"]),
+            gte(siteVisits.visitDate, today),
+            sql`extract(dow from ${siteVisits.visitDate}) in (0, 6)`,
+          ),
+        ),
     ]);
 
     return {
@@ -757,6 +878,10 @@ export const siteVisitService = {
       completed: Number(completedRow[0]?.total ?? 0),
       cancelled: Number(cancelledRow[0]?.total ?? 0),
       missed: Number(missedRow[0]?.total ?? 0),
+      pendingConfirmation: Number(pendingRow[0]?.total ?? 0),
+      confirmed: Number(confirmedRow[0]?.total ?? 0),
+      rescheduled: Number(rescheduledRow[0]?.total ?? 0),
+      upcomingWeekend: Number(weekendRow[0]?.total ?? 0),
     };
   },
 };

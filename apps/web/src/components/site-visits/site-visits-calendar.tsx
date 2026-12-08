@@ -3,6 +3,7 @@
 import { ManagerVisitBoard } from "@/components/site-visits/manager-visit-board";
 import { ScheduleVisitDialog } from "@/components/site-visits/schedule-visit-dialog";
 import { VisitDetailSlideOver } from "@/components/site-visits/visit-detail-slide-over";
+import { useProjects } from "@/hooks/use-projects";
 import { useSession } from "@/hooks/use-session";
 import {
   type SiteVisit,
@@ -11,10 +12,12 @@ import {
   useSiteVisitSummary,
   useSiteVisitsCalendar,
   useUpdateSiteVisit,
+  useVisitOperations,
   visitStatusColor,
 } from "@/hooks/use-site-visits";
+import { useUsers } from "@/hooks/use-users";
 import { toast } from "@/lib/toast";
-import { parseVisitStartIst } from "@propninja/types/ist";
+import { getIstDateKey, parseVisitStartIst } from "@propninja/types/ist";
 import { Button } from "@propninja/ui/button";
 import { cn } from "@propninja/ui/lib/utils";
 import { endOfMonth, endOfWeek, format, startOfMonth, startOfWeek } from "date-fns";
@@ -66,14 +69,26 @@ function visitToEvent(visit: SiteVisit): CalendarEvent {
   };
 }
 
-type StatusTab = "all" | SiteVisitStatus | "today" | "upcoming" | "missed";
+type StatusTab =
+  | "all"
+  | SiteVisitStatus
+  | "today"
+  | "upcoming"
+  | "missed"
+  | "pending"
+  | "confirmed"
+  | "weekend";
 
 const SUMMARY_TABS: Array<{ id: StatusTab; label: string }> = [
+  { id: "pending", label: "Awaiting confirmation" },
   { id: "today", label: "Today" },
   { id: "upcoming", label: "Upcoming" },
   { id: "completed", label: "Completed" },
+  { id: "confirmed", label: "Confirmed" },
+  { id: "rescheduled", label: "Rescheduled" },
   { id: "cancelled", label: "Cancelled" },
   { id: "no_show", label: "Missed" },
+  { id: "weekend", label: "Weekend" },
 ];
 
 type SiteVisitsCalendarProps = {
@@ -87,6 +102,8 @@ export function SiteVisitsCalendar({ agentId, initialDate }: SiteVisitsCalendarP
   const [currentDate, setCurrentDate] = useState(initialDate ?? new Date());
   const [view, setView] = useState<View>("month");
   const [statusTab, setStatusTab] = useState<StatusTab>("all");
+  const [projectId, setProjectId] = useState("");
+  const [executiveId, setExecutiveId] = useState(agentId ?? "");
   const [selectedVisit, setSelectedVisit] = useState<SiteVisit | null>(null);
   const [scheduleOpen, setScheduleOpen] = useState(false);
 
@@ -99,19 +116,59 @@ export function SiteVisitsCalendar({ agentId, initialDate }: SiteVisitsCalendarP
       ? format(endOfMonth(currentDate), "yyyy-MM-dd")
       : format(endOfWeek(currentDate, { weekStartsOn: 1 }), "yyyy-MM-dd");
 
-  const calendarQuery = useSiteVisitsCalendar(rangeStart, rangeEnd, agentId);
-  const summaryQuery = useSiteVisitSummary(agentId);
+  const projects = useProjects({ availability: true });
+  const users = useUsers(undefined, { enabled: canManage });
+  const calendarQuery = useSiteVisitsCalendar(rangeStart, rangeEnd, executiveId || undefined, {
+    projectId: projectId || undefined,
+    status:
+      statusTab === "all" ||
+      statusTab === "today" ||
+      statusTab === "upcoming" ||
+      statusTab === "missed" ||
+      statusTab === "pending" ||
+      statusTab === "confirmed" ||
+      statusTab === "weekend"
+        ? undefined
+        : statusTab,
+  });
+  const summaryQuery = useSiteVisitSummary(executiveId || undefined);
+  const operations = useVisitOperations({
+    dateFrom: rangeStart,
+    dateTo: rangeEnd,
+    agentId: executiveId || undefined,
+    projectId: projectId || undefined,
+  });
   const updateVisit = useUpdateSiteVisit();
 
   const events = useMemo(() => {
     const visits = Object.values(calendarQuery.data?.dates ?? {}).flat();
-    const todayKey = format(new Date(), "yyyy-MM-dd");
+    const todayKey = getIstDateKey();
     return visits
       .filter((visit) => {
         if (statusTab === "all") return true;
         if (statusTab === "today") return visit.visitDate.slice(0, 10) === todayKey;
         if (statusTab === "upcoming")
-          return visit.status === "scheduled" && visit.visitDate.slice(0, 10) >= todayKey;
+          return (
+            (visit.status === "scheduled" || visit.status === "reminder_sent") &&
+            visit.visitDate.slice(0, 10) >= todayKey
+          );
+        if (statusTab === "pending") {
+          return (
+            !visit.confirmedByClient &&
+            (visit.status === "scheduled" || visit.status === "reminder_sent")
+          );
+        }
+        if (statusTab === "confirmed") {
+          return (
+            Boolean(visit.confirmedByClient) &&
+            (visit.status === "scheduled" || visit.status === "reminder_sent")
+          );
+        }
+        if (statusTab === "weekend") {
+          const [year, month, day] = visit.visitDate.slice(0, 10).split("-").map(Number);
+          const weekday = new Date(Date.UTC(year ?? 1970, (month ?? 1) - 1, day ?? 1)).getUTCDay();
+          return weekday === 0 || weekday === 6;
+        }
         if (statusTab === "missed") return visit.status === "no_show";
         return visit.status === statusTab;
       })
@@ -161,6 +218,43 @@ export function SiteVisitsCalendar({ agentId, initialDate }: SiteVisitsCalendarP
 
       {canManage ? <ManagerVisitBoard /> : null}
 
+      <div className="flex flex-wrap gap-3">
+        <label className="flex items-center gap-2 text-sm">
+          Project
+          <select
+            className="h-10 rounded-md border border-input bg-background px-3 text-sm"
+            value={projectId}
+            onChange={(event) => setProjectId(event.target.value)}
+          >
+            <option value="">All projects</option>
+            {(projects.data ?? []).map((project) => (
+              <option key={project.id} value={project.id}>
+                {project.builderName?.trim()
+                  ? `${project.builderName} · ${project.name}`
+                  : project.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        {canManage ? (
+          <label className="flex items-center gap-2 text-sm">
+            Executive
+            <select
+              className="h-10 rounded-md border border-input bg-background px-3 text-sm"
+              value={executiveId}
+              onChange={(event) => setExecutiveId(event.target.value)}
+            >
+              <option value="">All permitted</option>
+              {(users.data ?? []).map((person) => (
+                <option key={person.id} value={person.id}>
+                  {person.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
+      </div>
+
       <div className="flex flex-wrap gap-2">
         <button
           type="button"
@@ -176,17 +270,25 @@ export function SiteVisitsCalendar({ agentId, initialDate }: SiteVisitsCalendarP
         </button>
         {SUMMARY_TABS.map((tab) => {
           const count =
-            tab.id === "today"
-              ? summaryQuery.data?.today
-              : tab.id === "upcoming"
-                ? summaryQuery.data?.upcoming
-                : tab.id === "completed"
-                  ? summaryQuery.data?.completed
-                  : tab.id === "cancelled"
-                    ? summaryQuery.data?.cancelled
-                    : tab.id === "no_show"
-                      ? summaryQuery.data?.missed
-                      : undefined;
+            tab.id === "pending"
+              ? summaryQuery.data?.pendingConfirmation
+              : tab.id === "confirmed"
+                ? summaryQuery.data?.confirmed
+                : tab.id === "rescheduled"
+                  ? summaryQuery.data?.rescheduled
+                  : tab.id === "weekend"
+                    ? summaryQuery.data?.upcomingWeekend
+                    : tab.id === "today"
+                      ? summaryQuery.data?.today
+                      : tab.id === "upcoming"
+                        ? summaryQuery.data?.upcoming
+                        : tab.id === "completed"
+                          ? summaryQuery.data?.completed
+                          : tab.id === "cancelled"
+                            ? summaryQuery.data?.cancelled
+                            : tab.id === "no_show"
+                              ? summaryQuery.data?.missed
+                              : undefined;
           return (
             <button
               key={tab.id}
@@ -205,6 +307,56 @@ export function SiteVisitsCalendar({ agentId, initialDate }: SiteVisitsCalendarP
           );
         })}
       </div>
+
+      {operations.data ? (
+        <section className="space-y-1 rounded-xl border border-border bg-card p-4 text-sm">
+          <p>
+            This view counts {operations.data.total} visits. {operations.data.completed} completed (
+            {operations.data.completionRate == null
+              ? "—"
+              : `${Math.round(operations.data.completionRate * 100)}%`}
+            ), {operations.data.cancelled} cancelled (
+            {operations.data.cancellationRate == null
+              ? "—"
+              : `${Math.round(operations.data.cancellationRate * 100)}%`}
+            ), {operations.data.noShow} no-show, {operations.data.rescheduled} rescheduled.{" "}
+            {operations.data.repeatCustomerLeads} customers have more than one visit.{" "}
+            {operations.data.denominator}. Booking conversion is not calculated.
+          </p>
+          <p>
+            Completed by executive:{" "}
+            {operations.data.completedByAgent.length === 0
+              ? "none"
+              : operations.data.completedByAgent
+                  .map((row) => {
+                    const name = users.data?.find((person) => person.id === row.id)?.name;
+                    return `${name ?? "Executive"} ${row.visits}`;
+                  })
+                  .join(", ")}
+            . Completed by project:{" "}
+            {operations.data.completedByProject.length === 0
+              ? "none"
+              : operations.data.completedByProject
+                  .map((row) => {
+                    const project = projects.data?.find((item) => item.id === row.id);
+                    const name = project?.builderName?.trim()
+                      ? `${project.builderName} · ${project.name}`
+                      : (project?.name ?? "No project");
+                    return `${name} ${row.visits}`;
+                  })
+                  .join(", ")}
+            .
+          </p>
+          {canManage ? (
+            <p>
+              <Link className="underline" href="/settings/agent-targets">
+                Daily and monthly visit achievement
+              </Link>{" "}
+              uses each employee&apos;s configured target. Only completed visits count.
+            </p>
+          ) : null}
+        </section>
+      ) : null}
 
       <div className="flex flex-wrap gap-3 text-xs">
         {(
@@ -253,6 +405,12 @@ export function SiteVisitsCalendar({ agentId, initialDate }: SiteVisitsCalendarP
             date={currentDate}
             onNavigate={setCurrentDate}
             views={["month", "week", "day"]}
+            dayPropGetter={(date: Date) => {
+              const day = date.getDay();
+              if (day === 0 || day === 6) return { className: "bg-amber-50 dark:bg-amber-950/40" };
+              if (day === 1) return { className: "bg-slate-50 dark:bg-slate-900/50" };
+              return {};
+            }}
             popup
             resizable
             style={{ height: 600 }}

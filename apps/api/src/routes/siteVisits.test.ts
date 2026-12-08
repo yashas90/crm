@@ -5,6 +5,7 @@ const listToday = vi.fn();
 const list = vi.fn();
 const create = vi.fn();
 const getById = vi.fn();
+const teamAgentIds = vi.fn();
 
 vi.mock("../services/siteVisitService.js", () => ({
   siteVisitService: {
@@ -22,6 +23,7 @@ vi.mock("../services/siteVisitTrackingService.js", () => ({
   siteVisitTrackingService: {
     onScheduled: vi.fn(),
     managerCanAccess: vi.fn(),
+    teamAgentIds,
     checkIn: vi.fn(),
   },
 }));
@@ -109,6 +111,7 @@ describe("GET /api/site-visits", () => {
   });
 
   it("does not force a manager onto a single agent", async () => {
+    teamAgentIds.mockResolvedValue([agentUser.id, "00000000-0000-4000-8000-000000000002"]);
     list.mockResolvedValue({
       items: [{ id: "visit-1", lead: null }],
       total: 1,
@@ -125,6 +128,7 @@ describe("GET /api/site-visits", () => {
     expect(list).toHaveBeenCalledWith(
       expect.objectContaining({
         agentId: undefined,
+        agentIds: [agentUser.id, "00000000-0000-4000-8000-000000000002"],
       }),
     );
   });
