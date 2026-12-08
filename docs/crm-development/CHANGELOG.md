@@ -1,5 +1,19 @@
 # CRM Development Changelog
 
+## 2026-12-08 — Schema SQL integrity correction
+
+Branch: `phase-3c-1r-calling-privacy-remediation`.
+
+### Recorded
+
+- The unapplied candidate now allows the first escalation timestamp, keeps evidence append-only, and ties contact resolution to eligible evidence.
+- An evidence-aware call log must carry the issued session id. A legacy log without it stays Level 0.
+- Migration 0074 is not created.
+
+### Not done
+
+- No database execution, product change, or migration approval.
+
 ## 2026-12-08 — Phase 3C.1R conditional local acceptance
 
 Branch: `phase-3c-1r-calling-privacy-remediation` at `d346607`.

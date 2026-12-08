@@ -2,6 +2,24 @@
 
 The migration is still not approved. D-3C-13 is approved: only a positive-duration correlated outgoing row may stop the timer. Zero duration stays stored and ineligible. Option B is not an active alternative.
 
+## Correction after conditional 3C.1R acceptance
+
+The candidate in `60_EXACT_PERSONAL_SIM_SCHEMA_APPROVAL_CANDIDATE.md` replaces the earlier text. These are the defects that text still had:
+
+| Defect | Correction |
+|--------|------------|
+| `escalated_at` and `missing_manager_at` were immutable even when the old value was null | Write-once. The first null-to-timestamp update is allowed. A later change is not |
+| Evidence updates could change unprotected columns | Any update of `device_call_evidence` fails. A retry reads the committed row |
+| Contact and resolution could be combined independently | `contact_attempt` requires eligible evidence, a receipt, and `resolved_at` at or after that receipt. An evidence id requires `contact_attempt`. Reassignment, unassignment, and archival cannot later become contact |
+| A later session update could move the episode, destination, or device under existing evidence | Those authorization fields are immutable. Device id is write-once. Terminal states cannot return to `authorized` |
+| `escalated_at` was not required to be at or after `due_at` | The new check requires that. Delivery still cannot be cleared or pointed at a second inbox id. Inbox delete may set `notification_id` null |
+| Drizzle omitted constraints and indexes that SQL already named | The Drizzle block now uses those names. Triggers, `NOT VALID`, and concurrent index builds stay SQL-only |
+| One open session was treated as proof of the legacy call | The service must receive the issued session id. A missing id stays Level 0 |
+
+The earlier rows below remain the history of the previous correction. Where they say an old client is attached because one session is open, the table above replaces that rule.
+
+A late contact at or after `due_at` resolves the episode and is stored as `late`. D-3C-10 sends a notification only while the episode is unresolved, so the following poll does not send one. If the poll committed a notification first, the later contact does not send a second.
+
 | Defect | Revision | Future test | Limit that remains |
 |--------|----------|-------------|--------------------|
 | `enabled = false` required `activated_at` null, which erased the first activation | `activated_at` is set once. `disabled_at` is the latest disable. The check in `60` allows re-enable without clearing `activated_at`. A trigger rejects a later change to `activated_at` | Never enabled. Enable, disable, re-enable. A second disable keeps the original `activated_at` | Earlier disable instants are not separate rows. Only the first activation and the latest disable are stored |

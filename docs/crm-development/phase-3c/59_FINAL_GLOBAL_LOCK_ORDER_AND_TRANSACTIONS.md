@@ -16,3 +16,5 @@ Enable, disable, and schedule edit take `FOR UPDATE` on the schedule and do not 
 `started_at`, session `created_at`, and `contact_receipt_at` are `clock_timestamp()` after the locks they depend on. `escalated_at` is the clock after the job holds the schedule share and the escalation row. Recovery uses a new clock for `notification_delivered_at` only.
 
 No database lock is held while the dialer is open, and no network call runs inside the transaction. Phase 3B writers that do not insert a timer do not take the schedule lock. The future timer insert takes it first.
+
+Session organization, lead, actor, episode, destination, and the three deadlines do not change after insert. The device id may be set once. Evidence is inserted while the session is `authorized`, and the session is marked consumed only after that insert. A call row's session id, once set, cannot be cleared or moved. Migration lock steps and rollback SQL are in `60_EXACT_PERSONAL_SIM_SCHEMA_APPROVAL_CANDIDATE.md`. They are separate transactions. `ADD COLUMN` still takes `ACCESS EXCLUSIVE` until its own commit.

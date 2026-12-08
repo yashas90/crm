@@ -21,7 +21,8 @@ These are different questions.
 | Technical failure, any duration | 1, reason `technical_failure` | 0 | No | No | 0 |
 | Incoming, missed, rejected, unknown type | 1, matching reason, if the destination is the session destination | 0 | No | No | 0 |
 | Previous episode | 1, reason `previous_episode` | 1 only when duration is at least 1 and the session has no row yet | No | Only if that one row passes the 3-second filter | Same filter, once |
-| Manual disposition, then evidence | 1 if a log row qualified | 1 | Only if the evidence is eligible | The final mapped outcome | Once |
-| Evidence, then disposition | same row updated | 1 | Unchanged by the disposition | Disposition cannot add a second answered credit | Once |
+| Manual disposition carrying the issued session id, then evidence | 1 if a log row qualified | 1, same session id | Only if the evidence is eligible | The final mapped outcome | Once |
+| Manual disposition with no session id, then evidence | 1 if a log row qualified | Level 0 row plus one session row | Only the session row, and only if the evidence is eligible | Not merged. Cut over old auto-log clients before counting both | Each row under the existing filter |
+| Evidence, then a disposition carrying the same session id | 1 | That same row. The session id stays | Unchanged by the disposition | Disposition cannot add a second answered credit | Once |
 
 A mismatched personal number is rejected before insert.
