@@ -1,5 +1,20 @@
 # CRM Development Changelog
 
+## 2026-12-08 — Personal SIM local implementation
+
+Branch: `phase-3c-accelerated-implementation`.
+
+### Recorded
+
+- Migration 0074 was created from the approved candidate and applied only to the new disposable database `propninja_phase3c_migration_test` on `127.0.0.1:5434`.
+- The personal SIM session, evidence, and escalation services are implemented. Escalation stays off until an admin enables the schedule.
+- Web has an escalation settings page. Mobile can call the session and evidence endpoints. Physical Android tests were not run.
+
+### Not done
+
+- No production or staging deploy, no remote push, and no Phase 4 work.
+- Full regression and physical-device acceptance remain open.
+
 ## 2026-12-08 — Independent SQL review corrections
 
 Branch: `phase-3c-1r-calling-privacy-remediation`.
