@@ -1,5 +1,19 @@
 # CRM Development Changelog
 
+## 2026-12-08 — Phase 3C missing-manager blocker
+
+Branch: `phase-3c-accelerated-implementation`.
+
+### Recorded
+
+- Unresolved recovery delivery is rejected by the applied trigger with SQLSTATE `P0001`. The service still refuses that write.
+- Proposed migration 0075 is in the repository and is not applied or journaled. Migration 0074 was not changed.
+
+### Not done
+
+- No production or staging deploy, no remote push, and no Phase 4 work.
+- Delivery cannot be accepted until 0075 is approved and applied.
+
 ## 2026-12-08 — Phase 3C runtime and client integration
 
 Branch: `phase-3c-accelerated-implementation`.

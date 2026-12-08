@@ -9,6 +9,43 @@ Migration hash: `254f9dc620e40bb91832f155671db7ad8233e94be5d1e5a9c1caaeb407a4e95
 
 Phase 4 is not ready. Production, staging, remote push, merge, and EAS were not used.
 
+## Missing-manager blocker
+
+The conflict is a database trigger defect relative to D-3C-10. It is not incorrect service sequencing.
+
+The evaluation check already allows an unresolved delivered row with `notification_retry_at` null. The only update that reaches that row must clear the retry. `lead_assignment_escalations_guard` in applied migration 0074 rejects that update whenever the schedule is enabled and `resolved_at` is null, without looking at `notification_delivered_at`.
+
+Failing condition:
+
+```sql
+IF OLD.notification_retry_at IS NOT NULL
+   AND NEW.notification_retry_at IS NULL
+   AND NEW.resolved_at IS NULL
+   AND schedule_enabled = true THEN
+  RAISE EXCEPTION 'recovery retry cannot be cleared while escalation is enabled';
+END IF;
+```
+
+Live result on `127.0.0.1:5434/propninja_phase3c_migration_test`: SQLSTATE `P0001`, message `recovery retry cannot be cleared while escalation is enabled`. The transaction rolled back. Disabling the trigger was not attempted. Migration 0074 was not edited.
+
+The service keeps the schema-safe refusal: when a manager appears on an unresolved missing-manager row, it advances `notification_retry_at` and does not insert a notice. Removing that refusal before the trigger changes would abort the evaluation transaction.
+
+Proposed migration `packages/db/migrations/0075_missing_manager_recovery_delivery.sql` replaces the function and adds `AND NEW.notification_delivered_at IS NULL` to that condition. Clearing a retry with no notice, while unresolved and enabled, still fails. The file is not in the Drizzle journal and was not applied.
+
+`packages/db/src/personalSim.missingManagerDelivery.test.ts` was run after an identity check (database, `127.0.0.1`, port 5434, role `propninja_test_runner`, not superuser, no CREATEDB). Clearing a retry with no notice failed with `P0001` (passed). The delivery assertion failed with `recovery retry cannot be cleared while escalation is enabled`. That assertion stays red until 0075 is approved and applied.
+
+After approval, the service early return must be removed, and the delivery update must not rewrite `escalated_at` or `missing_manager_at` when they are already set.
+
+## Regression suites this pass
+
+API unit tests, excluding PostgreSQL, seed, and portal webhook files: 702 passed, 97 skipped, 3 failed in `leadService.counts.test.ts`. Those three expect one select and no `needsFollowUpReview` bucket. They are outside this trigger. Phase 3B PostgreSQL tests skipped because `DATABASE_URL` was the phase 3C database, not `propninja_phase3a_test`.
+
+Web unit tests: 90 passed, 1 failed. `LeadDetailPage` finds two `qualified` chips. That page was not part of this trigger correction.
+
+Formula, rank, call-outcome, duplicate, phone, age-out, and rate-limit unit tests: 48 passed.
+
+Not run: full monorepo, production builds, web TypeScript, mobile TypeScript, physical Android, and a new browser pass. Ports 3014 and 3018 were left stopped.
+
 ## Database safety
 
 Re-checked before the runtime suite and again before the browser seed:
@@ -88,7 +125,7 @@ Reviewed the new session, evidence, escalation, and notification path. Server re
 
 ## Remaining release blockers
 
-- Unresolved missing-manager recovery cannot be committed under the approved trigger. That needs a schema decision. It was not changed here.
+- Migration 0075 is required and is not applied. Unresolved missing-manager delivery still cannot commit.
 - Physical Android validation.
 - Browser save, manager, and sales-executive flows on a session cookie the page keeps.
 - The regression suites listed as not executed.

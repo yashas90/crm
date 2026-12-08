@@ -471,6 +471,9 @@ async function notifyEpisode(tx: Tx, episodeId: string, now: Date) {
       break;
     }
   }
+  // D-3C-10 delivery would clear notification_retry_at while the episode is still
+  // unresolved. Applied trigger lead_assignment_escalations_guard rejects that
+  // update with P0001. Advance the retry until proposed migration 0075 is approved.
   if (managerId && row.missingManagerAt && !row.resolvedAt && row.notificationRetryAt) {
     const delayMinutes = Math.min(60, 5 * 2 ** Math.max(0, row.notificationAttemptCount));
     const candidate = new Date(now.getTime() + delayMinutes * 60 * 1000);

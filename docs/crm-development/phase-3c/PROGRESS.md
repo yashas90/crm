@@ -1,7 +1,7 @@
 # Phase 3C progress
 
 - Current classification: PHASE 3C PARTIALLY COMPLETE — SPECIFIC REMAINING BLOCKERS. Phase 4 is not ready.
-- Runtime evidence is in `70_ACCELERATED_IMPLEMENTATION_REPORT.md`. Twelve service tests passed on `127.0.0.1:5434/propninja_phase3c_migration_test`. One failed: unresolved missing-manager delivery cannot clear `notification_retry_at` while escalation is enabled. Migration 0074 was not changed.
+- The missing-manager blocker is trigger `lead_assignment_escalations_guard`: clearing `notification_retry_at` while unresolved and enabled raises SQLSTATE `P0001` (`recovery retry cannot be cleared while escalation is enabled`). Proposed, unapplied migration `0075_missing_manager_recovery_delivery.sql` adds `AND NEW.notification_delivered_at IS NULL`. It is not in the journal. Migration 0074 was not changed. The delivery regression test stays red until that migration is approved and applied.
 - Browser: admin login and the escalation page were opened on local ports 3018 and 3014. The schedule form did not stay loaded because later cookie requests returned 401. Physical Android validation was not run.
 - Implementation branch: `phase-3c-1r-calling-privacy-remediation`, from `e235eb89558c56443146342a68e97810d1e49a56` on `phase-3c-lead-escalation`.
 - Phase 3B: conditionally accepted for local development. Not production acceptance.
