@@ -781,12 +781,15 @@ describe.skipIf(!isolated)("phase 3b concurrency A-Z", () => {
 
   it("S does not consume the round-robin cursor when creation rolls back", async () => {
     const { adminId, agentA, agentB } = await users();
+    const [lowest] = await sql<{ priority: number }[]>`
+      select coalesce(min(priority), 0) as priority from lead_assignment_rules
+    `;
     const [rule] = await db
       .insert(leadAssignmentRules)
       .values({
         orgId: SINGLE_TENANT_ORG_ID,
         name: "phase3b-cursor",
-        priority: -100,
+        priority: lowest!.priority - 1,
         strategy: "round_robin",
         assigneeIds: [agentA, agentB],
         conditions: { sources: ["phase3b-cursor"] },

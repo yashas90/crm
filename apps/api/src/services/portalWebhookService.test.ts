@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { leads, portalWebhooks } from "@propninja/db";
+import { leadActivities, leads, portalWebhooks } from "@propninja/db";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SINGLE_TENANT_ORG_ID } from "../lib/constants.js";
@@ -19,6 +19,8 @@ describe("portalWebhookService", () => {
   const service = createPortalWebhookService(db);
   let webhookToken: string;
   let webhookId: string;
+  let phoneLocal = "";
+  let phoneE164 = "";
 
   beforeEach(async ({ skip }) => {
     if (!hasDatabase) {
@@ -27,6 +29,8 @@ describe("portalWebhookService", () => {
     }
 
     resetRateLimitStoreForTests();
+    phoneLocal = `9${String(Date.now()).slice(-9)}`;
+    phoneE164 = `+91${phoneLocal}`;
     webhookToken = randomUUID();
     try {
       const [row] = await db
@@ -60,7 +64,15 @@ describe("portalWebhookService", () => {
       return;
     }
 
-    await db.delete(leads).where(eq(leads.phone, "+919988776655"));
+    const [created] = await db
+      .select({ id: leads.id })
+      .from(leads)
+      .where(eq(leads.phone, phoneE164))
+      .limit(1);
+    if (created) {
+      await db.delete(leadActivities).where(eq(leadActivities.leadId, created.id));
+      await db.delete(leads).where(eq(leads.id, created.id));
+    }
     if (webhookId) {
       await db.delete(portalWebhooks).where(eq(portalWebhooks.id, webhookId));
     }
@@ -78,7 +90,7 @@ describe("portalWebhookService", () => {
 
     const result = await service.ingestFromWebhook(webhook!, {
       sender_name: "Portal Lead",
-      sender_phone: "9988776655",
+      sender_phone: phoneLocal,
       sender_email: "portal@example.com",
       message: "Need callback",
       property_name: "Tower A",
@@ -89,8 +101,8 @@ describe("portalWebhookService", () => {
 
     const [lead] = await db.select().from(leads).where(eq(leads.id, result.leadId!)).limit(1);
     expect(lead?.firstName).toBe("Portal");
-    expect(lead?.phone).toBe("+919988776655");
-    expect(lead?.leadSource).toBe("99acres");
+    expect(lead?.phone).toBe(phoneE164);
+    expect(lead?.leadSource).toBe("99 Acres");
     expect(lead?.orgId).toBe(SINGLE_TENANT_ORG_ID);
   });
 
@@ -103,7 +115,7 @@ describe("portalWebhookService", () => {
     const webhook = await service.getByToken(webhookToken);
     const payload = {
       sender_name: "Portal Lead",
-      sender_phone: "9988776655",
+      sender_phone: phoneLocal,
       message: "First inquiry",
       property_name: "Tower A",
     };

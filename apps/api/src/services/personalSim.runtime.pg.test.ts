@@ -1,8 +1,11 @@
+import { createHash } from "node:crypto";
+import fs from "node:fs";
 import { callRecords, leadAssignmentEscalations, notifications } from "@propninja/db";
 import { eq, sql as query } from "drizzle-orm";
 import { Hono } from "hono";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { syncPersonalSimEscalations } from "../jobs/personalSimEscalationJob.js";
 import { SINGLE_TENANT_ORG_ID } from "../lib/constants.js";
 import { getDb } from "../lib/db.js";
 import type { AuthUser } from "../middleware/auth.js";
@@ -23,6 +26,7 @@ import {
 
 const MIGRATION_HASH = "254f9dc620e40bb91832f155671db7ad8233e94be5d1e5a9c1caaeb407a4e950";
 const MIGRATION_WHEN = "1780632546762";
+const MIGRATION_75_WHEN = "1780632546763";
 
 function phase3cUrl(): string | null {
   const raw = process.env.PHASE3C_DATABASE_URL?.trim();
@@ -106,6 +110,17 @@ describe.skipIf(!url)("personal SIM service runtime", () => {
     const [migration] = await sql<{ hash: string }[]>`
       select hash from drizzle.__drizzle_migrations where created_at = ${MIGRATION_WHEN}
     `;
+    const recoveryFile = fs.readFileSync(
+      new URL(
+        "../../../../packages/db/migrations/0075_missing_manager_recovery_delivery.sql",
+        import.meta.url,
+      ),
+      "utf8",
+    );
+    const recoveryHash = createHash("sha256").update(recoveryFile).digest("hex");
+    const [recovery] = await sql<{ hash: string }[]>`
+      select hash from drizzle.__drizzle_migrations where created_at = ${MIGRATION_75_WHEN}
+    `;
     if (
       identity?.db !== "propninja_phase3c_migration_test" ||
       identity.addr !== "127.0.0.1" ||
@@ -114,7 +129,8 @@ describe.skipIf(!url)("personal SIM service runtime", () => {
       identity.super !== false ||
       identity.createdb !== false ||
       identity.owner !== "propninja_test_runner" ||
-      migration?.hash !== MIGRATION_HASH
+      migration?.hash !== MIGRATION_HASH ||
+      recovery?.hash !== recoveryHash
     ) {
       throw new Error("refusing to write: isolated personal SIM database identity did not match");
     }
@@ -170,6 +186,7 @@ describe.skipIf(!url)("personal SIM service runtime", () => {
   });
 
   afterAll(async () => {
+    await saveEscalationSchedule({ enabled: false });
     await sql.end();
   });
 
@@ -526,13 +543,336 @@ describe.skipIf(!url)("personal SIM service runtime", () => {
     await sql`
       update users set reporting_to_id = ${fx.managerId} where id = ${fx.loneAgentId}
     `;
+    const before = await sql<{ due: Date; escalated: Date; missing: Date }[]>`
+      select due_at as due, escalated_at as escalated, missing_manager_at as missing
+      from lead_assignment_escalations where assignment_episode_id = ${lead.episode}
+    `;
     await evaluatePersonalSimEscalations(new Date(resumed!.retry!.getTime() + 1000));
+    const [delivered] = await sql<
+      {
+        manager: string | null;
+        retry: Date | null;
+        due: Date;
+        escalated: Date;
+        missing: Date;
+        resolved: Date | null;
+        notices: number;
+      }[]
+    >`
+      select e.escalation_manager_id as manager,
+        e.notification_retry_at as retry,
+        e.due_at as due,
+        e.escalated_at as escalated,
+        e.missing_manager_at as missing,
+        e.resolved_at as resolved,
+        (select count(*)::int from notifications n where n.id = e.notification_id) as notices
+      from lead_assignment_escalations e
+      where e.assignment_episode_id = ${lead.episode}
+    `;
+    expect(delivered?.manager).toBe(fx.managerId);
+    expect(delivered?.retry).toBeNull();
+    expect(delivered?.resolved).toBeNull();
+    expect(delivered?.notices).toBe(1);
+    expect(new Date(delivered!.due).toISOString()).toBe(new Date(before[0]!.due).toISOString());
+    expect(new Date(delivered!.escalated).toISOString()).toBe(
+      new Date(before[0]!.escalated).toISOString(),
+    );
+    expect(new Date(delivered!.missing).toISOString()).toBe(
+      new Date(before[0]!.missing).toISOString(),
+    );
+    await sql`
+      delete from notifications
+      where payload->>'assignmentEpisodeId' = ${lead.episode}
+    `;
+    const [afterDelete] = await sql<{ notice: string | null; deliveredAt: Date | null }[]>`
+      select notification_id as notice, notification_delivered_at as "deliveredAt"
+      from lead_assignment_escalations where assignment_episode_id = ${lead.episode}
+    `;
+    expect(afterDelete?.notice).toBeNull();
+    expect(afterDelete?.deliveredAt).toBeTruthy();
+    await evaluatePersonalSimEscalations(new Date(resumed!.retry!.getTime() + 2000));
+    const [repeat] = await sql<{ count: number }[]>`
+      select count(*)::int as notices from notifications
+      where payload->>'assignmentEpisodeId' = ${lead.episode}
+    `;
+    expect(Number(repeat[0]?.notices ?? 0)).toBe(0);
+    await sql`update users set reporting_to_id = null where id = ${fx.loneAgentId}`;
+    void device;
+  });
+
+  it("delivers recovery to the reporting manager before the general manager", async () => {
+    await saveEscalationSchedule({ enabled: true });
+    await sql`
+      update users
+      set reporting_to_id = null, general_manager_id = null, is_active = true
+      where id = ${fx.loneAgentId}
+    `;
+    const lead = await makeLead(fx.loneAgentId);
+    await getDb().transaction(async (tx) => {
+      await openAssignmentEscalation(
+        tx,
+        {
+          id: lead.id,
+          orgId: SINGLE_TENANT_ORG_ID,
+          assignedTo: fx.loneAgentId,
+          assignmentEpisodeId: lead.episode,
+        },
+        null,
+        "reassigned",
+        new Date("2026-06-02T03:30:00.000Z"),
+      );
+    });
+    await evaluatePersonalSimEscalations(new Date("2026-06-02T05:01:00.000Z"));
+    await sql`
+      update users
+      set reporting_to_id = ${fx.managerId}, general_manager_id = ${fx.generalManagerId}
+      where id = ${fx.loneAgentId}
+    `;
+    const [waiting] = await sql<{ retry: Date }[]>`
+      select notification_retry_at as retry
+      from lead_assignment_escalations where assignment_episode_id = ${lead.episode}
+    `;
+    await Promise.all([
+      evaluatePersonalSimEscalations(new Date(waiting!.retry.getTime() + 1000)),
+      evaluatePersonalSimEscalations(new Date(waiting!.retry.getTime() + 1000)),
+    ]);
+    const rows = await sql<{ manager: string; count: number }[]>`
+      select e.escalation_manager_id as manager, count(n.id)::int as count
+      from lead_assignment_escalations e
+      left join notifications n on n.id = e.notification_id
+      where e.assignment_episode_id = ${lead.episode}
+      group by e.escalation_manager_id
+    `;
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.manager).toBe(fx.managerId);
+    expect(rows[0]?.count).toBe(1);
+    await sql`update users set reporting_to_id = null, general_manager_id = null where id = ${fx.loneAgentId}`;
+  });
+
+  it("uses the general manager when the reporting manager is inactive and rejects another organization", async () => {
+    await saveEscalationSchedule({ enabled: true });
+    await sql`
+      update users
+      set reporting_to_id = null, general_manager_id = null, is_active = true
+      where id = ${fx.loneAgentId}
+    `;
+    await sql`update users set is_active = true where id = ${fx.managerId}`;
+    const lead = await makeLead(fx.loneAgentId);
+    await getDb().transaction(async (tx) => {
+      await openAssignmentEscalation(
+        tx,
+        {
+          id: lead.id,
+          orgId: SINGLE_TENANT_ORG_ID,
+          assignedTo: fx.loneAgentId,
+          assignmentEpisodeId: lead.episode,
+        },
+        null,
+        "reassigned",
+        new Date("2026-06-02T03:30:00.000Z"),
+      );
+    });
+    await evaluatePersonalSimEscalations(new Date("2026-06-02T05:01:00.000Z"));
+    const [otherOrg] = await sql<{ id: string }[]>`
+      insert into organizations (name, slug)
+      values ('Other recovery', ${`other-${crypto.randomUUID()}`})
+      returning id
+    `;
+    const [outsider] = await sql<{ id: string }[]>`
+      insert into users (org_id, username, email, name, role, is_active)
+      values (
+        ${otherOrg!.id}, ${`out-${crypto.randomUUID()}`}, ${`out-${crypto.randomUUID()}@example.test`},
+        'Outsider', 'manager', true
+      )
+      returning id
+    `;
+    await sql`
+      update users set is_active = false where id = ${fx.managerId}
+    `;
+    await sql`
+      update users
+      set reporting_to_id = ${outsider!.id}, general_manager_id = ${fx.generalManagerId}
+      where id = ${fx.loneAgentId}
+    `;
+    const [waiting] = await sql<{ retry: Date }[]>`
+      select notification_retry_at as retry
+      from lead_assignment_escalations where assignment_episode_id = ${lead.episode}
+    `;
+    await evaluatePersonalSimEscalations(new Date(waiting!.retry.getTime() + 1000));
     const [delivered] = await sql<{ manager: string | null }[]>`
       select escalation_manager_id as manager
       from lead_assignment_escalations where assignment_episode_id = ${lead.episode}
     `;
-    expect(delivered?.manager).toBe(fx.managerId);
-    void device;
+    expect(delivered?.manager).toBe(fx.generalManagerId);
+    const outsiderNotices = await sql<{ count: number }[]>`
+      select count(*)::int as count from notifications where user_id = ${outsider!.id}
+    `;
+    expect(outsiderNotices[0]?.count).toBe(0);
+    await sql`update users set is_active = true where id = ${fx.managerId}`;
+    await sql`update users set reporting_to_id = null, general_manager_id = null where id = ${fx.loneAgentId}`;
+  });
+
+  it("does not recover after contact, reassignment, or disable, and the scheduler delivers after re-enable", async () => {
+    await saveEscalationSchedule({ enabled: true });
+    await sql`
+      update users
+      set reporting_to_id = null, general_manager_id = null, is_active = true
+      where id = ${fx.loneAgentId}
+    `;
+    const contacted = await makeLead(fx.loneAgentId);
+    const installationId = crypto.randomUUID();
+    const [device] = await sql<{ id: string }[]>`
+      insert into agent_devices (user_id, device_id, platform, installation_id)
+      values (${fx.loneAgentId}, ${crypto.randomUUID()}, 'android', ${installationId})
+      returning id
+    `;
+    await getDb().transaction(async (tx) => {
+      await openAssignmentEscalation(
+        tx,
+        {
+          id: contacted.id,
+          orgId: SINGLE_TENANT_ORG_ID,
+          assignedTo: fx.loneAgentId,
+          assignmentEpisodeId: contacted.episode,
+        },
+        null,
+        "reassigned",
+        new Date("2026-06-02T03:30:00.000Z"),
+      );
+    });
+    await evaluatePersonalSimEscalations(new Date("2026-06-02T05:01:00.000Z"));
+    const session = await createPersonalSimSession({
+      actorUserId: fx.loneAgentId,
+      leadId: contacted.id,
+      agentDeviceId: device!.id,
+      installationId,
+      destination: contacted.phone,
+    });
+    await submitPersonalSimEvidence({
+      actorUserId: fx.loneAgentId,
+      sessionId: session.sessionId,
+      callLogId: crypto.randomUUID(),
+      durationSeconds: 8,
+      deviceObservedAt: new Date("2020-01-01T00:00:00.000Z"),
+      normalizedCallStart: new Date(),
+      technicalFailure: false,
+    });
+    await sql`update users set reporting_to_id = ${fx.managerId} where id = ${fx.loneAgentId}`;
+    await evaluatePersonalSimEscalations(new Date("2026-06-02T06:00:00.000Z"));
+    const [contactedRow] = await sql<{ manager: string | null; reason: string | null }[]>`
+      select escalation_manager_id as manager, resolution_reason as reason
+      from lead_assignment_escalations where assignment_episode_id = ${contacted.episode}
+    `;
+    expect(contactedRow?.reason).toBe("contact_attempt");
+    expect(contactedRow?.manager).toBeNull();
+    await sql`update users set reporting_to_id = null where id = ${fx.loneAgentId}`;
+
+    const moved = await makeLead(fx.loneAgentId);
+    await getDb().transaction(async (tx) => {
+      await openAssignmentEscalation(
+        tx,
+        {
+          id: moved.id,
+          orgId: SINGLE_TENANT_ORG_ID,
+          assignedTo: fx.loneAgentId,
+          assignmentEpisodeId: moved.episode,
+        },
+        null,
+        "reassigned",
+        new Date("2026-06-02T03:30:00.000Z"),
+      );
+    });
+    await evaluatePersonalSimEscalations(new Date("2026-06-02T05:01:00.000Z"));
+    await getDb().transaction(async (tx) => {
+      await applyEpisodeChange(
+        tx,
+        {
+          id: moved.id,
+          assignedTo: fx.loneAgentId,
+          assignmentEpisodeId: moved.episode,
+        },
+        {
+          nextAssignedTo: fx.agentId,
+          mode: "explicit_assign",
+          actor: "user",
+          userId: fx.managerId,
+          at: new Date("2026-06-02T05:20:00.000Z"),
+        },
+      );
+    });
+    await evaluatePersonalSimEscalations(new Date("2026-06-02T06:00:00.000Z"));
+    const [movedRow] = await sql<{ manager: string | null; reason: string | null }[]>`
+      select escalation_manager_id as manager, resolution_reason as reason
+      from lead_assignment_escalations where assignment_episode_id = ${moved.episode}
+    `;
+    expect(movedRow?.reason).toBe("reassigned");
+    expect(movedRow?.manager).toBeNull();
+
+    const paused = await makeLead(fx.loneAgentId);
+    await getDb().transaction(async (tx) => {
+      await openAssignmentEscalation(
+        tx,
+        {
+          id: paused.id,
+          orgId: SINGLE_TENANT_ORG_ID,
+          assignedTo: fx.loneAgentId,
+          assignmentEpisodeId: paused.episode,
+        },
+        null,
+        "reassigned",
+        new Date("2026-06-02T03:30:00.000Z"),
+      );
+    });
+    await evaluatePersonalSimEscalations(new Date("2026-06-02T05:01:00.000Z"));
+    await saveEscalationSchedule({ enabled: false });
+    await evaluatePersonalSimEscalations(new Date("2026-06-02T06:00:00.000Z"));
+    const [disabled] = await sql<{ manager: string | null; retry: Date | null }[]>`
+      select escalation_manager_id as manager, notification_retry_at as retry
+      from lead_assignment_escalations where assignment_episode_id = ${paused.episode}
+    `;
+    expect(disabled?.manager).toBeNull();
+    expect(disabled?.retry).toBeNull();
+    await sql`update users set reporting_to_id = ${fx.managerId} where id = ${fx.loneAgentId}`;
+    await saveEscalationSchedule({ enabled: true });
+    const [resumedRetry] = await sql<{ retry: Date | null }[]>`
+      select notification_retry_at as retry
+      from lead_assignment_escalations where assignment_episode_id = ${paused.episode}
+    `;
+    expect(resumedRetry?.retry).toBeTruthy();
+    await evaluatePersonalSimEscalations(new Date(resumedRetry!.retry!.getTime() + 1000));
+    const [resumed] = await sql<{ manager: string | null; due: Date }[]>`
+      select escalation_manager_id as manager, due_at as due
+      from lead_assignment_escalations where assignment_episode_id = ${paused.episode}
+    `;
+    expect(resumed?.manager).toBe(fx.managerId);
+    expect(new Date(resumed!.due).toISOString()).toBe("2026-06-02T05:00:00.000Z");
+
+    await sql`update users set reporting_to_id = null where id = ${fx.loneAgentId}`;
+    const queued = await makeLead(fx.loneAgentId);
+    await getDb().transaction(async (tx) => {
+      await openAssignmentEscalation(
+        tx,
+        {
+          id: queued.id,
+          orgId: SINGLE_TENANT_ORG_ID,
+          assignedTo: fx.loneAgentId,
+          assignmentEpisodeId: queued.episode,
+        },
+        null,
+        "reassigned",
+        new Date("2026-06-02T03:30:00.000Z"),
+      );
+    });
+    await evaluatePersonalSimEscalations(new Date("2026-06-02T05:01:00.000Z"));
+    await sql`update users set reporting_to_id = ${fx.managerId} where id = ${fx.loneAgentId}`;
+    const scheduled = await syncPersonalSimEscalations();
+    expect(scheduled?.notified).toBeGreaterThan(0);
+    const [fromJob] = await sql<{ manager: string | null }[]>`
+      select escalation_manager_id as manager
+      from lead_assignment_escalations where assignment_episode_id = ${queued.episode}
+    `;
+    expect(fromJob?.manager).toBe(fx.managerId);
+    await sql`update users set reporting_to_id = null where id = ${fx.loneAgentId}`;
   });
 
   it("resolves unassignment, archive, and a new episode without notifying the new owner", async () => {

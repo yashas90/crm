@@ -88,6 +88,7 @@ function renderWithQueryClient(ui: ReactElement) {
 describe("LeadDetailScreen consent section", () => {
   beforeEach(() => {
     mockUseAutoDialerCallLog.mockReturnValue({
+      verificationMessage: null,
       autoLoggedCall: null,
       clearAutoLoggedCall: jest.fn(),
       beginCall: jest.fn(),

@@ -35,9 +35,11 @@ function getApiUrl(): string {
   return cachedApiUrl;
 }
 
-/** Browser production requests use a same-origin rewrite to avoid CORS / third-party cookie issues. */
+/** Browser requests use the same-origin rewrite so the session cookie stays first-party. */
 export function buildApiRequestUrl(path: string): string {
-  if (process.env.NODE_ENV === "production" && typeof window !== "undefined") {
+  const sameOrigin =
+    process.env.NODE_ENV === "production" || process.env.NEXT_PUBLIC_API_SAME_ORIGIN === "1";
+  if (sameOrigin && typeof window !== "undefined") {
     return `/backend${path}`;
   }
   return `${getApiUrl()}${path}`;

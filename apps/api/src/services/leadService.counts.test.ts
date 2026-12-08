@@ -104,22 +104,25 @@ describe("leadService count aggregates", () => {
     });
   });
 
-  it("returns every stage bucket from one conditional aggregate query", async () => {
+  it("returns every stage bucket from the aggregate and the follow-up review count", async () => {
     const { leadService } = await import("./leadService.js");
-    mocks.db.queueResults([
-      {
-        active: 11,
-        new: 3,
-        pending: 2,
-        scheduled: 4,
-        overdue: 1,
-        eoi: 5,
-      },
-    ]);
+    mocks.db.queueResults(
+      [
+        {
+          active: 11,
+          new: 3,
+          pending: 2,
+          scheduled: 4,
+          overdue: 1,
+          eoi: 5,
+        },
+      ],
+      [{ count: 6 }],
+    );
 
     const counts = await leadService.getStageCounts({ assignedTo: "user-1" });
 
-    expect(mocks.state.selectCalls).toBe(1);
+    expect(mocks.state.selectCalls).toBe(2);
     expect(counts).toEqual({
       active: 11,
       new: 3,
@@ -127,6 +130,7 @@ describe("leadService count aggregates", () => {
       scheduled: 4,
       overdue: 1,
       eoi: 5,
+      needsFollowUpReview: 6,
     });
   });
 
@@ -164,6 +168,7 @@ describe("leadService count aggregates", () => {
       scheduled: 0,
       overdue: 0,
       eoi: 0,
+      needsFollowUpReview: 0,
     });
   });
 
@@ -193,6 +198,7 @@ describe("leadService count aggregates", () => {
           eoi: 0,
         },
       ],
+      [{ count: 2 }],
     );
 
     const data = await leadService.getTabCounts(
@@ -208,5 +214,6 @@ describe("leadService count aggregates", () => {
     expect(data.scope.naleads).toBeUndefined();
     expect(data.scope.sla).toBe(4);
     expect(data.stage.new).toBe(1);
+    expect(data.stage.needsFollowUpReview).toBe(2);
   });
 });

@@ -118,6 +118,28 @@ describe.skipIf(!url)("missing-manager recovery delivery", () => {
       }),
     ).rejects.toThrow("rollback-ok");
   });
+
+  it("rolls back a notification insert when the delivery update is rejected", async () => {
+    await assertIdentity();
+    await expect(
+      sql.begin(async (tx) => {
+        const world = await seedWaiting(tx);
+        const [notice] = await tx<{ id: string }[]>`
+          insert into notifications (user_id, type, payload)
+          values (${world.managerId}, 'lead_escalation', ${tx.json({ channel: "internal" })})
+          returning id
+        `;
+        await tx`
+          update lead_assignment_escalations
+          set notification_id = ${notice!.id},
+              notification_delivered_at = '2026-06-02T04:00:00Z',
+              escalation_manager_id = ${world.managerId},
+              notification_retry_at = null
+          where assignment_episode_id = ${world.episode}
+        `;
+      }),
+    ).rejects.toMatchObject({ code: "23514" });
+  });
 });
 
 async function seedWaiting(tx: postgres.TransactionSql) {

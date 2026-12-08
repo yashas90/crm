@@ -1,5 +1,18 @@
 # CRM Development Changelog
 
+## 2026-12-08 — Phase 3C conditional acceptance
+
+Branch: `phase-3c-accelerated-implementation`.
+
+### Recorded
+
+- Migration 0075 is applied on the isolated phase 3C and phase 3A databases. Unresolved missing-manager recovery delivers one internal notice.
+- Admin, manager, and sales-executive browser flows were exercised on the local app. Physical Android validation remains a release check.
+
+### Not done
+
+- No production or staging deploy, no remote push, and no Phase 4 implementation.
+
 ## 2026-12-08 — Phase 3C missing-manager blocker
 
 Branch: `phase-3c-accelerated-implementation`.

@@ -8,7 +8,7 @@ import {
   notifications,
   users,
 } from "@propninja/db";
-import { and, eq, sql } from "drizzle-orm";
+import { and, asc, eq, sql } from "drizzle-orm";
 import { SINGLE_TENANT_ORG_ID } from "../lib/constants.js";
 import type { Database } from "../lib/db.js";
 import { getDb } from "../lib/db.js";
@@ -77,15 +77,27 @@ async function destinationDigits(tx: Tx, raw: string): Promise<string> {
   return digits;
 }
 
+async function personalSimRelation(tx: Tx, name: string): Promise<boolean> {
+  const rows = await tx.execute<{ rel: string | null }>(
+    sql`select to_regclass(${`public.${name}`})::text as rel`,
+  );
+  return Boolean(rows[0]?.rel);
+}
+
 export async function resolveAssignmentEpisode(
   tx: Tx,
   leadId: string,
   episodeId: string,
   reason: "reassigned" | "unassigned" | "archived",
 ): Promise<void> {
+  if (!(await personalSimRelation(tx, "lead_assignment_escalations"))) return;
   await tx
     .update(leadAssignmentEscalations)
-    .set({ resolvedAt: sql`clock_timestamp()`, resolutionReason: reason })
+    .set({
+      resolvedAt: sql`clock_timestamp()`,
+      resolutionReason: reason,
+      notificationRetryAt: null,
+    })
     .where(
       and(
         eq(leadAssignmentEscalations.assignmentEpisodeId, episodeId),
@@ -116,6 +128,7 @@ export async function openAssignmentEscalation(
   resolutionReason: "reassigned" | "unassigned" | "archived" = "reassigned",
   startedAt?: Date,
 ): Promise<void> {
+  if (!(await personalSimRelation(tx, "lead_assignment_escalations"))) return;
   if (previousEpisodeId && previousEpisodeId !== lead.assignmentEpisodeId) {
     await resolveAssignmentEpisode(tx, lead.id, previousEpisodeId, resolutionReason);
   }
@@ -156,6 +169,10 @@ export async function openAssignmentEscalation(
 }
 
 export async function expirePersonalSimSessions() {
+  const ready = await getDb().execute<{ rel: string | null }>(
+    sql`select to_regclass('public.call_attempt_sessions')::text as rel`,
+  );
+  if (!ready[0]?.rel) return { expired: 0 };
   const expired = await getDb().execute<{ id: string }>(sql`
     update call_attempt_sessions
     set state = 'expired'
@@ -423,7 +440,8 @@ async function insertPersonalSimEvidence(input: {
                 else 'timely'
               end,
               resolved_at = evidence.contact_receipt_at,
-              resolution_reason = 'contact_attempt'
+              resolution_reason = 'contact_attempt',
+              notification_retry_at = null
           from device_call_evidence as evidence
           where escalation.assignment_episode_id = ${session.assignmentEpisodeId}
             and evidence.id = ${evidence.id}
@@ -441,6 +459,32 @@ async function insertPersonalSimEvidence(input: {
 }
 
 async function notifyEpisode(tx: Tx, episodeId: string, now: Date) {
+  const [pointer] = await tx
+    .select({
+      leadId: leadAssignmentEscalations.leadId,
+      orgId: leadAssignmentEscalations.orgId,
+    })
+    .from(leadAssignmentEscalations)
+    .where(eq(leadAssignmentEscalations.assignmentEpisodeId, episodeId));
+  if (!pointer) return;
+
+  const [schedule] = await tx
+    .select({ enabled: escalationSchedules.enabled })
+    .from(escalationSchedules)
+    .where(eq(escalationSchedules.orgId, pointer.orgId))
+    .for("update");
+  if (!schedule?.enabled) return;
+
+  const [lead] = await tx
+    .select({
+      episode: leads.assignmentEpisodeId,
+      deletedAt: leads.deletedAt,
+    })
+    .from(leads)
+    .where(eq(leads.id, pointer.leadId))
+    .for("update");
+  if (!lead || lead.deletedAt || lead.episode !== episodeId) return;
+
   const [row] = await tx
     .select()
     .from(leadAssignmentEscalations)
@@ -448,6 +492,10 @@ async function notifyEpisode(tx: Tx, episodeId: string, now: Date) {
     .for("update");
   if (!row || row.notificationDeliveredAt) return;
   if (row.escalatedAt && !row.missingManagerAt) return;
+  if (row.resolvedAt && row.escalatedAt) return;
+  if (row.resolvedAt && row.resolutionReason !== "contact_attempt") return;
+  if (row.resolvedAt && row.contactClassification !== "late") return;
+
   const [assignee] = await tx
     .select({
       reportingToId: users.reportingToId,
@@ -471,33 +519,12 @@ async function notifyEpisode(tx: Tx, episodeId: string, now: Date) {
       break;
     }
   }
-  // D-3C-10 delivery would clear notification_retry_at while the episode is still
-  // unresolved. Applied trigger lead_assignment_escalations_guard rejects that
-  // update with P0001. Advance the retry until proposed migration 0075 is approved.
-  if (managerId && row.missingManagerAt && !row.resolvedAt && row.notificationRetryAt) {
-    const delayMinutes = Math.min(60, 5 * 2 ** Math.max(0, row.notificationAttemptCount));
-    const candidate = new Date(now.getTime() + delayMinutes * 60 * 1000);
-    const currentRetry = asDate(row.notificationRetryAt);
-    const retry = currentRetry > candidate ? currentRetry : candidate;
-    await tx
-      .update(leadAssignmentEscalations)
-      .set({
-        notificationRetryAt: retry,
-        notificationAttemptCount: row.notificationAttemptCount + 1,
-      })
-      .where(eq(leadAssignmentEscalations.assignmentEpisodeId, episodeId));
-    return;
-  }
   if (!managerId) {
-    const [schedule] = await tx
-      .select({ enabled: escalationSchedules.enabled })
-      .from(escalationSchedules)
-      .where(eq(escalationSchedules.orgId, row.orgId));
     const delayMinutes = Math.min(60, 5 * 2 ** Math.max(0, row.notificationAttemptCount));
     const candidate = new Date(now.getTime() + delayMinutes * 60 * 1000);
     const currentRetry = row.notificationRetryAt ? asDate(row.notificationRetryAt) : null;
     const retry =
-      schedule?.enabled && !row.resolvedAt
+      !row.resolvedAt && schedule.enabled
         ? currentRetry && currentRetry > candidate
           ? currentRetry
           : candidate
@@ -505,8 +532,8 @@ async function notifyEpisode(tx: Tx, episodeId: string, now: Date) {
     await tx
       .update(leadAssignmentEscalations)
       .set({
-        escalatedAt: asDate(row.escalatedAt ?? row.dueAt),
-        missingManagerAt: row.missingManagerAt ? asDate(row.missingManagerAt) : now,
+        ...(row.escalatedAt ? {} : { escalatedAt: asDate(row.dueAt) }),
+        ...(row.missingManagerAt ? {} : { missingManagerAt: now }),
         notificationRetryAt: retry,
         notificationAttemptCount: row.notificationAttemptCount + 1,
       })
@@ -529,11 +556,10 @@ async function notifyEpisode(tx: Tx, episodeId: string, now: Date) {
   await tx
     .update(leadAssignmentEscalations)
     .set({
-      escalatedAt: asDate(row.dueAt),
+      ...(row.escalatedAt ? {} : { escalatedAt: asDate(row.dueAt) }),
       notificationId: notice!.id,
       notificationDeliveredAt: now,
       escalationManagerId: managerId,
-      missingManagerAt: row.missingManagerAt ? asDate(row.missingManagerAt) : null,
       notificationRetryAt: null,
     })
     .where(eq(leadAssignmentEscalations.assignmentEpisodeId, episodeId));
@@ -541,7 +567,12 @@ async function notifyEpisode(tx: Tx, episodeId: string, now: Date) {
 
 export async function evaluatePersonalSimEscalations(asOf?: Date) {
   return getDb().transaction(async (tx) => {
-    const schedules = await tx.select().from(escalationSchedules).for("update");
+    if (!(await personalSimRelation(tx, "escalation_schedules"))) return { notified: 0 };
+    const schedules = await tx
+      .select()
+      .from(escalationSchedules)
+      .orderBy(asc(escalationSchedules.orgId))
+      .for("update");
     const [clock] = await tx.execute<{ now: string }>(sql`select clock_timestamp()::text as now`);
     const now = asDate(asOf ?? clock?.now);
     const cutoff = now.toISOString();

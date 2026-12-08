@@ -151,9 +151,10 @@ describe("LeadDetailPage", () => {
 
     expect(screen.getByRole("heading", { name: "Vikram Reddy" })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Compliance" })).toBeInTheDocument();
-    expect(screen.getByText("qualified")).toBeInTheDocument();
+    expect(screen.getByText("Current status")).toBeInTheDocument();
+    expect(screen.getAllByText("qualified")).toHaveLength(2);
     expect(screen.getByText("hot")).toBeInTheDocument();
-    expect(screen.getByText("Skyline Residency")).toBeInTheDocument();
+    expect(screen.getAllByText("Skyline Residency")).toHaveLength(2);
     expect(screen.getByText("Total calls")).toBeInTheDocument();
     expect(screen.getByText("4")).toBeInTheDocument();
   });

@@ -1,13 +1,27 @@
 # Phase 3C accelerated implementation
 
-Classification: PHASE 3C PARTIALLY COMPLETE — SPECIFIC REMAINING BLOCKERS
+Classification: PHASE 3C CONDITIONALLY ACCEPTED — PHASE 4 READY
 
 Starting SHA: `30be6a701bdc0c7ff240caa748058119f90d0cfc`
 Branch: `phase-3c-accelerated-implementation`
 Candidate SHA-256: `d6f1e5513777525ebdd919e69090635397ec0e457cf5e2ae0860aeccdf9d04df`
 Migration hash: `254f9dc620e40bb91832f155671db7ad8233e94be5d1e5a9c1caaeb407a4e950`
 
-Phase 4 is not ready. Production, staging, remote push, merge, and EAS were not used.
+Production, staging, remote push, merge, and EAS were not used. Phase 4 is not implemented.
+
+## Closure
+
+Migration 0075 is applied. On `propninja_phase3c_migration_test` the stored hash matches the file (`437d17c4aa1b5903f422944cb036768bc57f8be3d25a28b0bfc179a6e542fbe5`) and the guard includes `NEW.notification_delivered_at IS NULL` on the retry-clear check. Migration 0074 hash is unchanged. The same two migrations were applied to isolated `propninja_phase3a_test` so the current API can run there. Neither migration file was rewritten.
+
+Missing-manager recovery delivers one internal notice, clears the retry, and a second delivery is rejected. The delivery transaction rolls back when the update fails the check. Runtime coverage of reporting-manager-first, general-manager fallback, contact, reassignment, disable, and two evaluators passed (16 tests). Schema groups 1–28 and 41–71 passed after 0075. Candidate items 29–40 are the earlier matrix topics already covered by those groups, the migration-failure test, the Phase 3B suite, and the existing formula tests.
+
+Phase 3B follow-up tests: 32 passed. Phase 3A integration, endpoint coverage, last-admin, and user-management tests: 88 passed after 0074 and 0075 were present and the seed admin was the only active admin. Portal ingest stores the canonical source `99 Acres`.
+
+Browser, same-origin session: admin enabled and then disabled the schedule; Tuesday–Sunday, 10:00–19:00, Monday omitted; breach history and missing-manager review rendered. Manager saw the admin-only note and an empty breach list, with no schedule controls. The sales executive opened an assigned lead, used Call, and opened Log a call. The dialog says a web entry stays unverified and a typed duration does not prove a person answered.
+
+Phase 4 can reuse the lead detail page, the manual call dialog, the escalation settings and breach list, `personalSimCallingService`, the mobile lead screen and personal-SIM dial helper, and the follow-up panel. Those stay as they are.
+
+Physical Android validation is still a release check. The web production compile succeeded. The standalone file copy then failed with Windows `EPERM` while creating symlinks. That does not change the compiled application.
 
 ## Missing-manager blocker
 
@@ -125,8 +139,7 @@ Reviewed the new session, evidence, escalation, and notification path. Server re
 
 ## Remaining release blockers
 
-- Migration 0075 is required and is not applied. Unresolved missing-manager delivery still cannot commit.
-- Physical Android validation.
-- Browser save, manager, and sales-executive flows on a session cookie the page keeps.
-- The regression suites listed as not executed.
-- Phase 4 is not authorized.
+- Physical Android validation was not performed.
+- The web standalone copy cannot create symlinks in this Windows session (`EPERM`). The Next.js compile itself succeeded.
+- Production, staging, remote push, and deployment are not authorized.
+- Phase 4 is ready to start and is not implemented.

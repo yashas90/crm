@@ -207,7 +207,7 @@ describe.skipIf(!url)("personal SIM database scenarios", () => {
     `;
   }
 
-  function json(tx: Db, value: unknown) {
+  function json(tx: Db, value: postgres.JSONValue) {
     return (tx as postgres.Sql).json(value);
   }
 
@@ -1297,7 +1297,11 @@ describe.skipIf(!url)("personal SIM migration failure and empty rollback", () =>
       dialect: string;
       entries: Array<{ tag: string }>;
     };
-    journal.entries = journal.entries.filter((entry) => entry.tag !== "0074_personal_sim_calling");
+    journal.entries = journal.entries.filter(
+      (entry) =>
+        entry.tag !== "0074_personal_sim_calling" &&
+        entry.tag !== "0075_missing_manager_recovery_delivery",
+    );
     fs.writeFileSync(journalPath, JSON.stringify(journal, null, 2));
     fs.renameSync(migrationPath, hidden);
     try {
@@ -1387,9 +1391,13 @@ describe.skipIf(!url)("personal SIM migration failure and empty rollback", () =>
         where n.nspname = 'public' and c.relname = 'escalation_schedules'
       `;
       expect(row?.count).toBe("0");
-      expect(Number(remaining?.count)).toBe(74);
+      expect(Number(remaining?.count)).toBe(75);
       expect(tables?.count).toBe("0");
     } finally {
+      await rollback`
+        delete from drizzle.__drizzle_migrations
+        where created_at in (${migrationWhen}, ${migrationWhen + 1})
+      `;
       await rollback.end();
     }
   }, 180_000);

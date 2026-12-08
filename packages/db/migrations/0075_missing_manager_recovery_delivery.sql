@@ -1,18 +1,7 @@
--- Proposed migration 0075. Not applied. Not registered in the Drizzle journal.
--- Applied migration 0074 is unchanged.
---
--- D-3C-10 requires one later internal notice when a manager appears while the
--- episode is still unresolved and escalation is enabled. The evaluation check
--- already allows that delivered row with notification_retry_at null.
--- lead_assignment_escalations_guard rejects the only update that reaches it:
--- clearing notification_retry_at while resolved_at is null and the schedule
--- is enabled. SQLSTATE P0001, message
--- "recovery retry cannot be cleared while escalation is enabled".
---
--- The added predicate keeps that rejection when no delivery is being recorded.
--- Clearing the retry without a notice, while unresolved and enabled, still fails.
--- Disable, contact resolution, reassignment, unassignment, and archive still
--- clear the retry through their existing conditions.
+-- Approved migration 0075. Migration 0074 is unchanged.
+-- The only behavioral change is AND NEW.notification_delivered_at IS NULL
+-- on the recovery-retry clear guard. Clearing a retry with no notice, while
+-- unresolved and enabled, still fails.
 
 CREATE OR REPLACE FUNCTION lead_assignment_escalations_guard() RETURNS trigger
 LANGUAGE plpgsql AS $$
