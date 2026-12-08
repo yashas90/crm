@@ -1,5 +1,22 @@
 # CRM Development Changelog
 
+## 2026-12-08 — Hybrid calling architecture
+
+Branch: `phase-3c-lead-escalation`.
+
+### Recorded
+
+- D-3C-08 keeps the existing call log and adds a separate verified channel.
+- Exotel documentation was reviewed. No account was connected and no call was placed.
+- Voice callbacks are not treated as proof. Customer-leg status has to come from an authenticated read.
+- The revised SQL is provisional and is not migration 0074.
+- Classification: PHASE 3C HYBRID ARCHITECTURE FINALIZED — PROVIDER CAPABILITY VERIFICATION REQUIRED.
+
+### Not done
+
+- No product source, schema file, provider SDK, or migration change.
+- No Phase 3C.1V and no Phase 3C.2.
+
 ## 2026-12-08 — Phase 3C decisions and schema candidate
 
 Branch: `phase-3c-lead-escalation`.

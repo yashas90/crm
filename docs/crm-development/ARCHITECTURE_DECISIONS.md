@@ -43,6 +43,11 @@ Record of durable decisions. Prefer amending this file over rediscovering tribal
 **Status:** Accepted (Phase 1A final)  
 **Decision:** Wipe/destructive seed only against designated disposable DB names on loopback/compose hosts, with `ALLOW_DESTRUCTIVE_ON_DATABASE` exact match, live `current_database()` verification, and wipe confirmations. Cloud/staging/`NODE_ENV=production` are never overridable. Execution-boundary guards live in wipe/seed (CLI preflight is additional).
 
+## ADR-010 — Hybrid verified calling, not accepted
+
+**Status:** Proposed. Waiting on provider capability verification.  
+**Decision:** Not accepted. D-3C-08 keeps `call_records` as operational history and adds a separate evidence path. The provisional tables are in `phase-3c/30_REVISED_EXACT_SCHEMA_APPROVAL_CANDIDATE.md`. Exotel is the evaluation candidate only. No account is connected. Do not apply the SQL until sandbox results exist and management approves the migration separately.
+
 ## ADR-009 — Assignment escalation, not accepted
 
 **Status:** Proposed. Blocked on contact provenance.  

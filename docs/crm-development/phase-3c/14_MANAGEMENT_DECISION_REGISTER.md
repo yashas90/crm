@@ -2,7 +2,7 @@
 
 D-3C-01 through D-3C-07 are approved. The exact text is `17_APPROVED_MANAGEMENT_DECISIONS.md`. The table below is the historical recommendation that management replaced. Do not treat it as the current policy.
 
-The remaining blocker is technical, not a new business question: no `call_records` writer can prove a genuine outbound attempt. See `18_CONTACT_EVENT_PROVENANCE_AND_EPISODE_BINDING.md`.
+D-3C-08 is approved. The current log still cannot prove a call. The hybrid design and the unverified Exotel items are in `34_FINAL_HYBRID_ARCHITECTURE_READINESS_REPORT.md`. Three items remain open and are not part of the eight approved decisions: the deadline equality comparison, automatic notification after a missing manager is later assigned, and whether verified calls enter existing performance metrics.
 
 | ID | Problem | Evidence | Options | Recommendation | Impact | Approval |
 |----|---------|----------|---------|----------------|--------|----------|

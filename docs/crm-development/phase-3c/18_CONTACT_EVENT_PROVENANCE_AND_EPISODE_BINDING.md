@@ -1,5 +1,7 @@
 # Contact-event provenance and episode binding
 
+This audit of `call_records` still stands. D-3C-08 does not reclassify those rows. The replacement channel is `24_HYBRID_CALLING_ARCHITECTURE.md`. A delayed provider event stays on the session's episode and must not follow the lead onto a later episode.
+
 ## Writers of `call_records`
 
 The production insert path is one function.

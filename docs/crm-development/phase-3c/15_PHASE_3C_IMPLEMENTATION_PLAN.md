@@ -1,5 +1,7 @@
 # Phase 3C implementation plan
 
+The batch list is replaced by `34_FINAL_HYBRID_ARCHITECTURE_READINESS_REPORT.md`. Phase 3C.1V is the next authorized step, and it is not started.
+
 Not started. Blocked on contact provenance (`23_PHASE_3C_IMPLEMENTATION_READINESS_REPORT.md`). Each later batch still needs its own authorization. The SQL candidate is not approved.
 
 Future batches, unchanged in intent: 3C.2A migration, 3C.2B working-time engine, 3C.2C episode integration only after an attestor can set verification, 3C.3A scheduler and internal notification, 3C.3B screens, 3C.4 concurrency and security, 3D integrated QA. Do not start 3C.2A while `verified_at` cannot be set honestly.

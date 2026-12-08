@@ -1,6 +1,6 @@
 # Phase 3C.1 scope and baseline
 
-Classification for this folder: **PHASE 3C ARCHITECTURE BLOCKED — CONTACT EVENT PROVENANCE**
+Classification for this folder: **PHASE 3C HYBRID ARCHITECTURE FINALIZED — PROVIDER CAPABILITY VERIFICATION REQUIRED**
 
 D-3C-01 through D-3C-07 are approved in `17_APPROVED_MANAGEMENT_DECISIONS.md`. The block is that no current call writer can prove an outbound attempt.
 

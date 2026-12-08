@@ -1,5 +1,7 @@
 # Notification idempotency and mixed-version safety
 
+The one-notification transaction below still applies. A missing-manager row is not automatically notified when a manager appears later. That delivery is not authorized by D-3C-03. Provider and old-client rules are in `33_HYBRID_CALLING_MIXED_VERSION_SAFETY.md`. Schedule eligibility now takes `FOR SHARE`, as corrected in `29_CONFIGURATION_AND_GLOBAL_LOCK_ORDER_CORRECTIONS.md`.
+
 ## Transaction
 
 Do not call `createNotification` in `apps/api/src/services/notificationService.ts` for this feature. That function inserts and then calls `sendPushNotification` before the caller can commit.

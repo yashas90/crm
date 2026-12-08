@@ -1,5 +1,7 @@
 # Global lock order and transactions
 
+The unlocked configuration read in this note is corrected by `29_CONFIGURATION_AND_GLOBAL_LOCK_ORDER_CORRECTIONS.md`. Assignment and the job take `FOR SHARE` on `escalation_schedules` and hold it until commit. Provider calls stay outside those transactions.
+
 ## Order
 
 1. `escalation_schedules` for that organization, only in the configuration transaction. Assignment and job transactions do not lock it. They read the committed row. This avoids a cycle with lead locks.

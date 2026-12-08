@@ -1,7 +1,7 @@
 # Module Implementation Tracker
 
 **Baseline for new work:** `phase-2.1-consolidated-baseline` @ `4e6acdc`  
-**Next step:** Phase 3B is conditionally accepted for local development. Phase 3C decisions D-3C-01 through D-3C-07 are approved. Implementation is blocked because no call writer can prove a genuine outbound attempt (`phase-3c/23_PHASE_3C_IMPLEMENTATION_READINESS_REPORT.md`). Do not start Phase 3C.2.
+**Next step:** Phase 3B is conditionally accepted for local development. D-3C-01 through D-3C-08 are approved. The hybrid design is documented and is waiting on provider capability verification (`phase-3c/34_FINAL_HYBRID_ARCHITECTURE_READINESS_REPORT.md`). Do not start Phase 3C.2. Do not connect Exotel.
 
 Lead Management has a local implementation branch. Do not start another module from `main`.
 

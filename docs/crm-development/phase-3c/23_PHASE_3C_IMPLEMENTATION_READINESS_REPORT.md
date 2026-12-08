@@ -1,6 +1,8 @@
 # Phase 3C implementation readiness
 
-Classification: **PHASE 3C ARCHITECTURE BLOCKED — CONTACT EVENT PROVENANCE**
+Historical classification: PHASE 3C ARCHITECTURE BLOCKED — CONTACT EVENT PROVENANCE.
+
+Current classification: **PHASE 3C HYBRID ARCHITECTURE FINALIZED — PROVIDER CAPABILITY VERIFICATION REQUIRED**. See `34_FINAL_HYBRID_ARCHITECTURE_READINESS_REPORT.md`. `call_records` remains unable to prove a call. The hybrid channel is specified and is not schema-approved.
 
 The seven decisions in `17_APPROVED_MANAGEMENT_DECISIONS.md` are approved. The working-time rules, timer insert rules, lock order, notification transaction, and SQL candidate are written. They are not approved to apply, and they are not sufficient to implement the contact stop.
 

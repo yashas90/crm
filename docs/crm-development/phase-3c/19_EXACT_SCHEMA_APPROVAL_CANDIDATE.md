@@ -1,6 +1,8 @@
 # Exact schema approval candidate
 
-Not approved. Not migration 0074. Do not add this file under `packages/db/migrations`. Do not edit `packages/db/src/schema/index.ts`.
+Superseded for the hybrid architecture by `30_REVISED_EXACT_SCHEMA_APPROVAL_CANDIDATE.md`. The SQL below is historical. Its check that forces `verified_at` null was correct for `call_records` and is the wrong constraint once a separate authenticated provider read can insert evidence. That file is still not approved.
+
+Not migration 0074. Do not add this file under `packages/db/migrations`. Do not edit `packages/db/src/schema/index.ts`.
 
 Journal today ends at idx 73, tag `0073_lead_follow_up_exceptions`. The next hand-written tag would be `0074_assignment_escalation`. This candidate is one migration. A second migration is not required for the timer tables. Contact verification cannot be turned on by this SQL. See the check that keeps `verified_at` null.
 

@@ -1,5 +1,7 @@
 # Final PostgreSQL concurrency matrix
 
+Provider, dispatch, and callback cases are in `32_PROVIDER_FAILURE_AND_CONCURRENCY_TEST_MATRIX.md`. The rows below were not executed.
+
 Not executed. Future runs use two connections, a gate, the real service functions, and `pg_stat_activity.wait_event_type = 'Lock'` when a wait is the proof. Both orders means the connection that acquires the lead lock first is swapped.
 
 Shared expectations unless a row says otherwise: owner and episode follow the winning assignment transaction; a rolled-back transaction leaves no timer and no notification; `call_records` inserts do not set `verified_at`; historical escalation rows are not deleted.

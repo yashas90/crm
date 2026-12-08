@@ -48,7 +48,7 @@ Out of scope here: full HRMS, property marketplace platform, Exotel/WATI unless 
 | Phase 2.1 baseline | `phase-2.1/05_PHASE_2_1_FINAL_REPORT.md` |
 | Phase 3 tracker / report | `phase-3/PROGRESS.md`, `phase-3/18_PRODUCT_REQUIREMENTS_COMPLETENESS.md` |
 | Phase 3B follow-ups | `phase-3b/PROGRESS.md`, `phase-3b/25_PHASE_3B_FINAL_VERIFICATION_REPORT.md`. Conditionally accepted for local development at `f9b4c65` |
-| Phase 3C escalation plan | `phase-3c/PROGRESS.md`, `phase-3c/23_PHASE_3C_IMPLEMENTATION_READINESS_REPORT.md`. Decisions approved. Blocked on call provenance |
+| Phase 3C escalation plan | `phase-3c/34_FINAL_HYBRID_ARCHITECTURE_READINESS_REPORT.md`. Hybrid architecture recorded. Provider sandbox still required |
 | Product roadmap | `product-roadmap/MASTER_PRODUCT_REQUIREMENTS.md` |
 
 ## Module ownership (primary)
