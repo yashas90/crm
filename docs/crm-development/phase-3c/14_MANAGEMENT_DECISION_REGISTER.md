@@ -2,7 +2,7 @@
 
 D-3C-01 through D-3C-07 are approved. The exact text is `17_APPROVED_MANAGEMENT_DECISIONS.md`. The table below is the historical recommendation that management replaced. Do not treat it as the current policy.
 
-D-3C-08 is approved. The current log still cannot prove a call. The verification protocol is `35_PROVIDER_VERIFICATION_PROTOCOL.md`.
+D-3C-08 is approved. The current log still cannot prove a call. The provider portion of D-3C-08 is superseded for the primary workflow by personal SIM calling (`41_PERSONAL_SIM_CALLING_ARCHITECTURE.md`). `35_PROVIDER_VERIFICATION_PROTOCOL.md` stays historical and is not the primary plan.
 
 Pending, and not approved by the protocol:
 

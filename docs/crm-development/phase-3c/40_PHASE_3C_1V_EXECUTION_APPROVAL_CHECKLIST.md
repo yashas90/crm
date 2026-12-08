@@ -1,5 +1,7 @@
 # Phase 3C.1V execution approval checklist
 
+Superseded on 8 December 2026 for the primary calling workflow. Do not start an Exotel trial from this list. Personal SIM architecture is `41_PERSONAL_SIM_CALLING_ARCHITECTURE.md`.
+
 This checklist does not authorize the test. It is the list a later approval has to cover. Migration 0074, CRM integration, Railway, recording, and transcription are out of that approval.
 
 - Dedicated Exotel trial, not the production account. The testing guide says there is no separate sandbox.

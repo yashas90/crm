@@ -1,5 +1,7 @@
 # Hybrid calling architecture
 
+Superseded on 8 December 2026 as the primary path. Personal SIM calling is `41_PERSONAL_SIM_CALLING_ARCHITECTURE.md`. This file stays as the historical hybrid record.
+
 D-3C-08, approved 2026-12-08. The existing native and manual calling system stays. A separate channel may later prove a customer-facing attempt for the 30-minute escalation timer. Exotel is the preferred candidate for evaluation. Account connection, a commercial commitment, and production integration are not authorized. The domain split does not depend on Exotel.
 
 ## Domains

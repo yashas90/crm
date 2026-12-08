@@ -1,5 +1,19 @@
 # CRM Development Changelog
 
+## 2026-12-08 — Personal SIM calling architecture
+
+Branch: `phase-3c-lead-escalation`.
+
+### Recorded
+
+- Executives call from their own SIM. Exotel is not the primary workflow.
+- Device call-log evidence is not telecom evidence. Escalation stays fail-closed until management chooses Mode A or Mode B.
+- Documents `phase-3c/41` through `51`. No application or schema change.
+
+### Not done
+
+- No call, dependency install, migration, or Phase 3C.2.
+
 ## 2026-12-08 — Exotel verification protocol
 
 Branch: `phase-3c-lead-escalation`.

@@ -1,5 +1,7 @@
 # Provider verification protocol
 
+Superseded on 8 December 2026 as the primary calling architecture. Personal SIM calling replaces the Exotel trial as the path executives use. This file remains historical evidence. Do not create an Exotel account from it.
+
 Phase 3C.1V preparation. The hybrid direction stays accepted for evaluation. Migration 0074 is not approved. Provider integration is not approved. D-3C-01 through D-3C-08 stay approved. D-3C-09, D-3C-10, and D-3C-11 stay pending.
 
 The harness is not created by this document. Proposed future files, and only those files:

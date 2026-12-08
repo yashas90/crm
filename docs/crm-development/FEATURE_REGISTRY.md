@@ -16,7 +16,9 @@ Do not fork a second full matrix here. When implementing a phase:
 | LEAD site visits | A failed visit list is an error with retry, not an empty list. Signed-in web cookies are not counted on the anonymous IP limit. |
 | D-LEAD-08 | Existing first-contact SLA is unchanged. The 30-minute escalation is still Phase 3C and is not built. |
 | Follow-ups | Phase 3B is conditionally accepted for local development at `f9b4c65c2c50e0b6db280627f692dcf7c5ce33ab`. Evidence: `phase-3b/25_PHASE_3B_FINAL_VERIFICATION_REPORT.md`. Production blockers stay open. |
-| D-LEAD-08 | Existing first-contact SLA stays. D-3C-08 adds a separate verified channel and leaves `call_records` unverified. Protocol: `phase-3c/35_PROVIDER_VERIFICATION_PROTOCOL.md`. Not built. |
+| D-LEAD-08 | Existing first-contact SLA stays. D-3C-08 leaves `call_records` unverified. Personal SIM is the primary calling design (`phase-3c/41_PERSONAL_SIM_CALLING_ARCHITECTURE.md`). The Exotel protocol is historical. Not built. |
+| CALL-002 | Native `tel:` dialer and auto-log remain. `classifyNativeTalk(null)` currently stores `no_answer`. The personal-SIM design forbids that for new evidence. Not changed in this documentation pass. |
+| CALL-003 | Device call-log bulk sync uploads rows that are not limited to CRM numbers. The personal-SIM privacy design forbids extending that upload. Not changed in this documentation pass. |
 
 ## Phase 2.1 notes
 
