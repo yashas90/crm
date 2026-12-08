@@ -533,6 +533,13 @@
       "when": 1780632546763,
       "tag": "0075_missing_manager_recovery_delivery",
       "breakpoints": true
+    },
+    {
+      "idx": 76,
+      "version": "7",
+      "when": 1780632546764,
+      "tag": "0076_individual_target_versions",
+      "breakpoints": true
     }
   ]
 }

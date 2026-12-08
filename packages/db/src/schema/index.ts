@@ -851,6 +851,27 @@ export const agentTargets = pgTable(
   ],
 );
 
+export const agentTargetVersions = pgTable("agent_target_versions", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  orgId: uuid("org_id")
+    .notNull()
+    .references(() => organizations.id, { onDelete: "restrict" }),
+  userId: uuid("user_id").notNull(),
+  scope: text("scope").notNull(),
+  effectiveOn: date("effective_on").notNull(),
+  supersededOn: date("superseded_on"),
+  targetCalls: integer("target_calls"),
+  targetSiteVisits: integer("target_site_visits"),
+  targetBookings: integer("target_bookings"),
+  targetRevenue: numeric("target_revenue", { precision: 16, scale: 2 }),
+  dailyCallTarget: integer("daily_call_target"),
+  dailyTalkMinutes: integer("daily_talk_minutes"),
+  dailyFollowUpTarget: integer("daily_follow_up_target"),
+  dailySiteVisitTarget: integer("daily_site_visit_target"),
+  createdBy: uuid("created_by").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 /** Background location pings from the mobile app (09:30–20:30 IST Mon–Sun). */
 export const agentLocations = pgTable(
   "agent_locations",
