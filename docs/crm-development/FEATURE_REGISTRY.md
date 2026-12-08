@@ -15,7 +15,7 @@ Do not fork a second full matrix here. When implementing a phase:
 | LEAD-001 | List, filters, counts, and detail stay on the existing routes. Summary metrics use the existing tab counts. |
 | LEAD site visits | A failed visit list is an error with retry, not an empty list. Signed-in web cookies are not counted on the anonymous IP limit. |
 | Follow-ups | Phase 3B is conditionally accepted for local development at `f9b4c65c2c50e0b6db280627f692dcf7c5ce33ab`. Evidence: `phase-3b/25_PHASE_3B_FINAL_VERIFICATION_REPORT.md`. Production blockers stay open. |
-| D-LEAD-08 | Existing first-contact SLA stays. Mode B is approved for a positive-duration outgoing device row. Schema is not applied. `phase-3c/66_FINAL_PERSONAL_SIM_IMPLEMENTATION_READINESS_REPORT.md`. Not built. |
+| D-LEAD-08 | Existing first-contact SLA stays. D-3C-13 allows only positive-duration outgoing device evidence to stop the new timer. Schema is not applied. `phase-3c/66_FINAL_PERSONAL_SIM_IMPLEMENTATION_READINESS_REPORT.md`. Not built. |
 | CALL-002 | Native `tel:` dialer and auto-log remain. `classifyNativeTalk(null)` currently stores `no_answer`. The personal-SIM design forbids that for new evidence. Not changed in this documentation pass. |
 | CALL-003 | Device call-log bulk sync uploads rows that are not limited to CRM numbers. The personal-SIM privacy design forbids extending that upload. Not changed in this documentation pass. |
 

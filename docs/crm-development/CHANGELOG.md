@@ -1,5 +1,18 @@
 # CRM Development Changelog
 
+## 2026-12-08 — Schema integrity corrections
+
+Branch: `phase-3c-lead-escalation`.
+
+### Recorded
+
+- D-3C-13 approves positive-duration evidence only.
+- The unapplied candidate keeps activation history, a delivery timestamp that survives inbox deletion, and one session link on `call_records`.
+
+### Not done
+
+- No migration file, schema edit, or product change.
+
 ## 2026-12-08 — Personal SIM schema candidate
 
 Branch: `phase-3c-lead-escalation`.

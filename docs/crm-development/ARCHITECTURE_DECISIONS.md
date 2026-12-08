@@ -46,7 +46,7 @@ Record of durable decisions. Prefer amending this file over rediscovering tribal
 ## ADR-011 — Personal SIM calling, schema not applied
 
 **Status:** Proposed. Mode B is an approved business policy. The SQL is not accepted.  
-**Decision:** Not applied. A positive-duration outgoing device row may stop the internal timer. It is not carrier proof. The candidate is `phase-3c/60_EXACT_PERSONAL_SIM_SCHEMA_APPROVAL_CANDIDATE.md`. Zero duration is not eligible in that candidate. Executives call from their own SIMs. Exotel is not the primary path.
+**Decision:** Not applied. D-3C-13 allows one positive-duration outgoing device row to stop the internal timer. Zero duration is stored and is not eligible. The corrected candidate is `phase-3c/60_EXACT_PERSONAL_SIM_SCHEMA_APPROVAL_CANDIDATE.md`. Executives call from their own SIMs. Exotel is not the primary path.
 
 ## ADR-010 — Hybrid verified calling, not accepted
 

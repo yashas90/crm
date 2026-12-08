@@ -1,21 +1,19 @@
 # Concurrency and security tests
 
-Not executed. Phase 3B scenarios A–Z stay. Provider-only cases in `32_PROVIDER_FAILURE_AND_CONCURRENCY_TEST_MATRIX.md` stay historical and are not part of this implementation plan.
+Not executed. Phase 3B scenarios A–Z stay. Provider-only cases stay historical.
 
-PostgreSQL races use two connections, the real service, a gate, and `pg_stat_activity` when a lock wait is the proof. Both orders swap who takes the lead lock first. A rolled-back transaction leaves no session, evidence, `call_records` row, or notification.
+PostgreSQL races use two connections, the real service, a barrier, and `pg_stat_activity` when a lock wait is the proof. Both orders swap who takes the lead lock first. A rolled-back transaction leaves no session, evidence, `call_records` row, or notification.
 
-| Cases | Expected |
-|-------|----------|
-| 1–2 session auth | Owner gets one `authorized` session. Another user gets none |
-| 3–6 reassignment, A to B to A, same user, history-less | Evidence stays on the original episode. New episode is not stopped |
-| 7–15 direction, missing log, permission, unknown type, ambiguous, zero, positive, technical failure | Only one outgoing positive-duration match sets evidence eligible and one `call_records` row |
-| 16–25 forged duration or time, duplicate, replay, several calls, several devices, reinstall, `_ID` reuse, offline, expiry | Forged fields ignored. First receipt kept. Reused `_ID` on the same device rejected. Expired session rejected |
-| 26–31 manual then evidence, evidence then disposition, concurrent insert | One `call_records` row. Talk time, TCF, and incentive counts do not double |
-| 32–34 personal number, old bulk client, other organization | Row not stored |
-| 35–39 receipt before, equal, and after `due_at`, processed late, evidence versus job | Equality is late. Late processing keeps a timely receipt and the notification |
-| 40–42 two workers, notification rollback, retry after commit | One notification |
-| 43–46 missing-manager recovery versus reassignment, contact, disable | At most one notification, and none if the episode changed, contact won, or disablement committed first |
-| 47–49 schedule and disablement | New episodes snapshot the new schedule. Old `due_at` stays. Disablement first creates nothing |
-| 50–54 user delete, archive, Phase 3B exception, round-robin, three-day SLA | Evidence remains. SLA job and round-robin formula unchanged |
+| Cases | Expected committed result |
+|-------|---------------------------|
+| 1–4 schedule never enabled, enable then disable, disable then re-enable, activation preserved | `activated_at` stays. `enabled` follows the last write. `due_at` on old episodes stays |
+| 5–7 inbox delete, retention delete, retry after delete | `notification_delivered_at` stays. A second insert does not commit. A failed insert rolls the delivery timestamp back |
+| 8–11 more than 100 missing-manager episodes, recovery versus contact, reassignment, and disablement | Later episodes are selected after retry times move. No notification in the other three races if that other transaction commits first |
+| 12–14 two call references, concurrent manual and automatic, old client without a session | One `call_records` row. The old client attaches only to the single open session |
+| 15–18 long call, offline delay, reinstall, reused call-log id | A call that started inside `expires_at` can finish later. An old `_ID` on a new `agent_devices` row is outside the window. The same device row rejects a reused `_ID` |
+| 19–22 forged version, personal number, identity mismatch, receipt under lock wait | Nothing is stored for the personal number. The trigger rejects a mismatched organization or lead. The waiter’s receipt is the post-lock clock |
+| 23–32 zero, one, two, and three seconds, technical failure, missing log, incoming, ambiguous, duplicate, replay | Zero and the failures do not stop the timer. One and two seconds stop it and add no talk time. Three seconds stop it and add talk time once. Replay keeps the first receipt |
+| 33 A to B to A | E1 evidence does not resolve E3 |
+| 34–39 TCF, incentives, answered filter, Phase 3B exceptions, round-robin, three-day SLA | Existing formulas and jobs. One new answered row counts once |
 
 Single-transaction failures do not need a second connection.

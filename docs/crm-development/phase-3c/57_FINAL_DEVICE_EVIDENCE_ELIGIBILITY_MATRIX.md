@@ -1,18 +1,27 @@
 # Device evidence eligibility
 
-Mode B is approved for a positive-duration outgoing match. The candidate excludes zero duration from the timer because a technical failure can look the same.
+D-3C-13 is approved. Option B is not active.
 
-| Evidence | Stops the timer | `call_records` |
-|----------|-----------------|----------------|
-| Outgoing, duration > 0, one unmatched `_ID`, session window, same executive and organization | Yes. Not described as a human answer | One row. Talk time only if duration is at least 3 seconds and the existing answered filter passes |
-| Outgoing, duration 0, outcome unknown | No | None until a manual disposition, which stays Level 0 |
-| Known technical failure, or no row, or permission denied, or module missing | No | None |
-| Two possible rows, unknown OEM type, incoming, missed, rejected | No | None |
-| Manual disposition, dialer open, session row | No | Disposition may insert one Level 0 row linked to the session |
-| Previous episode, other executive, other organization, replayed `_ID` | No | None |
+These are different questions.
 
-Match the log number to the destination copied from the lead. Use `phoneLast10Digits` only when both numbers reduce to the Indian forms already in `phoneMatchVariants` (`10` digits, `91` plus 10, or `+91`). Any other prefix must equal the full stored digits. A last-10 collision with a different country code is a reject.
+| Question | Rule |
+|----------|------|
+| Escalation | Outgoing, duration greater than 0, one unmatched call-log id, current episode, same organization, executive, and installation, destination match, no technical failure |
+| Operational `call_records` | That same eligible row becomes one session-linked row. Zero duration, missing log, and technical failure do not. A later manual disposition may add one Level 0 row with an existing outcome |
+| Answered-call metric | Existing `answeredCallFilter`. Duration at least `MIN_TALK_SECONDS` (3), status not missed, rejected, or failed, and not an explicit non-answer token |
+| Talk time | `connectedTalkTimeFilter`, which is the answered filter. Ring time is not added |
+| TCF and incentives | `incentiveMath` does not read `call_records` or `agent_call_logs`. A new row changes them only if an existing report input already counts that answered row once |
 
-The device `DATE` must sit in `[session.created_at - 2 minutes, session.expires_at + 2 minutes]`. Those two minutes and a 15-minute session expiry are technical defaults. Offline upload may arrive until 24 hours after creation. The device date must still fall in the original window. `contact_receipt_at` is `clock_timestamp()` when the evidence insert is attempted after the lead and session locks, and it is kept only if that transaction commits. A retry does not replace it. The device clock is not the receipt. Equality with `due_at` is late.
+| Case | Evidence | Call row | Stops timer | Answered | Talk time |
+|------|----------|----------|-------------|----------|-----------|
+| No log, permission denied, read error, module missing, ambiguous | 0 | 0 | No | No | 0 |
+| Outgoing, 0 seconds | 1, reason `zero_duration` | 0 | No | No | 0 |
+| Outgoing, 1 or 2 seconds, all checks pass | 1, eligible | 1, missed / `no_answer` | Yes | No | 0 |
+| Outgoing, 3 or 60 seconds, all checks pass | 1, eligible | 1, completed / `answered` | Yes | Yes, once | That duration, once |
+| Technical failure, any duration | 1, reason `technical_failure` | 0 | No | No | 0 |
+| Incoming, missed, rejected, unknown type | 1, matching reason, if the destination is the session destination | 0 | No | No | 0 |
+| Previous episode | 1, reason `previous_episode` | 1 only when duration is at least 1 and the session has no row yet | No | Only if that one row passes the 3-second filter | Same filter, once |
+| Manual disposition, then evidence | 1 if a log row qualified | 1 | Only if the evidence is eligible | The final mapped outcome | Once |
+| Evidence, then disposition | same row updated | 1 | Unchanged by the disposition | Disposition cannot add a second answered credit | Once |
 
-Android's public call log does not label an outgoing row as a network failure. The candidate therefore does not treat duration 0 as eligible.
+A mismatched personal number is rejected before insert.

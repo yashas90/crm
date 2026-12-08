@@ -1,9 +1,9 @@
 # Personal SIM implementation readiness
 
-Classification: **PHASE 3C PERSONAL SIM ARCHITECTURE FINALIZED — EXACT SCHEMA APPROVAL REQUIRED**
+Classification: **PHASE 3C EXACT SCHEMA CORRECTED — MANAGEMENT MIGRATION APPROVAL REQUIRED**
 
-D-3C-01 through D-3C-12 are approved. The schema in `60_EXACT_PERSONAL_SIM_SCHEMA_APPROVAL_CANDIDATE.md` is not applied and is not self-approved. Zero-duration rows are stored and are not eligible, because they cannot be separated from a technical failure. Approving the candidate approves that exclusion. Distribution, historical `agent_call_logs` retention, and an iOS exemption are not decided and do not change the SQL.
+D-3C-01 through D-3C-13 are approved. Option A is the only eligibility rule. The corrected SQL is in `60_EXACT_PERSONAL_SIM_SCHEMA_APPROVAL_CANDIDATE.md`. It is not applied and is not self-approved. The corrections are listed in `67_FINAL_SCHEMA_INTEGRITY_CORRECTIONS.md`.
 
-Mode B stops the timer only for one correlated outgoing row with duration greater than 0. That is device evidence, not a carrier record. Manual calls, a missing log, and iOS calls do not stop it.
+Distribution, historical `agent_call_logs` retention, and an iOS exemption remain open. They are not columns. A modified client can still forge a call-log row. That residual risk is accepted for Level 2 and is not a second schema option.
 
 No product source, schema file, or migration was changed.

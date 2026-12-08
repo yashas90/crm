@@ -4,7 +4,7 @@ D-3C-01 through D-3C-07 are approved. The exact text is `17_APPROVED_MANAGEMENT_
 
 D-3C-08 is approved. The current log still cannot prove a call. The provider portion of D-3C-08 is superseded for the primary workflow by personal SIM calling (`41_PERSONAL_SIM_CALLING_ARCHITECTURE.md`). `35_PROVIDER_VERIFICATION_PROTOCOL.md` stays historical and is not the primary plan.
 
-D-3C-09 through D-3C-12 are approved in `52_FINAL_APPROVED_PERSONAL_SIM_DECISIONS.md`. The schema candidate excludes zero-duration rows from the timer. Distribution, historical call-log retention, and an iOS exemption are still open and are not schema columns.
+D-3C-09 through D-3C-13 are approved in `52_FINAL_APPROVED_PERSONAL_SIM_DECISIONS.md`. D-3C-13 is Option A. Zero duration is stored and is not eligible. Distribution, historical call-log retention, and an iOS exemption are still open.
 
 | ID | Problem | Evidence | Options | Recommendation | Impact | Approval |
 |----|---------|----------|---------|----------------|--------|----------|

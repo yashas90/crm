@@ -4,8 +4,9 @@ Not started. Each needs its own approval. Schema approval is the gate for 3C.2A.
 
 | Batch | Depends on | Scope |
 |-------|------------|-------|
-| 3C.2A | This candidate approved | Hand-written `0074_personal_sim_calling` only. Flag stays false |
-| 3C.2B | 3C.2A and a distribution choice before a public build | Outgoing-only structured read. Stop null-as-no-answer. Filter bulk upload. Reject old bulk clients |
+| 3C.1R | Separate authorization. No schema | Stop null-as-no-answer. Outgoing-only read. Bulk route persists nothing. Files listed in `53` |
+| 3C.2A | This corrected candidate approved | Hand-written `0074_personal_sim_calling` only. Flag stays false |
+| 3C.2B | 3C.2A and a distribution choice before a public build | Structured evidence submit for the new session. 3C.1R already covers the privacy discard |
 | 3C.2C | 3C.2B | Sessions, evidence, one `call_records` row per session |
 | 3C.2D | 3C.2A | Working-time function and timer insert when enabled |
 | 3C.3A | 3C.2C and 3C.2D | Job, manager routing, one recovery notification, no push |
