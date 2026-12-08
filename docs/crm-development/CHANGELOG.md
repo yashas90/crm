@@ -1,5 +1,20 @@
 # CRM Development Changelog
 
+## 2026-12-08 — Independent SQL review corrections
+
+Branch: `phase-3c-1r-calling-privacy-remediation`.
+
+### Recorded
+
+- The unapplied candidate now rejects clearing or moving a call session link, matches Indian numbers without a universal last-10 rule, and wraps its checks so NULL does not pass.
+- Actor and device history is not a foreign key, so user delete and device cascade do not erase it.
+- A late contact that is reassigned before the scheduler still owes one notice to the original assignee's manager.
+- Migration 0074 is not created.
+
+### Not done
+
+- No database execution, product change, migration approval, or production release.
+
 ## 2026-12-08 — Final schema candidate for isolated migration approval
 
 Branch: `phase-3c-1r-calling-privacy-remediation`.

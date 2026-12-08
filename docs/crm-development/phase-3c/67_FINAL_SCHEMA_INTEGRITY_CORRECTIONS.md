@@ -2,6 +2,25 @@
 
 The migration is still not approved. D-3C-01 through D-3C-15 are approved. D-3C-01 through D-3C-13 are unchanged.
 
+## Correction after independent SQL review
+
+The candidate hash `fdf7378312ee3e7ae2612339a06a36b6110479aa92376599461f5af1e4c4ec11` is superseded. The review defects are corrected in `60_EXACT_PERSONAL_SIM_SCHEMA_APPROVAL_CANDIDATE.md`.
+
+| Finding | Correction |
+|---------|------------|
+| A null session id returned before the immutability check | Non-null to null, and non-null to a different session, fail first |
+| Last-10 destination match | Indian 10-digit, `91`, and `+91` match. Other numbers match only in full. Invalid values fail |
+| CHECK accepted UNKNOWN | Each CHECK on the four new tables is `(expression) IS TRUE` |
+| User and device foreign keys would block delete or cascade history | Those ids are not foreign keys. Insert triggers check them. History is not deleted or nulled |
+| Session insert was not checked | One join checks organization, lead, assignee, episode, device, and installation |
+| Evidence had no destination | `observed_destination_digits` must equal the session. A mismatch is not stored |
+| Disable could not clear a required retry | Unresolved missing-manager recovery may pause with a null retry only while the schedule is disabled |
+| Late contact then reassignment | The late resolution stays. The first notice goes to the original assignee's manager, not the new owner |
+| Deleting a linked call reopened the unique index | `operational_link_committed` stays true |
+| Runner and rollback | Tracking objects are created outside the migration transaction. Rollback checks all four tables and deletes only the 0074 tracking row |
+
+No new management decision is opened. `hardDeleteLead` will fail when a session, evidence row, or escalation references the lead. That keeps history. The implementation batch must not delete those rows to force the purge.
+
 ## Correction after D-3C-14 and D-3C-15
 
 `60_EXACT_PERSONAL_SIM_SCHEMA_APPROVAL_CANDIDATE.md` is the candidate. The hash `22aa4b37aaba809a150a604880e5df6eb56167ae8c4c2c969795be9378fc0f04` is superseded.

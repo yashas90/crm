@@ -1,6 +1,6 @@
 # Operational call record integration
 
-The only link is `call_records.call_attempt_session_id`. Evidence does not store a call-record id. The unique index allows one operational row per session. The identity trigger rejects a different organization, lead, actor, or destination.
+The only link is `call_records.call_attempt_session_id`. Evidence does not store a call-record id. The unique index allows one live operational row per session. Clearing or moving that id fails. Indian 10-digit, `91`, and `+91` destinations match. Other countries match only as a full digit string. Deleting a linked row does not clear `call_attempt_sessions.operational_link_committed`, so the session cannot gain a second operational row. Product code does not delete `call_records`. Purge may set `lead_id` null and may not point it at another lead.
 
 | Arrival | Result |
 |---------|--------|
