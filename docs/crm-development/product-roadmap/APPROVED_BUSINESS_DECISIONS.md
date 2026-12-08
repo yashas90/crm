@@ -42,7 +42,7 @@ Accepted: `qualified` and `negotiation` next-action enforcement; whole-hour exce
 
 D-LEAD-08 contact eligibility is now D-3C-02. Management approved successful and genuine unsuccessful outbound attempts, and excluded manual, incoming, technical, and previous-episode events. The phase-3 proposal list is still not the approval. No current `call_records` writer meets D-3C-02. See `phase-3c/18_CONTACT_EVENT_PROVENANCE_AND_EPISODE_BINDING.md`.
 
-D-3C-01 and D-3C-03 through D-3C-08 are approved in `phase-3c/17_APPROVED_MANAGEMENT_DECISIONS.md`. D-3C-09, D-3C-10, and D-3C-11 are pending in `phase-3c/14_MANAGEMENT_DECISION_REGISTER.md`. The escalation is not built.
+D-3C-01 and D-3C-03 through D-3C-07 are approved in `phase-3c/17_APPROVED_MANAGEMENT_DECISIONS.md`. The provider half of D-3C-08 is superseded by personal SIM calling. D-3C-09, D-3C-10, and D-3C-11 are pending. Device evidence is not an approved way to satisfy D-3C-02. The escalation is not built.
 
 ## Partially approved
 

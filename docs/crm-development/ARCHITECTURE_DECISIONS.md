@@ -43,6 +43,11 @@ Record of durable decisions. Prefer amending this file over rediscovering tribal
 **Status:** Accepted (Phase 1A final)  
 **Decision:** Wipe/destructive seed only against designated disposable DB names on loopback/compose hosts, with `ALLOW_DESTRUCTIVE_ON_DATABASE` exact match, live `current_database()` verification, and wipe confirmations. Cloud/staging/`NODE_ENV=production` are never overridable. Execution-boundary guards live in wipe/seed (CLI preflight is additional).
 
+## ADR-011 — Personal SIM calling, not accepted as verification
+
+**Status:** Proposed. The dialer path matches the existing `tel:` integration. Escalation use is not accepted.  
+**Decision:** Not accepted as a way to resolve the 30-minute timer. Executives call from their own SIMs. A server session binds the assignment episode. An Android outgoing call-log row is Level 2 device evidence. It is not telecom proof. The timer stays fail-closed until management approves Mode B in `phase-3c/44_DEVICE_EVIDENCE_TRUST_MODEL.md`. Exotel is not the primary path.
+
 ## ADR-010 — Hybrid verified calling, not accepted
 
 **Status:** Proposed. Waiting on provider capability verification.  

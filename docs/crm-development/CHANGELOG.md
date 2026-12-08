@@ -6,13 +6,14 @@ Branch: `phase-3c-lead-escalation`.
 
 ### Recorded
 
-- Executives call from their own SIM. Exotel is not the primary workflow.
-- Device call-log evidence is not telecom evidence. Escalation stays fail-closed until management chooses Mode A or Mode B.
-- Documents `phase-3c/41` through `51`. No application or schema change.
+- Primary calling is the executive's own SIM through the existing `tel:` dialer.
+- Exotel is no longer the primary verification plan.
+- A missing call-log row must not be treated as no-answer for escalation. The current classifier still does that, and the code was not changed.
+- The timer stays unresolved by device evidence until management approves that trust level.
 
 ### Not done
 
-- No call, dependency install, migration, or Phase 3C.2.
+- No product source, schema, dependency, or provider account change.
 
 ## 2026-12-08 — Exotel verification protocol
 

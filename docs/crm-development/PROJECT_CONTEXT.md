@@ -48,7 +48,7 @@ Out of scope here: full HRMS, property marketplace platform, Exotel/WATI unless 
 | Phase 2.1 baseline | `phase-2.1/05_PHASE_2_1_FINAL_REPORT.md` |
 | Phase 3 tracker / report | `phase-3/PROGRESS.md`, `phase-3/18_PRODUCT_REQUIREMENTS_COMPLETENESS.md` |
 | Phase 3B follow-ups | `phase-3b/PROGRESS.md`, `phase-3b/25_PHASE_3B_FINAL_VERIFICATION_REPORT.md`. Conditionally accepted for local development at `f9b4c65` |
-| Phase 3C escalation plan | `phase-3c/35_PROVIDER_VERIFICATION_PROTOCOL.md`. Protocol ready. Controlled provider test not authorized |
+| Phase 3C escalation plan | `phase-3c/51_PERSONAL_SIM_CALLING_READINESS_REPORT.md`. Personal SIM architecture. Device-evidence policy not approved |
 | Product roadmap | `product-roadmap/MASTER_PRODUCT_REQUIREMENTS.md` |
 
 ## Module ownership (primary)
