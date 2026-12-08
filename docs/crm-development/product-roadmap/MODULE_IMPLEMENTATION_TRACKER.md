@@ -1,7 +1,7 @@
 # Module Implementation Tracker
 
 **Baseline for new work:** `phase-2.1-consolidated-baseline` @ `4e6acdc`  
-**Next step:** Phase 3B is conditionally accepted for local development. Phase 3C product code stays unauthorized until a later approval. Architecture planning, when authorized, is documentation only.
+**Next step:** Phase 3B is conditionally accepted for local development. Phase 3C.1 planning is on `phase-3c-lead-escalation` and is waiting on the decisions in `phase-3c/14_MANAGEMENT_DECISION_REGISTER.md`. Do not implement Phase 3C.2 from this tracker.
 
 Lead Management has a local implementation branch. Do not start another module from `main`.
 

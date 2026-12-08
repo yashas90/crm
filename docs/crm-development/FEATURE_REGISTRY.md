@@ -16,7 +16,7 @@ Do not fork a second full matrix here. When implementing a phase:
 | LEAD site visits | A failed visit list is an error with retry, not an empty list. Signed-in web cookies are not counted on the anonymous IP limit. |
 | D-LEAD-08 | Existing first-contact SLA is unchanged. The 30-minute escalation is still Phase 3C and is not built. |
 | Follow-ups | Phase 3B is conditionally accepted for local development at `f9b4c65c2c50e0b6db280627f692dcf7c5ce33ab`. Evidence: `phase-3b/25_PHASE_3B_FINAL_VERIFICATION_REPORT.md`. Production blockers stay open. |
-| D-LEAD-08 | Existing first-contact SLA stays. The 30-working-minute manager escalation is not built. Which stored events count as a verified contact attempt is still not approved. |
+| D-LEAD-08 | Existing first-contact SLA stays. Phase 3C.1 planning is in `phase-3c/`. The 30-working-minute escalation is not built. Which stored events count as a verified contact attempt is still not approved. |
 
 ## Phase 2.1 notes
 

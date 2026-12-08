@@ -1,5 +1,21 @@
 # CRM Development Changelog
 
+## 2026-12-08 — Phase 3C.1 escalation architecture
+
+Branch: `phase-3c-lead-escalation`.
+
+### Recorded
+
+- Documentation-only plan for a 30-working-minute assignment-episode escalation.
+- Existing inactivity SLA, tracking hours, contact tables, manager columns, and notifications were inspected.
+- Recommended store is one schedule row and one escalation row per episode. It is not migrated.
+- Classification: PHASE 3B CONDITIONALLY ACCEPTED — PHASE 3C.1 BUSINESS DECISION REQUIRED.
+
+### Not done
+
+- No product source, schema file, or migration change.
+- No Phase 3C.2, push, merge, or deploy.
+
 ## 2026-12-08 — Phase 3B conditional development acceptance
 
 Branch: `phase-3b-follow-up-management`.
