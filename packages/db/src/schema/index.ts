@@ -6,12 +6,15 @@ import {
   check,
   date,
   doublePrecision,
+  foreignKey,
   index,
   integer,
   jsonb,
   numeric,
   pgTable,
+  smallint,
   text,
+  time,
   timestamp,
   uniqueIndex,
   uuid,
@@ -253,6 +256,164 @@ export const projects = pgTable(
   ],
 );
 
+export const escalationSchedules = pgTable(
+  "escalation_schedules",
+  {
+    orgId: uuid("org_id")
+      .primaryKey()
+      .references(() => organizations.id),
+    enabled: boolean("enabled").notNull().default(false),
+    timezone: text("timezone").notNull(),
+    workingDays: smallint("working_days").array().notNull(),
+    opensAt: time("opens_at").notNull(),
+    closesAt: time("closes_at").notNull(),
+    deadlineWorkingMinutes: integer("deadline_working_minutes").notNull(),
+    activatedAt: timestamp("activated_at", { withTimezone: true, mode: "date" }),
+    disabledAt: timestamp("disabled_at", { withTimezone: true, mode: "date" }),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
+  },
+  (table) => [
+    check(
+      "escalation_schedules_days_check",
+      sql`((escalation_working_days_valid(${table.workingDays})) IS TRUE)`,
+    ),
+    check(
+      "escalation_schedules_window_check",
+      sql`((${table.opensAt} < ${table.closesAt}) IS TRUE)`,
+    ),
+    check(
+      "escalation_schedules_deadline_check",
+      sql`((${table.deadlineWorkingMinutes} = 30) IS TRUE)`,
+    ),
+    check(
+      "escalation_schedules_activation_check",
+      sql`((
+        (${table.enabled} = false AND ${table.activatedAt} IS NULL AND ${table.disabledAt} IS NULL)
+        OR (${table.enabled} = true AND ${table.activatedAt} IS NOT NULL)
+        OR (${table.enabled} = false AND ${table.activatedAt} IS NOT NULL AND ${table.disabledAt} IS NOT NULL)
+      ) IS TRUE)`,
+    ),
+  ],
+);
+
+export const callAttemptSessions = pgTable(
+  "call_attempt_sessions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id),
+    leadId: uuid("lead_id")
+      .notNull()
+      .references(() => leads.id),
+    actorUserId: uuid("actor_user_id").notNull(),
+    assignmentEpisodeId: uuid("assignment_episode_id").notNull(),
+    agentDeviceId: uuid("agent_device_id").notNull(),
+    installationId: text("installation_id").notNull(),
+    destinationE164: text("destination_e164").notNull(),
+    destinationDigits: text("destination_digits").notNull(),
+    state: text("state").notNull(),
+    operationalLinkCommitted: boolean("operational_link_committed").notNull().default(false),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true, mode: "date" }).notNull(),
+    evidenceAcceptUntil: timestamp("evidence_accept_until", {
+      withTimezone: true,
+      mode: "date",
+    }).notNull(),
+    consumedAt: timestamp("consumed_at", { withTimezone: true, mode: "date" }),
+  },
+  (table) => [
+    check(
+      "call_attempt_sessions_state_check",
+      sql`((${table.state} IN ('authorized', 'superseded', 'expired', 'consumed')) IS TRUE)`,
+    ),
+    check(
+      "call_attempt_sessions_window_check",
+      sql`((
+        ${table.expiresAt} = ${table.createdAt} + interval '15 minutes'
+        AND ${table.evidenceAcceptUntil} = ${table.createdAt} + interval '7 days'
+        AND (${table.consumedAt} IS NULL OR ${table.consumedAt} >= ${table.createdAt})
+      ) IS TRUE)`,
+    ),
+    check(
+      "call_attempt_sessions_device_state_check",
+      sql`((
+        char_length(${table.installationId}) > 0
+        AND (
+          (${table.state} = 'authorized' AND ${table.consumedAt} IS NULL)
+          OR (${table.state} = 'consumed' AND ${table.consumedAt} IS NOT NULL)
+          OR (${table.state} IN ('superseded', 'expired') AND ${table.consumedAt} IS NULL)
+        )
+      ) IS TRUE)`,
+    ),
+    uniqueIndex("call_attempt_sessions_one_authorized_uidx")
+      .on(table.leadId)
+      .where(sql`${table.state} = 'authorized'`),
+    index("call_attempt_sessions_device_idx").on(table.agentDeviceId, table.createdAt),
+  ],
+);
+
+export const deviceCallEvidence = pgTable(
+  "device_call_evidence",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    sessionId: uuid("session_id")
+      .notNull()
+      .references(() => callAttemptSessions.id),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id),
+    leadId: uuid("lead_id")
+      .notNull()
+      .references(() => leads.id),
+    actorUserId: uuid("actor_user_id").notNull(),
+    assignmentEpisodeId: uuid("assignment_episode_id").notNull(),
+    agentDeviceId: uuid("agent_device_id").notNull(),
+    callLogId: text("call_log_id").notNull(),
+    direction: text("direction").notNull(),
+    durationSeconds: integer("duration_seconds").notNull(),
+    deviceObservedAt: timestamp("device_observed_at", {
+      withTimezone: true,
+      mode: "date",
+    }).notNull(),
+    normalizedCallStart: timestamp("normalized_call_start", {
+      withTimezone: true,
+      mode: "date",
+    }).notNull(),
+    observedDestinationDigits: text("observed_destination_digits").notNull(),
+    contactReceiptAt: timestamp("contact_receipt_at", {
+      withTimezone: true,
+      mode: "date",
+    }).notNull(),
+    eligible: boolean("eligible").notNull(),
+    ineligibilityReason: text("ineligibility_reason"),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
+  },
+  (table) => [
+    check(
+      "device_call_evidence_duration_check",
+      sql`((${table.durationSeconds} >= 0 AND ${table.durationSeconds} <= 14400) IS TRUE)`,
+    ),
+    check("device_call_evidence_direction_check", sql`((${table.direction} = 'outgoing') IS TRUE)`),
+    check(
+      "device_call_evidence_eligible_check",
+      sql`((
+        (${table.eligible} = true AND ${table.direction} = 'outgoing' AND ${table.durationSeconds} > 0 AND ${table.ineligibilityReason} IS NULL)
+        OR (
+          ${table.eligible} = false AND ${table.direction} = 'outgoing' AND ${table.ineligibilityReason} IS NOT NULL AND (
+            (${table.ineligibilityReason} = 'zero_duration' AND ${table.durationSeconds} = 0)
+            OR (${table.ineligibilityReason} = 'technical_failure' AND ${table.durationSeconds} >= 0)
+            OR (${table.ineligibilityReason} = 'previous_episode' AND ${table.durationSeconds} >= 0)
+          )
+        )
+      ) IS TRUE)`,
+    ),
+    uniqueIndex("device_call_evidence_replay_uidx").on(table.agentDeviceId, table.callLogId),
+    index("device_call_evidence_session_idx").on(table.sessionId, table.createdAt),
+  ],
+);
+
 export const callRecords = pgTable(
   "call_records",
   {
@@ -274,9 +435,18 @@ export const callRecords = pgTable(
     disposition: text("disposition"),
     outcome: text("outcome"),
     notes: text("notes"),
+    callAttemptSessionId: uuid("call_attempt_session_id"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
+    foreignKey({
+      columns: [table.callAttemptSessionId],
+      foreignColumns: [callAttemptSessions.id],
+      name: "call_records_session_fk",
+    }),
+    uniqueIndex("call_records_session_uidx")
+      .on(table.callAttemptSessionId)
+      .where(sql`${table.callAttemptSessionId} is not null`),
     check("call_records_direction_check", sql`${table.direction} in ('incoming', 'outgoing')`),
     check(
       "call_records_status_check",
@@ -350,6 +520,180 @@ export const notifications = pgTable(
   (table) => [
     index("notifications_user_id_created_at_idx").on(table.userId, table.createdAt.desc()),
     index("notifications_user_id_unread_idx").on(table.userId, table.isRead),
+  ],
+);
+
+export const leadAssignmentEscalations = pgTable(
+  "lead_assignment_escalations",
+  {
+    assignmentEpisodeId: uuid("assignment_episode_id").primaryKey(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id),
+    leadId: uuid("lead_id")
+      .notNull()
+      .references(() => leads.id),
+    assigneeUserId: uuid("assignee_user_id").notNull(),
+    scheduleVersion: integer("schedule_version").notNull(),
+    scheduleSnapshot: jsonb("schedule_snapshot").notNull(),
+    startedAt: timestamp("started_at", { withTimezone: true, mode: "date" }).notNull(),
+    dueAt: timestamp("due_at", { withTimezone: true, mode: "date" }).notNull(),
+    escalatedAt: timestamp("escalated_at", { withTimezone: true, mode: "date" }),
+    missingManagerAt: timestamp("missing_manager_at", { withTimezone: true, mode: "date" }),
+    notificationId: uuid("notification_id").references(() => notifications.id, {
+      onDelete: "set null",
+    }),
+    notificationDeliveredAt: timestamp("notification_delivered_at", {
+      withTimezone: true,
+      mode: "date",
+    }),
+    escalationManagerId: uuid("escalation_manager_id"),
+    notificationRetryAt: timestamp("notification_retry_at", { withTimezone: true, mode: "date" }),
+    notificationAttemptCount: integer("notification_attempt_count").notNull().default(0),
+    contactEvidenceId: uuid("contact_evidence_id").references(() => deviceCallEvidence.id),
+    contactReceiptAt: timestamp("contact_receipt_at", { withTimezone: true, mode: "date" }),
+    contactProcessedAt: timestamp("contact_processed_at", { withTimezone: true, mode: "date" }),
+    contactClassification: text("contact_classification"),
+    resolvedAt: timestamp("resolved_at", { withTimezone: true, mode: "date" }),
+    resolutionReason: text("resolution_reason"),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
+  },
+  (table) => [
+    check(
+      "lead_assignment_escalations_snapshot_check",
+      sql`((
+        jsonb_typeof(${table.scheduleSnapshot}) = 'object'
+        AND ${table.scheduleSnapshot} ? 'timezone'
+        AND ${table.scheduleSnapshot} ? 'working_days'
+        AND ${table.scheduleSnapshot} ? 'opens_at'
+        AND ${table.scheduleSnapshot} ? 'closes_at'
+        AND ${table.scheduleSnapshot} ? 'version'
+        AND jsonb_typeof(${table.scheduleSnapshot} -> 'timezone') = 'string'
+        AND jsonb_typeof(${table.scheduleSnapshot} -> 'working_days') = 'array'
+        AND jsonb_typeof(${table.scheduleSnapshot} -> 'opens_at') = 'string'
+        AND jsonb_typeof(${table.scheduleSnapshot} -> 'closes_at') = 'string'
+        AND jsonb_typeof(${table.scheduleSnapshot} -> 'version') = 'number'
+        AND (${table.scheduleSnapshot} ->> 'version') ~ '^[0-9]+$'
+        AND (${table.scheduleSnapshot} ->> 'version')::integer = ${table.scheduleVersion}
+      ) IS TRUE)`,
+    ),
+    check(
+      "lead_assignment_escalations_due_check",
+      sql`((${table.dueAt} > ${table.startedAt}) IS TRUE)`,
+    ),
+    check(
+      "lead_assignment_escalations_attempt_check",
+      sql`((${table.notificationAttemptCount} >= 0) IS TRUE)`,
+    ),
+    check(
+      "lead_assignment_escalations_escalated_after_due_check",
+      sql`((${table.escalatedAt} IS NULL OR ${table.escalatedAt} >= ${table.dueAt}) IS TRUE)`,
+    ),
+    check(
+      "lead_assignment_escalations_retry_after_missing_manager_check",
+      sql`((
+        ${table.notificationRetryAt} IS NULL
+        OR (${table.missingManagerAt} IS NOT NULL AND ${table.notificationRetryAt} >= ${table.missingManagerAt})
+      ) IS TRUE)`,
+    ),
+    check(
+      "lead_assignment_escalations_contact_check",
+      sql`((
+        (
+          ${table.resolvedAt} IS NULL AND ${table.resolutionReason} IS NULL
+          AND ${table.contactEvidenceId} IS NULL AND ${table.contactReceiptAt} IS NULL
+          AND ${table.contactProcessedAt} IS NULL AND ${table.contactClassification} IS NULL
+        )
+        OR (
+          ${table.resolvedAt} IS NOT NULL AND ${table.resolvedAt} >= ${table.startedAt}
+          AND ${table.resolutionReason} IN ('reassigned', 'unassigned', 'archived')
+          AND ${table.contactEvidenceId} IS NULL AND ${table.contactReceiptAt} IS NULL
+          AND ${table.contactProcessedAt} IS NULL AND ${table.contactClassification} IS NULL
+        )
+        OR (
+          ${table.resolutionReason} = 'contact_attempt'
+          AND ${table.contactClassification} IS NOT NULL
+          AND ${table.contactEvidenceId} IS NOT NULL
+          AND ${table.contactReceiptAt} IS NOT NULL
+          AND ${table.contactProcessedAt} IS NOT NULL
+          AND ${table.contactProcessedAt} >= ${table.contactReceiptAt}
+          AND ${table.resolvedAt} IS NOT NULL
+          AND ${table.resolvedAt} >= ${table.contactReceiptAt}
+          AND (
+            (${table.contactClassification} = 'timely' AND ${table.contactReceiptAt} < ${table.dueAt} AND ${table.escalatedAt} IS NULL)
+            OR (${table.contactClassification} = 'late' AND ${table.contactReceiptAt} >= ${table.dueAt})
+          )
+        )
+      ) IS TRUE)`,
+    ),
+    check(
+      "lead_assignment_escalations_evaluation_check",
+      sql`((
+        (
+          ${table.escalatedAt} IS NULL AND ${table.missingManagerAt} IS NULL
+          AND ${table.notificationDeliveredAt} IS NULL AND ${table.notificationId} IS NULL
+          AND ${table.escalationManagerId} IS NULL AND ${table.notificationRetryAt} IS NULL
+          AND ${table.notificationAttemptCount} = 0
+        )
+        OR (
+          ${table.escalatedAt} IS NOT NULL AND ${table.missingManagerAt} IS NULL
+          AND ${table.notificationDeliveredAt} IS NOT NULL
+          AND ${table.notificationDeliveredAt} >= ${table.escalatedAt}
+          AND ${table.escalationManagerId} IS NOT NULL AND ${table.notificationRetryAt} IS NULL
+          AND ${table.contactClassification} IS DISTINCT FROM 'timely'
+        )
+        OR (
+          ${table.escalatedAt} IS NOT NULL AND ${table.missingManagerAt} IS NOT NULL
+          AND ${table.missingManagerAt} >= ${table.escalatedAt}
+          AND ${table.resolvedAt} IS NULL
+          AND ${table.notificationDeliveredAt} IS NULL AND ${table.notificationId} IS NULL
+          AND ${table.escalationManagerId} IS NULL
+          AND ${table.notificationRetryAt} IS NOT NULL
+          AND ${table.notificationRetryAt} >= ${table.missingManagerAt}
+          AND ${table.contactClassification} IS DISTINCT FROM 'timely'
+        )
+        OR (
+          ${table.escalatedAt} IS NOT NULL AND ${table.missingManagerAt} IS NOT NULL
+          AND ${table.missingManagerAt} >= ${table.escalatedAt}
+          AND ${table.resolvedAt} IS NULL
+          AND ${table.notificationDeliveredAt} IS NULL AND ${table.notificationId} IS NULL
+          AND ${table.escalationManagerId} IS NULL AND ${table.notificationRetryAt} IS NULL
+          AND ${table.contactClassification} IS DISTINCT FROM 'timely'
+        )
+        OR (
+          ${table.escalatedAt} IS NOT NULL AND ${table.missingManagerAt} IS NOT NULL
+          AND ${table.missingManagerAt} >= ${table.escalatedAt}
+          AND ${table.notificationDeliveredAt} IS NOT NULL
+          AND ${table.notificationDeliveredAt} >= ${table.missingManagerAt}
+          AND ${table.escalationManagerId} IS NOT NULL AND ${table.notificationRetryAt} IS NULL
+          AND ${table.contactClassification} IS DISTINCT FROM 'timely'
+        )
+        OR (
+          ${table.escalatedAt} IS NOT NULL AND ${table.missingManagerAt} IS NOT NULL
+          AND ${table.missingManagerAt} >= ${table.escalatedAt}
+          AND ${table.resolvedAt} IS NOT NULL
+          AND ${table.notificationDeliveredAt} IS NULL AND ${table.notificationId} IS NULL
+          AND ${table.escalationManagerId} IS NULL AND ${table.notificationRetryAt} IS NULL
+          AND ${table.contactClassification} IS DISTINCT FROM 'timely'
+          AND (
+            (${table.resolutionReason} = 'contact_attempt' AND ${table.contactClassification} = 'late')
+            OR ${table.resolutionReason} IN ('reassigned', 'unassigned', 'archived')
+          )
+        )
+      ) IS TRUE)`,
+    ),
+    index("lead_assignment_escalations_due_idx")
+      .on(table.dueAt, table.assignmentEpisodeId)
+      .where(sql`${table.escalatedAt} IS NULL AND (
+        ${table.resolvedAt} IS NULL
+        OR (${table.resolutionReason} = 'contact_attempt' AND ${table.contactClassification} = 'late')
+      )`),
+    index("lead_assignment_escalations_retry_idx")
+      .on(table.notificationRetryAt, table.assignmentEpisodeId)
+      .where(sql`${table.resolvedAt} IS NULL
+        AND ${table.notificationDeliveredAt} IS NULL
+        AND ${table.missingManagerAt} IS NOT NULL
+        AND ${table.notificationRetryAt} IS NOT NULL`),
   ],
 );
 
