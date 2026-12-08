@@ -547,10 +547,41 @@ export const leadAssignmentEscalations = pgTable("lead_assignment_escalations", 
       )
     ) is true`,
   ),
+  check(
+    "lead_assignment_escalations_evaluation_check",
+    sql`(
+      (
+        ${table.escalatedAt} is null and ${table.missingManagerAt} is null
+        and ${table.notificationDeliveredAt} is null and ${table.notificationId} is null
+        and ${table.escalationManagerId} is null and ${table.notificationRetryAt} is null
+        and ${table.notificationAttemptCount} = 0
+      )
+      or (
+        ${table.escalatedAt} is not null and ${table.missingManagerAt} is null
+        and ${table.notificationDeliveredAt} is not null
+        and ${table.notificationDeliveredAt} >= ${table.escalatedAt}
+        and ${table.escalationManagerId} is not null
+        and ${table.notificationRetryAt} is null
+      )
+      or (
+        ${table.escalatedAt} is not null and ${table.missingManagerAt} is not null
+        and ${table.missingManagerAt} >= ${table.escalatedAt}
+        and ${table.notificationDeliveredAt} is null and ${table.notificationId} is null
+        and ${table.escalationManagerId} is null and ${table.notificationRetryAt} is not null
+      )
+      or (
+        ${table.escalatedAt} is not null and ${table.missingManagerAt} is not null
+        and ${table.notificationDeliveredAt} is not null
+        and ${table.notificationDeliveredAt} >= ${table.missingManagerAt}
+        and ${table.escalationManagerId} is not null
+        and ${table.notificationRetryAt} is null
+      )
+    ) is true`,
+  ),
 ]);
 ```
 
-Add nullable `callAttemptSessionId` on the existing `callRecords` table. The session unique index, the evaluation check, and the identity triggers stay in the SQL above. The evaluation check is not repeated here because it is the same statement as `lead_assignment_escalations_evaluation_check`.
+Add nullable `callAttemptSessionId` on the existing `callRecords` table. The session unique index and the identity triggers stay in the SQL above.
 
 ## Journal, locks, rollback
 
