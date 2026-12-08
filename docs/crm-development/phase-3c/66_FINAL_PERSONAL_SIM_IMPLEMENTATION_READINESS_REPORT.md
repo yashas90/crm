@@ -6,4 +6,4 @@ D-3C-01 through D-3C-13 are approved. Option A is the only eligibility rule. The
 
 Distribution, historical `agent_call_logs` retention, and an iOS exemption remain open. They are not columns. A modified client can still forge a call-log row. That residual risk is accepted for Level 2 and is not a second schema option.
 
-Phase 3C.1R then changed calling classification and the bulk call-log route on `phase-3c-1r-calling-privacy-remediation`. It did not change a schema file or add migration 0074. The schema candidate is still unapplied. Local acceptance of 3C.1R is not production release and is not migration approval.
+Phase 3C.1R is conditionally accepted for local development at `d3466071b3b4fd33deb39f559c805b55aa503b2c`. That acceptance is not production release and is not migration approval. The schema candidate is still unapplied. See `69_PHASE_3C_1R_CONDITIONAL_LOCAL_ACCEPTANCE.md`.

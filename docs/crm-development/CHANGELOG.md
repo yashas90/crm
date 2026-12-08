@@ -1,5 +1,19 @@
 # CRM Development Changelog
 
+## 2026-12-08 — Phase 3C.1R conditional local acceptance
+
+Branch: `phase-3c-1r-calling-privacy-remediation` at `d346607`.
+
+### Recorded
+
+- Phase 3C.1R is conditionally accepted for local development only.
+- The schema candidate is unchanged. Migration 0074 is not approved.
+- A future evidence-aware call log must carry its issued session id. A legacy log without that id stays Level 0.
+
+### Not done
+
+- No production acceptance, product change, or migration.
+
 ## 2026-12-08 — Calling privacy remediation
 
 Branch: `phase-3c-1r-calling-privacy-remediation`.

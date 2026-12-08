@@ -41,4 +41,7 @@ Management's conditional development acceptance of Phase 3A and Phase 3B does no
 | Physical Android and dual-SIM proof | Open. Not run |
 | Device-evidence residual risk | Open. A modified client can still invent a call-log id. This is not carrier proof |
 | iOS without call-log evidence | Open. Those calls do not stop the timer unless a later policy says otherwise |
-| Operational call dedupe | Open. Session uniqueness is only in the unapplied candidate |
+| Operational call dedupe | Open. Do not attach a legacy `POST /api/calls/log` because one session is open. A future evidence-aware submit must send the issued session id. The candidate was not changed. |
+| Phase 3B PostgreSQL regression after 3C.1R | Open. Not run |
+| Dedicated TCF regression | Open. No formula test was run. TCF source was not edited |
+| Request and infrastructure privacy | Open. The bulk route unit test does not prove production log pipelines |

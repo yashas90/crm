@@ -1,7 +1,7 @@
 # Module Implementation Tracker
 
 **Baseline for new work:** `phase-2.1-consolidated-baseline` @ `4e6acdc`  
-**Next step:** Phase 3B is conditionally accepted for local development. D-3C-01 through D-3C-13 are approved. 3C.1R calling privacy is implemented locally and awaits acceptance. The corrected schema review is `phase-3c/60_EXACT_PERSONAL_SIM_SCHEMA_APPROVAL_CANDIDATE.md`. Do not start Phase 3C.2A until that SQL is approved.
+**Next step:** Phase 3B and Phase 3C.1R are conditionally accepted for local development only. D-3C-01 through D-3C-13 are approved. The migration review is `phase-3c/60_EXACT_PERSONAL_SIM_SCHEMA_APPROVAL_CANDIDATE.md`. Do not start Phase 3C.2A until that SQL is approved. Do not attach a legacy call log to a session merely because one session is open.
 
 Lead Management has a local implementation branch. Do not start another module from `main`.
 
