@@ -1,43 +1,95 @@
 # Phase 3C accelerated implementation
 
-Classification: PHASE 3C PARTIALLY COMPLETE — SPECIFIC BLOCKERS
+Classification: PHASE 3C PARTIALLY COMPLETE — SPECIFIC REMAINING BLOCKERS
 
-Starting SHA: `c1ef6474accdaf37f5958e0c8d10eb46cad6351d`
-Implementation SHA: `a2f5b4d`
+Starting SHA: `30be6a701bdc0c7ff240caa748058119f90d0cfc`
 Branch: `phase-3c-accelerated-implementation`
 Candidate SHA-256: `d6f1e5513777525ebdd919e69090635397ec0e457cf5e2ae0860aeccdf9d04df`
+Migration hash: `254f9dc620e40bb91832f155671db7ad8233e94be5d1e5a9c1caaeb407a4e950`
 
-## Migration
+Phase 4 is not ready. Production, staging, remote push, merge, and EAS were not used.
 
-`0074_personal_sim_calling.sql` was applied only to disposable `propninja_phase3c_migration_test` on `127.0.0.1:5434` as `propninja_test_runner`. The runner is not a superuser and cannot create databases. Ports 5432 and 5433 were not changed. Escalation schedules default to disabled and no schedule row is seeded.
+## Database safety
 
-## Gates
+Re-checked before the runtime suite and again before the browser seed:
+
+- Database `propninja_phase3c_migration_test`
+- Address `127.0.0.1`, port `5434`
+- Role and owner `propninja_test_runner`
+- Not a superuser, no CREATEDB
+- Migration 0074 hash matches the applied file
+- Ports 5432 and 5433 were not used
+- 0074 SQL and its hash were not rewritten
+
+Synthetic users and one browser lead were inserted in that database. No production credentials were used.
+
+## Acceptance gates
 
 | Gate | Result |
 | --- | --- |
-| 1 Schema preflight | Passed. The lead foreign key blocks purge of a lead that has session, evidence, or escalation rows. That is the approved immutability rule. Leads without those rows still purge. |
-| 2 Isolated migration | Passed. 25 PostgreSQL tests passed, including the lock barrier, failed migration, and empty-history rollback. |
-| 3 Calling backend | Implemented. Service behavior was not executed against PostgreSQL. |
-| 4 Escalation engine | Implemented on the existing job runner. Scheduler behavior was not executed against PostgreSQL. |
-| 5 Web and mobile | Settings page and mobile API helpers exist. Browser and physical-device flows were not exercised. |
-| 6 Integrated regression | Not run. |
+| 1 Schema and migration | Previously passed. Not re-run. 0074 was not changed, so that evidence still stands. |
+| 2 PostgreSQL integrity and concurrency | Prior 25 schema tests were not re-run. This batch proved concurrent session creation and two evaluators delivering one notice. |
+| 3 Backend service runtime | 12 passed, 1 failed. The failure is the unresolved missing-manager delivery. |
+| 4 Escalation engine runtime | Timers, late and timely contact, general-manager fallback, disable/re-enable, and two workers ran against PostgreSQL. Missing-manager delivery did not. |
+| 5 Web and mobile integration | Partial. See below. Physical Android was not run. |
+| 6 Integrated regression | Not run, except the focused unit tests listed below. |
+| 7 Security and privacy | Reviewed. No approved-schema defect was patched beyond server-clock handling. The missing-manager conflict remains. |
 
-## Tests
+## Backend runtime
 
-- Passed: 25 database tests, 4 working-time tests, 2 assignment tests, 6 call-log tests. API TypeScript check passed.
-- Not run: Phase 3A, Phase 3B, authentication, round-robin, duplicate leads, follow-up enforcement, three-day SLA, TCF, incentives, leaderboard, web, mobile, and physical Android.
-- No real calls, WhatsApp, SMS, email, or push were sent.
+`personalSim.runtime.pg.test.ts` against the disposable database: 12 passed, 1 failed.
 
-## Local commits
+Passed behavior includes session creation without a call record, calling while escalation is disabled, one/two/three-second evidence, zero duration and technical failure, replay, a start outside the initiation window, a four-hour duration, manual Level 0 logs, a deleted operational row that does not reopen the slot, a frozen Tuesday 09:00 deadline at 10:30, late notice to the reporting manager, a second evaluation that does not add a notice, timely contact with no breach, unassignment, archive, reassignment that does not notify the new owner, seven-day expiry not firing early, route authorization, concurrent session creates, general-manager fallback, and previous-episode evidence with no operational call.
 
-- `aa0d3b7` Add the approved personal SIM schema migration.
-- `3ba7f74` Prove the personal SIM schema on the isolated database.
-- `a2f5b4d` Add personal SIM calling and escalation services.
+Failed: after a missing manager is stored, assigning a reporting manager and evaluating again leaves `escalation_manager_id` null. The service refuses the write. The approved trigger raises `recovery retry cannot be cleared while escalation is enabled` when an unresolved row tries to clear `notification_retry_at`. The check constraint allows a delivered unresolved row, but the update trigger blocks that transition. Migration 0074 was not edited.
 
-## Remaining blockers
+## Scheduler
 
-- Run the personal SIM service against the disposable database.
-- Exercise the web escalation page in a browser.
-- Wire and test the Android outgoing-call flow on a device. iOS stays manual and must not invent device evidence.
-- Run the regression suites above.
-- Production release, staging, remote push, and Phase 4 remain unauthorized.
+The personal-SIM job stays on the existing exclusive runner, in the overlap set with the three-day SLA job, and not on a second scheduler. `SCHEDULER_MODE=disabled` starts neither legacy nor BullMQ copies. The browser API was started with schedulers disabled. No external push, WhatsApp, SMS, or email was sent.
+
+Working-time examples in `personalSimSchedule.test.ts` passed, including Tuesday 09:00 to 10:30, Tuesday 18:45 to Wednesday 10:15, Sunday 18:50 to Tuesday 10:20, Sunday 19:00 to Tuesday 10:30, and Monday 12:00 to Tuesday 10:30.
+
+## Web browser
+
+Isolated API `http://127.0.0.1:3014` used the phase 3C database. Isolated web `http://127.0.0.1:3018` pointed at that API. Schedulers were disabled.
+
+An admin login returned 200 and the dashboard rendered. The escalation page shows the Kolkata schedule, the thirty-minute deadline, breach history, and missing-manager review. Light and dark screenshots were captured, plus a 390-wide viewport. The admin hour and day controls did not appear because the page's later schedule request returned 401. A credentialed fetch of `GET /api/escalations/schedule` in the same browser returned 200 for that admin. Save, disable, manager review, and the sales-executive lead page were not completed in the browser. The Hono route tests did reject a manager schedule change, an agent breach list, and opening time that is not before closing time.
+
+## Mobile
+
+Android session creation is wired from the lead and today screens through `openPersonalSimSession`. Evidence is submitted only for one outgoing row with a call-log id and the explicit session id. That path does not also call `logCall`. iOS `openPersonalSimSession` returns null. Jest covered the native outgoing reader, permission denial, zero duration, ambiguous and missing rows, the iOS null session, and the session evidence submission. Those tests passed after the call-log id assertion was updated.
+
+Physical Android validation was not performed. These Jest tests are not device validation.
+
+## Scenario coverage out of 71
+
+The prior 25 PostgreSQL tests in `packages/db/src/personalSim.pg.test.ts` group matrix scenarios 1–28 and candidate tests 41–71. They passed in `3ba7f74` and were not re-run. This batch did not change 0074, so that earlier evidence is still the schema evidence. It is not a new execution.
+
+This batch executed service coverage for timely contact, late contact, notice before a second evaluation, general-manager fallback, disable and re-enable of the retry, previous-episode evidence, one operational row, legacy Level 0, deleted-call slot, destination normalization, window and duration bounds, and concurrent session creation.
+
+Not executed this batch, so not passed here: exact `due_at` equality through the service, two-worker races beyond the schedule lock, concurrent evidence versus the scheduler, a batch larger than the due page, round-robin, bulk assignment, import, calling-data conversion, NA pool, portal, Meta, employee deletion, A-to-B-to-A as a full service sequence, and the migration failure tests (already obtained earlier, not repeated).
+
+## Tests this batch
+
+| Suite | Result |
+| --- | --- |
+| `personalSim.runtime.pg.test.ts` | 12 passed, 1 failed |
+| `personalSimSchedule.test.ts` | 6 passed |
+| `schedulerMode.test.ts` | 8 passed |
+| Mobile call-log, dial, and auto-log Jest | Passed after the call-log id expectation was aligned |
+| API `tsc --noEmit` | Passed |
+| Biome on the touched Phase 3C files | Passed, 10 files |
+
+Not executed: Phase 3A, Phase 3B including PostgreSQL concurrency, authentication suite, rate limiting, round-robin, duplicate leads, assignment history, follow-up exceptions, site visits, three-day SLA suite, call statistics, TCF, incentives, leaderboards, notification suite, full API, full web, full mobile, full monorepo, web TypeScript, mobile TypeScript, and production builds. The full suite was not started because the shell still had the phase 3C database URL and those suites must not write to it.
+
+## Security
+
+Reviewed the new session, evidence, escalation, and notification path. Server receipt is `clock_timestamp()` after the row locks, not the client timestamp. Evidence replay returns the existing row. Previous-episode evidence stays ineligible. Operational calls require the explicit session and do not reopen after the linked row is deleted. Notifications are inserted directly and are internal. No external provider call was added. Cross-organization and wrong-actor session use is rejected by the service tests that ran. The unresolved missing-manager delivery remains the schema conflict above, not a silent success.
+
+## Remaining release blockers
+
+- Unresolved missing-manager recovery cannot be committed under the approved trigger. That needs a schema decision. It was not changed here.
+- Physical Android validation.
+- Browser save, manager, and sales-executive flows on a session cookie the page keeps.
+- The regression suites listed as not executed.
+- Phase 4 is not authorized.

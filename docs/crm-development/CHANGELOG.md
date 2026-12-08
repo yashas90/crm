@@ -1,5 +1,19 @@
 # CRM Development Changelog
 
+## 2026-12-08 — Phase 3C runtime and client integration
+
+Branch: `phase-3c-accelerated-implementation`.
+
+### Recorded
+
+- Personal SIM session, evidence, and escalation services were run against the disposable phase 3C database. Twelve runtime tests passed. Unresolved missing-manager delivery remains blocked by the approved trigger.
+- Web escalation review and the Android session-before-dial path are in the client. iOS stays manual. Physical Android validation was not run.
+
+### Not done
+
+- No production or staging deploy, no remote push, no schema change, and no Phase 4 work.
+- Full regression and a stable browser save flow remain open.
+
 ## 2026-12-08 — Personal SIM local implementation
 
 Branch: `phase-3c-accelerated-implementation`.
