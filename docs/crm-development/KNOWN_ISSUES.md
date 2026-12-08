@@ -19,7 +19,7 @@ Synced with Phase 0.1 errata. Prefer this list for active engineering; full risk
 | KI-10 | Windows `next build` standalone symlink `EPERM` | Medium | Still blocked locally; Linux CI workflow prepared (needs push) |
 | KI-11 | Unsigned portal/webhook ingest in local dev without secret | Low | Deferred; signature verification preserved when secrets configured |
 | KI-12 | Refresh endpoint has no dedicated rate limit | Medium | Existing gap. Do not invent a threshold. Production release blocker |
-| KI-13 | Qualified-lead exception reason has no durable column | Open | Phase 3B rejects the text. The corrected SQL is in `phase-3b/15_FINAL_SCHEMA_APPROVAL_CANDIDATE.md` and is not approved to run. Do not store the reason in notes |
+| KI-13 | Qualified-lead exception reason has no durable column | Isolated only | Migration 0073 stores the reason on `propninja_phase3a_test`. Production is unchanged. Do not store the reason in notes |
 
 ## Closed / superseded
 

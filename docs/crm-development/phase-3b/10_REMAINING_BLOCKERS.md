@@ -1,6 +1,6 @@
 # Remaining blockers
 
-Phase 3B does not close the production release blockers.
+Development verification is in `25_PHASE_3B_FINAL_VERIFICATION_REPORT.md`. Phase 3B does not close the production release blockers. Production cutover still requires draining old ownership writers, applying migration 0073, and deploying the episode-aware API together.
 
 | Blocker | Phase 3B result |
 |---------|-----------------|

@@ -1,5 +1,22 @@
 # CRM Development Changelog
 
+## 2026-12-08 — Phase 3B acceptance evidence
+
+Branch: `phase-3b-follow-up-management`.
+
+### Implemented
+
+- Exception inserts read `clock_timestamp()` after the lead and exception locks.
+- An exception is refused when a future follow-up or eligible visit already covers the lead.
+- Missed-visit updates lock the related leads before changing visit status.
+- Web history shows remaining time, resolution reason, and actor. Mobile sends a whole-hour duration and shows the current exception.
+- Concurrency scenarios A–Z and signed-in admin, manager, and agent sessions are in `phase-3b/25_PHASE_3B_FINAL_VERIFICATION_REPORT.md`.
+
+### Not done
+
+- No new migration, Phase 3C, push, merge, or deploy.
+- Production release blockers remain open.
+
 ## 2026-12-04 — Phase 3B exception migration
 
 Branch: `phase-3b-follow-up-management`.

@@ -1,6 +1,6 @@
 # Phase 3B final report
 
-Later closure: `23_FINAL_PHASE_3B_ACCEPTANCE_CLOSURE.md`. The migration is now applied on the isolated test database. The classification remains **PHASE 3B PARTIALLY IMPLEMENTED** because the full concurrency matrix and signed-in sessions were not run.
+Later verification: `25_PHASE_3B_FINAL_VERIFICATION_REPORT.md`. The classification in this file stayed partial. The 2026-12-08 report is the current one.
 
 Classification: **PHASE 3B PARTIALLY IMPLEMENTED**
 

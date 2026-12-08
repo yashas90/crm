@@ -1,13 +1,13 @@
 # Module Implementation Tracker
 
 **Baseline for new work:** `phase-2.1-consolidated-baseline` @ `4e6acdc`  
-**Next step:** Phase 3B assignment-episode architecture is approved in principle. Exact migration SQL is not approved to run. Do not start Phase 3C from this tracker.
+**Next step:** Phase 3B is ready for management acceptance. Do not start Phase 3C from this tracker.
 
 Lead Management has a local implementation branch. Do not start another module from `main`.
 
 | Module | State | Branch | Open decisions before build | Notes |
 |--------|-------|--------|-----------------------------|-------|
-| Lead Management | 3A CONDITIONALLY ACCEPTED FOR LOCAL DEVELOPMENT. 3B PARTIALLY IMPLEMENTED | `phase-3b-follow-up-management` | Migration 0073 is on the isolated test database. Full concurrency and signed-in sessions are not done. Phase 3C is not started | Episode rotation and exception constraints ran on port 5434. Production blockers stay open |
+| Lead Management | 3A CONDITIONALLY ACCEPTED FOR LOCAL DEVELOPMENT. 3B READY FOR MANAGEMENT ACCEPTANCE | `phase-3b-follow-up-management` | Verification is in `phase-3b/25_PHASE_3B_FINAL_VERIFICATION_REPORT.md`. Phase 3C is not started | Isolated database only. Production blockers stay open |
 | Sales Executive Workspace | NOT STARTED | — | Talk-time formula frozen (D-CALL-02). Exotel excluded | Reuse dialer, contact pool, combined reports |
 | Projects and Developers | NOT STARTED | — | D-PROJ items in Phase 2 PRD; no marketplace | Reuse `projects`, `project_units`, documents |
 | Site Visit Management | NOT STARTED | — | D-VISIT-02 keep GPS rules. D-SALE-01 open for credit | Reuse visit APIs |

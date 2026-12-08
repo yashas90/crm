@@ -1,6 +1,8 @@
 # Phase 3B acceptance closure
 
-Classification: **PHASE 3B PARTIALLY IMPLEMENTED**
+Later verification: `25_PHASE_3B_FINAL_VERIFICATION_REPORT.md`.
+
+Classification at this file: **PHASE 3B PARTIALLY IMPLEMENTED**
 
 The approved migration is applied on the isolated test database. Operational episode rotation works for `assignLead`, including a history-less round trip. Exception constraints were executed in PostgreSQL. Qualified and negotiation decisions accept a valid exception and still reject a blank reason.
 
