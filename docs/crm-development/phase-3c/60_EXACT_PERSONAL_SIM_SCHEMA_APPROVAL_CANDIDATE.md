@@ -132,7 +132,7 @@ CREATE TABLE device_call_evidence (
   created_at timestamptz NOT NULL,
   CONSTRAINT device_call_evidence_duration_check CHECK ((duration_seconds >= 0) IS TRUE),
   CONSTRAINT device_call_evidence_eligible_check CHECK (
-    ((eligible_for_escalation = true AND duration_seconds > 0) OR (eligible_for_escalation = false AND duration_seconds = 0)) IS TRUE
+    ((eligible_for_escalation = false OR duration_seconds > 0) IS TRUE)
   ),
   UNIQUE (agent_device_id, call_log_id)
 );
@@ -150,7 +150,7 @@ ALTER TABLE lead_assignment_escalations
   FOREIGN KEY (device_call_evidence_id) REFERENCES device_call_evidence(id);
 ```
 
-`eligible_for_escalation` is true only when duration is greater than 0. A zero-duration row can be stored and cannot be the escalation contact. The application sets `device_call_evidence_id` only when that boolean is true, inside the same transaction. A foreign key does not re-check the boolean. Cross-organization equality is also application logic under the lead lock.
+`eligible_for_escalation` can be true only when duration is greater than 0. A zero-duration row can be stored and must stay false. A positive duration can also stay false when the submission is a known technical failure. The application sets the escalation evidence id only when the boolean is true, in the same transaction. The foreign key does not re-check the boolean. Cross-organization equality is also application logic under the lead lock.
 
 `ON DELETE SET NULL` on `notification_id` would break the escalation check while the row is still an open manager escalation. Do not purge those notifications. Resolve the episode first. Lead delete is `RESTRICT`. Assignee and manager ids have no user foreign key.
 
