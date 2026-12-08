@@ -299,7 +299,22 @@ BEGIN
       AND s.org_id = NEW.org_id
       AND s.lead_id = NEW.lead_id
       AND s.actor_id = NEW.user_id
-      AND s.destination_digits = regexp_replace(NEW.phone_number, '\D', '', 'g')
+      AND (
+        s.destination_digits = regexp_replace(NEW.phone_number, '\D', '', 'g')
+        OR (
+          length(s.destination_digits) = 10
+          AND regexp_replace(NEW.phone_number, '\D', '', 'g') IN (
+            s.destination_digits, '91' || s.destination_digits
+          )
+        )
+        OR (
+          length(regexp_replace(NEW.phone_number, '\D', '', 'g')) = 10
+          AND s.destination_digits IN (
+            regexp_replace(NEW.phone_number, '\D', '', 'g'),
+            '91' || regexp_replace(NEW.phone_number, '\D', '', 'g')
+          )
+        )
+      )
   ) THEN
     RAISE EXCEPTION 'call record does not match its session';
   END IF;
