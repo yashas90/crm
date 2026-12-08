@@ -64,6 +64,7 @@ function sampleLead(): Lead {
     id: leadId,
     orgId,
     assignedTo: userId,
+    assignmentEpisodeId: null,
     firstName: "Jane",
     lastName: "Doe",
     email: "jane@example.com",

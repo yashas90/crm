@@ -222,4 +222,34 @@ describe("mandatory next action routes", () => {
       expect.objectContaining({ missingNextAction: true, assignedTo: AGENT_ID }),
     );
   });
+
+  it("returns EXCEPTION_ALREADY_ACTIVE in the API error envelope", async () => {
+    routeMocks.createLead.mockRejectedValue(
+      new NextActionRequiredError(
+        "EXCEPTION_ALREADY_ACTIVE",
+        "This lead already has an active exception.",
+      ),
+    );
+    const application = await app("admin");
+    const res = await application.request("/api/leads", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        firstName: "Synthetic",
+        phone: "+919000000099",
+        leadStatus: "qualified",
+        exceptionReason: "Already covered",
+        assignedTo: AGENT_ID,
+      }),
+    });
+    expect(res.status).toBe(422);
+    const body = (await res.json()) as { ok: boolean; error: { code: string; message: string } };
+    expect(body).toEqual({
+      ok: false,
+      error: {
+        code: "EXCEPTION_ALREADY_ACTIVE",
+        message: "This lead already has an active exception.",
+      },
+    });
+  });
 });

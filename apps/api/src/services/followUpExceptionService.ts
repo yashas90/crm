@@ -1,4 +1,5 @@
-import { leadFollowUpExceptions, leads, users } from "@propninja/db";
+import { leadFollowUpExceptions, leads, siteVisits, users } from "@propninja/db";
+import { isEligibleUpcomingVisit } from "@propninja/types/site-visit-tracking";
 import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { type EpisodeMode, decideAssignmentEpisode } from "../lib/assignmentEpisode.js";
 import { SINGLE_TENANT_ORG_ID } from "../lib/constants.js";
@@ -7,6 +8,9 @@ import { NextActionRequiredError } from "../lib/nextActionRequirement.js";
 import { extractPostgresErrorMeta } from "../lib/postgresErrorMeta.js";
 
 type Tx = Parameters<Parameters<Database["transaction"]>[0]>[0];
+
+/** Test-only pause after the lead row lock. Unset in production. */
+export const assignmentLockProbe: { afterLock?: (leadId: string) => Promise<void> } = {};
 
 export type ResolutionReason =
   | "reassigned"
@@ -37,6 +41,7 @@ export async function readAuthoritativeClock(tx: Tx): Promise<Date> {
 
 export async function lockLead(tx: Tx, leadId: string) {
   await tx.execute(sql`select id from leads where id = ${leadId} for update`);
+  if (assignmentLockProbe.afterLock) await assignmentLockProbe.afterLock(leadId);
   const [row] = await tx.select().from(leads).where(eq(leads.id, leadId)).limit(1);
   return row ?? null;
 }
@@ -107,14 +112,15 @@ export async function createFollowUpException(
     at: Date;
   },
 ) {
-  const lead = await lockLead(tx, input.leadId);
+  let lead = await lockLead(tx, input.leadId);
   if (!lead || lead.deletedAt || lead.orgId !== SINGLE_TENANT_ORG_ID) {
     throw new NextActionRequiredError(
       "EXCEPTION_ASSIGNMENT_EPISODE_INVALID",
       "This lead cannot take an exception.",
     );
   }
-  if (!lead.assignedTo || !isCoveredStatus(lead.leadStatus)) {
+  const ownerId = lead.assignedTo;
+  if (!ownerId || !isCoveredStatus(lead.leadStatus)) {
     throw new NextActionRequiredError(
       "EXCEPTION_ASSIGNMENT_EPISODE_INVALID",
       "An exception needs an assigned lead in qualified or negotiation.",
@@ -131,8 +137,9 @@ export async function createFollowUpException(
     }).assignmentEpisodeId;
     await tx
       .update(leads)
-      .set({ assignmentEpisodeId: episodeId, updatedAt: input.at })
+      .set({ assignmentEpisodeId: episodeId, updatedAt: new Date() })
       .where(eq(leads.id, lead.id));
+    lead = { ...lead, assignmentEpisodeId: episodeId };
   }
   if (!episodeId) {
     throw new NextActionRequiredError(
@@ -154,12 +161,49 @@ export async function createFollowUpException(
   }
 
   const open = await lockUnresolvedException(tx, lead.id);
+  const at = await readAuthoritativeClock(tx);
+  if (lead.nextFollowupAt && lead.nextFollowupAt.getTime() > at.getTime()) {
+    throw new NextActionRequiredError(
+      "NEXT_ACTION_REQUIRED",
+      "A future follow-up already covers this lead.",
+    );
+  }
+  const visits = await tx
+    .select({
+      leadId: siteVisits.leadId,
+      status: siteVisits.status,
+      visitDate: siteVisits.visitDate,
+      visitTime: siteVisits.visitTime,
+      scheduledAt: siteVisits.scheduledAt,
+    })
+    .from(siteVisits)
+    .where(eq(siteVisits.leadId, lead.id));
+  if (
+    visits.some((visit) =>
+      isEligibleUpcomingVisit(
+        {
+          leadId: visit.leadId,
+          status: visit.status,
+          visitDate: String(visit.visitDate).slice(0, 10),
+          visitTime: String(visit.visitTime),
+          scheduledAt: visit.scheduledAt,
+        },
+        lead.id,
+        at,
+      ),
+    )
+  ) {
+    throw new NextActionRequiredError(
+      "NEXT_ACTION_REQUIRED",
+      "An upcoming visit already covers this lead.",
+    );
+  }
   if (open) {
-    if (open.expiresAt <= input.at) {
+    if (open.expiresAt <= at) {
       await tx
         .update(leadFollowUpExceptions)
         .set({
-          resolvedAt: input.at,
+          resolvedAt: at,
           resolutionActor: "user",
           resolvedBy: input.createdBy,
           resolutionReason: "expired",
@@ -173,7 +217,7 @@ export async function createFollowUpException(
     }
   }
 
-  const expiresAt = new Date(input.at.getTime() + input.durationHours * 3_600_000);
+  const expiresAt = new Date(at.getTime() + input.durationHours * 3_600_000);
   try {
     const [row] = await tx
       .insert(leadFollowUpExceptions)
@@ -182,9 +226,9 @@ export async function createFollowUpException(
         leadId: lead.id,
         assignmentEpisodeId: episodeId,
         createdBy: input.createdBy,
-        assignedToAtCreation: lead.assignedTo,
+        assignedToAtCreation: ownerId,
         reason: input.reason,
-        createdAt: input.at,
+        createdAt: at,
         expiresAt,
       })
       .returning();

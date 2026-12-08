@@ -72,8 +72,11 @@ export function LeadFollowUpPanel({
           createdAt: string;
           expiresAt: string;
           effective: boolean;
+          resolvedAt: string | null;
+          resolutionActor: string | null;
           resolutionReason: string | null;
         }>;
+        total: number;
       }>(`/api/leads/${leadId}/follow-up-exceptions`),
     enabled: Boolean(leadId),
   });
@@ -175,16 +178,45 @@ export function LeadFollowUpPanel({
             value={exceptionHours}
             onChange={(event) => setExceptionHours(event.target.value)}
           />
+          {exceptions.isLoading ? (
+            <p className="text-xs text-muted-foreground">Loading exception history...</p>
+          ) : null}
+          {exceptions.isError ? (
+            <p role="alert" className="text-xs text-destructive">
+              Exception history could not be loaded.
+            </p>
+          ) : null}
           {exceptions.data?.currentException ? (
             <p className="text-xs text-muted-foreground">
-              Current exception expires{" "}
+              Current exception “{exceptions.data.currentException.reason}” expires{" "}
               {formatDateTimeIst(exceptions.data.currentException.expiresAt, {
                 dateStyle: "medium",
                 timeStyle: "short",
               })}
-              . {exceptions.data.currentException.reason}
+              .{" "}
+              {Math.max(
+                0,
+                Math.ceil(
+                  (new Date(exceptions.data.currentException.expiresAt).getTime() - Date.now()) /
+                    3_600_000,
+                ),
+              )}{" "}
+              hours remaining.
             </p>
+          ) : exceptions.data ? (
+            <p className="text-xs text-muted-foreground">No effective exception.</p>
           ) : null}
+          {exceptions.data && exceptions.data.items.length === 0 ? (
+            <p className="text-xs text-muted-foreground">No exception history.</p>
+          ) : null}
+          {exceptions.data?.items.map((item) => (
+            <p key={item.id} className="text-xs text-muted-foreground">
+              {item.effective ? "Active" : item.resolvedAt ? "Closed" : "Expired"} · {item.reason}
+              {item.resolutionReason
+                ? ` · ${item.resolutionReason} (${item.resolutionActor ?? "unknown"})`
+                : ""}
+            </p>
+          ))}
         </div>
         {covered ? (
           <p className="text-sm text-muted-foreground">

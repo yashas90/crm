@@ -1,4 +1,4 @@
-import { leadActivities } from "@propninja/db";
+import { leadActivities, leads } from "@propninja/db";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => {
@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => {
       id: "lead-1",
       orgId: "org-1",
       assignedTo: null as string | null,
+      assignmentEpisodeId: null as string | null,
       leadStatus: "new",
       phone: "+911111111111",
       deletedAt: null,
@@ -16,7 +17,17 @@ const mocks = vi.hoisted(() => {
     activityInserts: [] as unknown[],
   };
 
+  const selectLead = () => ({
+    from: (table: unknown) => ({
+      where: () => ({
+        limit: async () => (table === leads ? [state.existingLead] : []),
+      }),
+    }),
+  });
+
   const tx = {
+    execute: async () => ({ rows: [{ ts: new Date("2026-01-01T00:00:00.000Z") }] }),
+    select: selectLead,
     update: () => ({
       set: () => ({
         where: () => ({
@@ -35,13 +46,7 @@ const mocks = vi.hoisted(() => {
   };
 
   const db = {
-    select: () => ({
-      from: () => ({
-        where: () => ({
-          limit: async () => [state.existingLead],
-        }),
-      }),
-    }),
+    select: selectLead,
     transaction: async (fn: (tx: typeof tx) => Promise<unknown>) => fn(tx),
   };
 

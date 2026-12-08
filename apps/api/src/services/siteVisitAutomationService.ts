@@ -9,6 +9,7 @@ import { logger } from "../lib/logger.js";
 import type { SiteVisitMessageContext, SiteVisitMessageKind } from "../lib/siteVisitMessages.js";
 import { prepareSiteVisitWhatsAppPair } from "../lib/siteVisitMessages.js";
 import { siteVisitTimeRange } from "../lib/siteVisitTime.js";
+import { lockLead } from "./followUpExceptionService.js";
 import {
   cancelSiteVisitGoogleCalendar,
   syncSiteVisitToGoogleCalendar,
@@ -275,10 +276,22 @@ export async function markMissedSiteVisits(database: Database = db) {
 
   if (expiredIds.length === 0) return 0;
 
-  await database
-    .update(siteVisits)
-    .set({ status: "no_show", updatedAt: now })
-    .where(and(eq(siteVisits.orgId, SINGLE_TENANT_ORG_ID), inArray(siteVisits.id, expiredIds)));
+  await database.transaction(async (tx) => {
+    const owners = await tx
+      .select({ leadId: siteVisits.leadId })
+      .from(siteVisits)
+      .where(inArray(siteVisits.id, expiredIds));
+    const leadIds = [
+      ...new Set(owners.map((item) => item.leadId).filter((id): id is string => Boolean(id))),
+    ].sort();
+    for (const leadId of leadIds) {
+      await lockLead(tx, leadId);
+    }
+    await tx
+      .update(siteVisits)
+      .set({ status: "no_show", updatedAt: now })
+      .where(and(eq(siteVisits.orgId, SINGLE_TENANT_ORG_ID), inArray(siteVisits.id, expiredIds)));
+  });
 
   return expiredIds.length;
 }

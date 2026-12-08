@@ -41,6 +41,7 @@ import {
   useTcfForLead,
   useUpsertTcfConsent,
 } from "@/hooks/useTcf";
+import { apiGet } from "@/lib/apiClient";
 import { getCurrentUserId, getUser } from "@/lib/auth";
 import { formatDateTime, formatRelativeTime } from "@/lib/dates";
 import { feedbackCallSaved } from "@/lib/feedback";
@@ -121,6 +122,8 @@ export function LeadDetailScreen({ route, navigation }: Props) {
   const [selectedVisit, setSelectedVisit] = useState<SiteVisit | null>(null);
   const [followUpAt, setFollowUpAt] = useState<string | null>(null);
   const [exceptionReason, setExceptionReason] = useState("");
+  const [exceptionHours, setExceptionHours] = useState("48");
+  const [exceptionInfo, setExceptionInfo] = useState<string | null>(null);
   const [savedToast, setSavedToast] = useState<string | null>(null);
   const [editVisible, setEditVisible] = useState(false);
   const [whatsappSheetVisible, setWhatsappSheetVisible] = useState(false);
@@ -131,6 +134,39 @@ export function LeadDetailScreen({ route, navigation }: Props) {
   const [noteSaved, setNoteSaved] = useState(false);
   const { data: linkedUnit } = useLeadLinkedUnit(leadId);
   const messageTemplates = useMessageTemplates({ enabled: whatsappSheetVisible });
+  useEffect(() => {
+    let active = true;
+    setExceptionInfo("Loading exception...");
+    apiGet<{
+      currentException: { reason: string; expiresAt: string } | null;
+      items: Array<{
+        reason: string;
+        effective: boolean;
+        resolutionReason: string | null;
+        resolutionActor: string | null;
+      }>;
+    }>(`/api/leads/${leadId}/follow-up-exceptions`)
+      .then((body) => {
+        if (!active) return;
+        const current = body.currentException
+          ? `Current exception until ${body.currentException.expiresAt}: ${body.currentException.reason}`
+          : "No effective exception.";
+        const history = body.items
+          .slice(0, 5)
+          .map(
+            (item) =>
+              `${item.effective ? "Active" : "Closed"} ${item.reason}${item.resolutionReason ? ` (${item.resolutionReason}/${item.resolutionActor ?? "unknown"})` : ""}`,
+          )
+          .join("\n");
+        setExceptionInfo(history ? `${current}\n${history}` : current);
+      })
+      .catch(() => {
+        if (active) setExceptionInfo("Exception history unavailable.");
+      });
+    return () => {
+      active = false;
+    };
+  }, [leadId, lead?.leadStatus, lead?.nextFollowupAt]);
   const sessionUser = getUser();
   const insets = useSafeAreaInsets();
   const canReassign =
@@ -524,10 +560,18 @@ export function LeadDetailScreen({ route, navigation }: Props) {
               Qualified and negotiation leads need a future follow-up, an upcoming visit, or an
               exception reason. Duration defaults to 48 hours.
             </Text>
+            {exceptionInfo ? <Text style={styles.followUpHint}>{exceptionInfo}</Text> : null}
             <TextInput
               value={exceptionReason}
               onChangeText={setExceptionReason}
               placeholder="Exception reason"
+              style={styles.followUpHint}
+            />
+            <TextInput
+              value={exceptionHours}
+              onChangeText={setExceptionHours}
+              keyboardType="number-pad"
+              placeholder="Hours (1-168, default 48)"
               style={styles.followUpHint}
             />
             <FollowUpQuickPicker
@@ -551,7 +595,12 @@ export function LeadDetailScreen({ route, navigation }: Props) {
                   {
                     nextFollowupAt: iso,
                     ...(exceptionReason.trim()
-                      ? { exceptionReason: exceptionReason.trim(), exceptionDurationHours: 48 }
+                      ? {
+                          exceptionReason: exceptionReason.trim(),
+                          ...(Number.isFinite(Number(exceptionHours))
+                            ? { exceptionDurationHours: Number(exceptionHours) }
+                            : {}),
+                        }
                       : {}),
                   },
                   {
