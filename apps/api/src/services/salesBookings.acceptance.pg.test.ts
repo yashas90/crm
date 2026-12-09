@@ -31,6 +31,21 @@ const fuzzyA = "00000000-0000-4000-8000-0000000007e2";
 const fuzzyB = "00000000-0000-4000-8000-0000000007e3";
 const root = path.resolve(process.cwd(), "../..");
 const migrationsFolder = path.join(root, "packages/db/migrations");
+
+function folderUntil(source: string, stopBeforeTag: string) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "p7-mig-"));
+  fs.cpSync(source, dir, { recursive: true });
+  const journalPath = path.join(dir, "meta", "_journal.json");
+  const journal = JSON.parse(fs.readFileSync(journalPath, "utf8")) as {
+    entries: Array<{ tag: string }>;
+  };
+  const stop = journal.entries.findIndex((entry) => entry.tag === stopBeforeTag);
+  const dropped = stop < 0 ? [] : journal.entries.slice(stop);
+  if (stop >= 0) journal.entries = journal.entries.slice(0, stop);
+  fs.writeFileSync(journalPath, JSON.stringify(journal));
+  for (const entry of dropped) fs.rmSync(path.join(dir, `${entry.tag}.sql`), { force: true });
+  return dir;
+}
 const forwardPath = path.join(migrationsFolder, "0077_sales_bookings.sql");
 const rollbackPath = path.join(
   root,
@@ -396,15 +411,8 @@ describe.sequential.skipIf(!adminMaintenance || !phase7)("phase 7 disposable rol
     expect(identity?.database_name).toBe(rollbackDb);
     expect(Number(identity?.port)).toBe(5434);
 
-    const priorFolder = fs.mkdtempSync(path.join(os.tmpdir(), "p7-prior-"));
-    fs.cpSync(migrationsFolder, priorFolder, { recursive: true });
-    fs.rmSync(path.join(priorFolder, "0077_sales_bookings.sql"));
-    const journalPath = path.join(priorFolder, "meta", "_journal.json");
-    const journal = JSON.parse(fs.readFileSync(journalPath, "utf8")) as {
-      entries: Array<{ tag: string }>;
-    };
-    journal.entries = journal.entries.filter((entry) => entry.tag !== "0077_sales_bookings");
-    fs.writeFileSync(journalPath, JSON.stringify(journal));
+    const priorFolder = folderUntil(migrationsFolder, "0077_sales_bookings");
+    const through0077 = folderUntil(migrationsFolder, "0078_commission_collections");
     const migrated = drizzle(runner);
     await migrate(migrated, { migrationsFolder: priorFolder });
     fs.rmSync(priorFolder, { recursive: true, force: true });
@@ -422,7 +430,7 @@ describe.sequential.skipIf(!adminMaintenance || !phase7)("phase 7 disposable rol
     const [after] = await runner`select to_regclass('public.sales_bookings') as name`;
     expect(after?.name).toBeNull();
 
-    await migrate(migrated, { migrationsFolder });
+    await migrate(migrated, { migrationsFolder: through0077 });
     const [tracked] = await runner`
       select hash::text as hash from drizzle.__drizzle_migrations where created_at = ${when}
     `;
@@ -433,7 +441,7 @@ describe.sequential.skipIf(!adminMaintenance || !phase7)("phase 7 disposable rol
     const [removed] = await runner`select to_regclass('public.sales_bookings') as name`;
     expect(removed?.name).toBeNull();
 
-    await migrate(migrated, { migrationsFolder });
+    await migrate(migrated, { migrationsFolder: through0077 });
     await runner`
       insert into organizations (id, name, slug)
       values (${orgId}, 'Rollback Org', 'phase7-rollback-org')
@@ -478,5 +486,6 @@ describe.sequential.skipIf(!adminMaintenance || !phase7)("phase 7 disposable rol
     `;
     await expect(runner.unsafe(rollbackSql)).rejects.toThrow(/later|refusing|migration/i);
     await runner.unsafe("rollback");
+    fs.rmSync(through0077, { recursive: true, force: true });
   });
 });

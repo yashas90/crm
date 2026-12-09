@@ -1,5 +1,19 @@
 # CRM Development Changelog
 
+## 2026-12-09 — Phase 14 local MVP acceptance
+
+Branch: `mvp-local-integration`.
+
+### Recorded
+
+- Release 1 modules stay locally accepted. Migration 0078 on `propninja_phase9_test` matches SHA-256 `175dfbe07a5ef59c9bd8ffc864b7a740cea7eb73be3d5a9cd7fcd2baf63b5e5d`.
+- A disposable database migrated from 0077 to 0078, and a dump of the Phase 9 database restored with the same collection total, earned total, and migration hash.
+- Linux standalone and physical Android verification were not run. Windows standalone symlink EPERM remains the known local build failure.
+
+### Not done
+
+- No production deploy, no remote push, and no merge to master. The release blockers in `product-roadmap/RELEASE_BLOCKERS.md` stay open.
+
 ## 2026-12-09 — Phase 9 policies approved
 
 Branch: `phase-9-finance-incentives-gold-sheet`.

@@ -2,6 +2,8 @@
 
 Production deployment is not authorized. These items stay open until evidence exists. Registering the product roadmap does not close them.
 
+Phase 14 on `mvp-local-integration` rechecked the isolated databases and did not close the items below. Windows `next build` still stops on the known standalone symlink EPERM. That is not an RB-01 pass. No physical Android device was attached. The 100,000-lead benchmark was not run. Refresh still has no dedicated rate limit.
+
 | ID | Blocker | Evidence still required |
 |----|---------|-------------------------|
 | RB-01 | Linux Next.js standalone build | `verify-engineering.yml` run on Ubuntu, standalone directory present. Local Windows EPERM (KI-10) is not a pass |

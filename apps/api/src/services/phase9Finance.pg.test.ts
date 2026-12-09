@@ -27,7 +27,7 @@ describe.skipIf(!sql)("phase 9 finance persistence", () => {
     await sql.end();
   });
 
-  it("uses the disposable phase 9 database and does not apply collection installments", async () => {
+  it("uses the disposable phase 9 database with the applied collection ledger", async () => {
     const [identity] = await sql!<
       { db: string; role: string; super: boolean; collections: string | null }[]
     >`
@@ -41,7 +41,7 @@ describe.skipIf(!sql)("phase 9 finance persistence", () => {
     expect(identity?.db).toBe("propninja_phase9_test");
     expect(identity?.role).toBe("propninja_test_runner");
     expect(identity?.super).toBe(false);
-    expect(identity?.collections).toBeNull();
+    expect(identity?.collections).toBe("commission_collections");
   });
 
   it("keeps another organization's closure out of the incentive load", async () => {
