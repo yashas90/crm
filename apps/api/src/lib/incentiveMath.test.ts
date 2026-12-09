@@ -6,6 +6,7 @@ import {
   collectionTiming,
   planAdjustment,
   proratedGross,
+  recognizedCollection,
   slabIncentive,
   splitEsop,
   summarizeAgentIncentive,
@@ -90,9 +91,13 @@ describe("slabIncentive", () => {
     expect(result.unresolved).toBeNull();
     expect(result.eligibilityTarget).toBe(500_000);
     expect(result.tillIncentive + result.aboveIncentive).toBe(result.incentive);
-    expect(result.tillIncentive).toBe(26_428.56);
-    expect(result.aboveIncentive).toBe(25_714.28);
-    expect(result.incentive).toBe(52_142.84);
+    expect(result.tillIncentive).toBe(26_428.57);
+    expect(result.aboveIncentive).toBe(25_714.29);
+    expect(result.incentive).toBe(52_142.86);
+    const split = splitEsop(result.incentive);
+    expect(split.cash).toBe(41_714.29);
+    expect(split.esop).toBe(10_428.57);
+    expect(split.cash + split.esop).toBe(result.incentive);
   });
 });
 
@@ -378,5 +383,42 @@ describe("approved collection and adjustment rules", () => {
       planAdjustment({ sourceId: "", amount: 10, reason: "", actorId: "admin", at: "2026-05-01" })
         .ok,
     ).toBe(false);
+    expect(
+      planAdjustment({
+        sourceId: "closure-1",
+        amount: Number.NaN,
+        reason: "x",
+        actorId: "admin",
+        at: "2026-05-01",
+      }).ok,
+    ).toBe(false);
+  });
+
+  it("rejects non-finite money and keeps a legacy collected closure fully recognized", () => {
+    expect(() =>
+      slabIncentive({
+        achievedNr: Number.NaN,
+        monthlyBasic: basic,
+        multiplier: 5,
+        tillRate: 0.05,
+        aboveRate: 0.15,
+      }),
+    ).toThrow(/unsupported monetary value/);
+    expect(() => splitEsop(Number.POSITIVE_INFINITY)).toThrow(/unsupported monetary value/);
+    expect(
+      recognizedCollection({ invoiceStatus: "collected", netRevenue: 1000, installments: [] }),
+    ).toEqual({ fraction: 1, releaseBlocked: true, legacyUnreconciled: true });
+    expect(
+      recognizedCollection({ invoiceStatus: "collected", netRevenue: 1000, installments: [400] }),
+    ).toMatchObject({ fraction: 0.4, releaseBlocked: false, legacyUnreconciled: false });
+    const pending = summarizeAgentIncentive({
+      agentId: "agent",
+      band: "NE",
+      monthlyBasic: basic,
+      deals: [],
+      salaryPending: true,
+    });
+    expect(pending.salaryHistoryPending).toBe(true);
+    expect(pending.earned).toBe(0);
   });
 });

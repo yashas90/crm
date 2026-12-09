@@ -45,6 +45,19 @@ export function quarterKey(quarter: QuarterRef): string {
   return `${quarter.year}-${quarter.code}`;
 }
 
+/** First calendar day of the quarter. Designation on this day is the opening designation. */
+export function quarterStart(quarter: QuarterRef) {
+  const month =
+    quarter.code === "JFM"
+      ? "01"
+      : quarter.code === "AMJ"
+        ? "04"
+        : quarter.code === "JAS"
+          ? "07"
+          : "10";
+  return `${quarter.year}-${month}-01`;
+}
+
 export function dateInQuarter(value: string | null | undefined, quarter: QuarterRef): boolean {
   const found = quarterFromDate(value);
   return found?.year === quarter.year && found.code === quarter.code;

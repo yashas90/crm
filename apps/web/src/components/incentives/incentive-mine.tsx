@@ -57,6 +57,12 @@ export function IncentiveMine() {
           </div>
         ))}
       </div>
+      {payout?.salaryHistoryPending ? (
+        <p className="text-sm text-amber-700">
+          Salary history for this period is pending. Incentive stays unpaid until an effective-dated
+          salary is on record.
+        </p>
+      ) : null}
       {payout ? (
         <>
           <div className="grid gap-3 md:grid-cols-4">

@@ -77,13 +77,22 @@ function paise(value: number) {
   return BigInt(Math.round(value * 100));
 }
 
+function assertMoney(value: number) {
+  if (!Number.isFinite(value)) throw new Error("unsupported monetary value");
+}
+
 function rupees(value: bigint) {
   return Number(value) / 100;
 }
 
-function ratePaise(amount: bigint, rate: number) {
-  const bps = BigInt(Math.round(rate * 10000));
-  return (amount * bps) / 10000n;
+function rateBps(rate: number) {
+  return BigInt(Math.round(rate * 10000));
+}
+
+/** Round half up, once, for a nonnegative rational. */
+function divRoundHalfUp(numerator: bigint, denominator: bigint) {
+  if (denominator <= 0n) return 0n;
+  return (numerator + denominator / 2n) / denominator;
 }
 
 /** Split an integer total by weights. The parts sum to the total. */
@@ -125,6 +134,11 @@ export function slabIncentive(input: {
   aboveRate: number;
   convertibleNr?: number;
 }): SlabIncentive {
+  assertMoney(input.achievedNr);
+  assertMoney(input.monthlyBasic);
+  assertMoney(input.convertibleNr ?? 0);
+  assertMoney(input.tillRate);
+  assertMoney(input.aboveRate);
   const eligibilityTarget = paise(Math.max(0, input.monthlyBasic)) * BigInt(input.multiplier);
   const achievedNr = paise(input.achievedNr);
   const convertibleNr =
@@ -141,30 +155,52 @@ export function slabIncentive(input: {
     };
   }
   const excess = achievedNr - eligibilityTarget;
-  const [regularBase, convertibleBase] = allocatePaise(eligibilityTarget, [
-    standardNr,
-    convertibleNr,
-  ]);
-  const [regularExcess, convertibleExcess] = allocatePaise(excess, [standardNr, convertibleNr]);
-  const tillIncentive =
-    ratePaise(regularBase!, input.tillRate) +
-    ratePaise(convertibleBase!, input.tillRate) +
-    ratePaise(convertibleExcess!, input.tillRate);
-  const aboveIncentive = ratePaise(regularExcess!, input.aboveRate);
+  const tillBps = rateBps(input.tillRate);
+  const aboveBps = rateBps(input.aboveRate);
+  const denominator = 10000n * achievedNr;
+  const tillNumerator = eligibilityTarget * tillBps * achievedNr + excess * convertibleNr * tillBps;
+  const aboveNumerator = excess * standardNr * aboveBps;
+  const incentivePaise = divRoundHalfUp(tillNumerator + aboveNumerator, denominator);
+  const tillPaise = divRoundHalfUp(tillNumerator, denominator);
+  const abovePaise = incentivePaise - tillPaise;
   return {
     eligibilityTarget: rupees(eligibilityTarget),
-    incentive: rupees(tillIncentive + aboveIncentive),
-    tillIncentive: rupees(tillIncentive),
-    aboveIncentive: rupees(aboveIncentive),
+    incentive: rupees(incentivePaise),
+    tillIncentive: rupees(tillPaise),
+    aboveIncentive: rupees(abovePaise),
     ...rates,
   };
 }
 
 export function collectionFraction(deal: IncentiveDeal) {
-  if (deal.collectedFraction != null && Number.isFinite(deal.collectedFraction)) {
+  if (deal.collectedFraction != null) {
+    assertMoney(deal.collectedFraction);
     return Math.min(1, Math.max(0, deal.collectedFraction));
   }
   return deal.invoiceStatus === "collected" ? 1 : 0;
+}
+
+/**
+ * A collected invoice with no installment rows is fully collected, but its
+ * installment identity is unknown. New release stays blocked until reconciliation.
+ * Once any installment exists, only the installment sum is collected.
+ */
+export function recognizedCollection(input: {
+  invoiceStatus: InvoiceStatus;
+  netRevenue: number;
+  installments: number[];
+}) {
+  assertMoney(input.netRevenue);
+  for (const amount of input.installments) assertMoney(amount);
+  if (input.installments.length > 0) {
+    const paid = input.installments.reduce((sum, amount) => sum + amount, 0);
+    const fraction = input.netRevenue > 0 ? Math.min(1, paid / input.netRevenue) : 0;
+    return { fraction, releaseBlocked: false, legacyUnreconciled: false };
+  }
+  if (input.invoiceStatus === "collected") {
+    return { fraction: 1, releaseBlocked: true, legacyUnreconciled: true };
+  }
+  return { fraction: 0, releaseBlocked: false, legacyUnreconciled: false };
 }
 
 /** A repeated collection key releases nothing. It does not move money. */
@@ -185,10 +221,10 @@ export function collectionRelease(input: {
 }
 
 export function splitEsop(incentive: number) {
-  const amount = MONEY(Math.max(0, incentive));
-  const esop = MONEY(amount * ESOP_RATE);
-  const cash = MONEY(amount - esop);
-  return { esop, cash };
+  if (!Number.isFinite(incentive)) throw new Error("unsupported monetary value");
+  const amount = paise(Math.max(0, incentive));
+  const cash = divRoundHalfUp(amount * 80n, 100n);
+  return { cash: rupees(cash), esop: rupees(amount - cash) };
 }
 
 export function shareOf(deal: IncentiveDeal, userId: string) {
@@ -258,6 +294,7 @@ export type AgentPayout = {
   n1TeamKicker: number;
   mentorBonusStatus: "not_applicable" | "below_threshold" | "payable";
   teamGrossSalary: number | null;
+  salaryHistoryPending: boolean;
   mixedRevenuePending: boolean;
   collectionEligible: number;
   pendingCollection: number;
@@ -284,9 +321,50 @@ export function summarizeAgentIncentive(input: {
   band: IncentiveBand | null;
   monthlyBasic: number;
   deals: IncentiveDeal[];
-  team?: { userId: string; monthlyBasic: number; deals: IncentiveDeal[] }[];
+  team?: {
+    userId: string;
+    monthlyBasic: number;
+    salaryPending?: boolean;
+    deals: IncentiveDeal[];
+  }[];
   disbursedAmount?: number;
+  salaryPending?: boolean;
 }): AgentPayout {
+  const salaryHistoryPending =
+    input.salaryPending === true ||
+    (input.team ?? []).some((member) => member.salaryPending === true);
+  if (salaryHistoryPending) {
+    return {
+      countedSelfNr: 0,
+      countedTeamNr: 0,
+      confirmSelfNr: 0,
+      confirmTeamNr: 0,
+      provisional: 0,
+      earned: 0,
+      provisionalEsop: 0,
+      provisionalCash: 0,
+      esop: 0,
+      cash: 0,
+      payAdv: 0,
+      due: 0,
+      n1TeamKicker: 0,
+      mentorBonusStatus: "not_applicable",
+      teamGrossSalary: null,
+      salaryHistoryPending: true,
+      mixedRevenuePending: false,
+      collectionEligible: 0,
+      pendingCollection: 0,
+      eligibilityTarget: 0,
+      tillRate: 0,
+      aboveRate: 0,
+      tillIncentive: 0,
+      aboveIncentive: 0,
+      grossIncentive: 0,
+      achievedNr: 0,
+      achievementPercent: 0,
+      deals: [],
+    };
+  }
   const band = input.band ? INCENTIVE_BANDS[input.band] : null;
   const leader = Boolean(band?.team);
   const countedSelf = nrFor(input.deals, input.agentId, "counted", false);
@@ -429,6 +507,7 @@ export function summarizeAgentIncentive(input: {
     n1TeamKicker: MONEY(n1TeamKicker),
     mentorBonusStatus,
     teamGrossSalary: teamBand ? teamGross : null,
+    salaryHistoryPending: false,
     mixedRevenuePending,
     collectionEligible: earned,
     pendingCollection: provisional,
@@ -463,7 +542,7 @@ export function proratedGross(
   for (const segment of segments) {
     numerator += paise(segment.monthlyGross) * BigInt(segment.days);
   }
-  return { gross: rupees(numerator / BigInt(daysInMonth)), pending: false as const };
+  return { gross: rupees(divRoundHalfUp(numerator, BigInt(daysInMonth))), pending: false as const };
 }
 
 export function collectionTiming(earningMonth: string, collectedOn: string | null) {

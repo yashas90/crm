@@ -3151,6 +3151,8 @@ export type AppraisalApprovalDeal = {
   closedOn: string | null;
   invoiceRaised: boolean;
   paymentCollected: boolean;
+  /** Immutable booking credited for this unit. Omitted when ownership is unknown. */
+  bookingId?: string;
 };
 
 export const appraisalApprovals = pgTable(
@@ -3292,6 +3294,7 @@ export const leaderboardAnnouncements = pgTable(
 
 export { salesBookings } from "./salesBookings.js";
 export {
+  appraisalSaleCredits,
   commissionCollections,
   employeeFinancePeriods,
   financialAdjustments,

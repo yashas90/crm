@@ -19,6 +19,7 @@ export type Payout = {
   mixedRevenuePending?: boolean;
   collectionEligible?: number;
   pendingCollection?: number;
+  salaryHistoryPending?: boolean;
   eligibilityTarget: number | null;
   tillRate: number;
   aboveRate: number;
@@ -117,6 +118,7 @@ export type AppraisalResult = {
   eligible: boolean;
   hikeAmount: number | null;
   recommendedBasic: number | null;
+  salaryHistoryPending?: boolean;
 };
 
 export type AppraisalPolicyRow = {

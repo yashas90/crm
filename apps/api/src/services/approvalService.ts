@@ -37,7 +37,7 @@ import {
 import { SINGLE_TENANT_ORG_ID } from "../lib/constants.js";
 import { sqlRows } from "../lib/contactPool/sql.js";
 import type { Database } from "../lib/db.js";
-import { badRequest, forbidden } from "../lib/errors.js";
+import { badRequest, conflict, forbidden } from "../lib/errors.js";
 import { excelWorkbook } from "../lib/excelSheet.js";
 import {
   type IncentivePerson,
@@ -45,6 +45,7 @@ import {
   dealsInMonth,
   loadIncentiveDeals,
   loadIncentivePeople,
+  loadOpeningDesignation,
   num,
 } from "../lib/incentiveData.js";
 import {
@@ -53,7 +54,7 @@ import {
   splitEsop,
   summarizeAgentIncentive,
 } from "../lib/incentiveMath.js";
-import { parseQuarterKey, quarterFromDate, quarterKey } from "../lib/quarters.js";
+import { parseQuarterKey, quarterFromDate, quarterKey, quarterStart } from "../lib/quarters.js";
 import type { AuthUser } from "../middleware/auth.js";
 import { NOTIFICATION_TYPES, createNotificationService } from "./notificationService.js";
 
@@ -73,7 +74,8 @@ function assertAdmin(actor: AuthUser) {
 }
 
 function money(value: number) {
-  return Math.round(value).toFixed(2);
+  if (!Number.isFinite(value)) throw new Error("unsupported monetary value");
+  return (Math.round(value * 100) / 100).toFixed(2);
 }
 
 function requireReason(reason: string) {
@@ -83,15 +85,17 @@ function requireReason(reason: string) {
 }
 
 function payoutFor(person: IncentivePerson, people: IncentivePerson[], deals: IncentiveDeal[]) {
-  const reports = people.filter((member) => member.reportingToId === person.userId);
+  const reports = people.filter((member) => member.salaryLeaderId === person.userId);
   return summarizeAgentIncentive({
     agentId: person.userId,
     band: person.band,
     monthlyBasic: person.monthlyBasic,
+    salaryPending: person.salaryPending || reports.some((member) => member.salaryPending),
     deals,
     team: reports.map((member) => ({
       userId: member.userId,
       monthlyBasic: member.monthlyBasic,
+      salaryPending: member.salaryPending,
       deals,
     })),
   });
@@ -312,6 +316,7 @@ export function createApprovalService(db: Database) {
             calculatedAt: new Date(),
             ...values,
           },
+          setWhere: sql`${incentiveApprovals.status} = 'pending_admin_approval'`,
         });
     }
     if (notify) {
@@ -342,10 +347,16 @@ export function createApprovalService(db: Database) {
     for (const person of people) {
       if (locked.has(person.userId)) continue;
       const own = dealsFor(deals, person.userId, quarter);
+      const openingDesignation = await loadOpeningDesignation(
+        db,
+        person.userId,
+        quarterStart(quarter),
+      );
       const result = appraisalResult({
         agentId: person.userId,
-        designation: person.designation,
-        monthlyBasic: person.monthlyBasic,
+        designation: openingDesignation,
+        openingDesignation,
+        monthlyBasic: person.salaryPending ? 0 : person.monthlyBasic,
         deals: own.map((deal) => ({
           agentId: person.userId,
           status: deal.status,
@@ -364,7 +375,7 @@ export function createApprovalService(db: Database) {
           userId: person.userId,
           quarterKey: key,
           employeeName: person.name,
-          designation: person.designation,
+          designation: openingDesignation,
           band: person.band,
           requiredSales: result.minSales == null ? null : result.minSales.toFixed(2),
           requiredUnits: result.minUnits == null ? null : result.minUnits.toFixed(2),
@@ -390,7 +401,7 @@ export function createApprovalService(db: Database) {
           target: [appraisalApprovals.userId, appraisalApprovals.quarterKey],
           set: {
             employeeName: person.name,
-            designation: person.designation,
+            designation: openingDesignation,
             band: person.band,
             requiredSales: result.minSales == null ? null : result.minSales.toFixed(2),
             requiredUnits: result.minUnits == null ? null : result.minUnits.toFixed(2),
@@ -412,6 +423,7 @@ export function createApprovalService(db: Database) {
             })),
             calculatedAt: new Date(),
           },
+          setWhere: sql`${appraisalApprovals.status} = 'pending_admin_approval'`,
         });
     }
     if (notify) {
@@ -728,30 +740,77 @@ export function createApprovalService(db: Database) {
       const key = quarterKey(quarter);
       const clauses = [
         eq(incentiveApprovals.quarterKey, key),
-        eq(incentiveApprovals.status, "approved"),
+        sql`${incentiveApprovals.status} in ('approved', 'disbursed')`,
       ];
       if (input.userId) clauses.push(eq(incentiveApprovals.userId, input.userId));
       const waiting = await db
         .select()
         .from(incentiveApprovals)
         .where(and(...clauses));
-      if (waiting.length === 0) throw badRequest("Nothing approved is waiting for disbursement");
+      const approved = waiting.filter((row) => row.status === "approved");
+      if (approved.length === 0) {
+        if (input.userId) {
+          const [existing] = await db
+            .select()
+            .from(incentiveDisbursements)
+            .where(
+              and(
+                eq(incentiveDisbursements.userId, input.userId),
+                eq(incentiveDisbursements.quarterKey, key),
+              ),
+            );
+          if (existing) return { disbursed: 0, replayed: 1 };
+        }
+        throw badRequest("Nothing approved is waiting for disbursement");
+      }
       const now = new Date();
-      await db
-        .update(incentiveApprovals)
-        .set({ status: "disbursed", disbursedAt: now })
-        .where(and(...clauses));
+      const approvedUsers = new Set(approved.map((row) => row.userId));
       const byUser = new Map<string, typeof waiting>();
       for (const row of waiting) {
+        if (!approvedUsers.has(row.userId)) continue;
         const list = byUser.get(row.userId) ?? [];
         list.push(row);
         byUser.set(row.userId, list);
       }
+      let disbursed = 0;
+      let replayed = 0;
       for (const [userId, months] of byUser) {
         const earned = months.reduce((sum, month) => sum + num(month.totalPayable), 0);
         const cash = months.reduce((sum, month) => sum + num(month.cashAmount), 0);
         const esop = months.reduce((sum, month) => sum + num(month.esopAmount), 0);
+        const sameMoney = (stored: string | number | null, value: number) =>
+          Math.round(num(stored) * 100) === Math.round(value * 100);
+        const [existing] = await db
+          .select()
+          .from(incentiveDisbursements)
+          .where(
+            and(
+              eq(incentiveDisbursements.userId, userId),
+              eq(incentiveDisbursements.quarterKey, key),
+            ),
+          );
+        if (existing) {
+          if (
+            !sameMoney(existing.earnedAmount, earned) ||
+            !sameMoney(existing.cashAmount, cash) ||
+            !sameMoney(existing.esopAmount, esop)
+          ) {
+            throw conflict("Disbursement conflict");
+          }
+          replayed += 1;
+          continue;
+        }
         await db
+          .update(incentiveApprovals)
+          .set({ status: "disbursed", disbursedAt: now })
+          .where(
+            and(
+              eq(incentiveApprovals.userId, userId),
+              eq(incentiveApprovals.quarterKey, key),
+              eq(incentiveApprovals.status, "approved"),
+            ),
+          );
+        const inserted = await db
           .insert(incentiveDisbursements)
           .values({
             orgId: SINGLE_TENANT_ORG_ID,
@@ -763,24 +822,38 @@ export function createApprovalService(db: Database) {
             disbursedBy: actor.id,
             disbursedAt: now,
           })
-          .onConflictDoUpdate({
-            target: [incentiveDisbursements.userId, incentiveDisbursements.quarterKey],
-            set: {
-              earnedAmount: money(earned),
-              cashAmount: money(cash),
-              esopAmount: money(esop),
-              disbursedBy: actor.id,
-              disbursedAt: now,
-            },
-          });
+          .onConflictDoNothing()
+          .returning({ id: incentiveDisbursements.id });
+        if (inserted.length === 0) {
+          const [again] = await db
+            .select()
+            .from(incentiveDisbursements)
+            .where(
+              and(
+                eq(incentiveDisbursements.userId, userId),
+                eq(incentiveDisbursements.quarterKey, key),
+              ),
+            );
+          if (
+            !again ||
+            !sameMoney(again.earnedAmount, earned) ||
+            !sameMoney(again.cashAmount, cash) ||
+            !sameMoney(again.esopAmount, esop)
+          ) {
+            throw conflict("Disbursement conflict");
+          }
+          replayed += 1;
+          continue;
+        }
+        disbursed += 1;
         await notificationsApi.createNotification(userId, NOTIFICATION_TYPES.INCENTIVE_DISBURSED, {
           title: "Incentive disbursed",
           message: incentiveDisbursedMessage({ quarterName: quarterName(quarter), total: earned }),
           href: "/incentives",
-          dedupeKey: `incentive-disbursed:${key}:${userId}:${now.toISOString()}`,
+          dedupeKey: `incentive-disbursed:${key}:${userId}`,
         });
       }
-      return { disbursed: byUser.size };
+      return { disbursed, replayed };
     },
 
     async calculateIncentives(actor: AuthUser, month?: string) {

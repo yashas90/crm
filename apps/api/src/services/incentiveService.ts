@@ -9,6 +9,7 @@ import {
   dealsFor,
   loadIncentiveDeals,
   loadIncentivePeople,
+  loadOpeningDesignation,
   num,
 } from "../lib/incentiveData.js";
 import {
@@ -17,7 +18,7 @@ import {
   isIncentiveBand,
   summarizeAgentIncentive,
 } from "../lib/incentiveMath.js";
-import { parseQuarterKey, quarterKey } from "../lib/quarters.js";
+import { parseQuarterKey, quarterKey, quarterStart } from "../lib/quarters.js";
 import type { AuthUser } from "../middleware/auth.js";
 import { createApprovalService } from "./approvalService.js";
 
@@ -39,8 +40,8 @@ export function createIncentiveService(db: Database) {
       return Object.entries(INCENTIVE_BANDS).map(([band, slab]) => ({
         band,
         multiplier: slab.multiplier,
-        tillPercent: slab.tillRate * 100,
-        abovePercent: slab.aboveRate * 100,
+        tillPercent: Math.round(slab.tillRate * 1000) / 10,
+        abovePercent: Math.round(slab.aboveRate * 1000) / 10,
         team: slab.team,
       }));
     },
@@ -61,15 +62,18 @@ export function createIncentiveService(db: Database) {
           ),
       ]);
       const profile = profiles.find((person) => person.userId === user.id);
-      const team = profiles.filter((person) => person.reportingToId === user.id);
+      const team = profiles.filter((person) => person.salaryLeaderId === user.id);
       const payout = summarizeAgentIncentive({
         agentId: user.id,
         band: profile?.band ?? null,
         monthlyBasic: profile?.monthlyBasic ?? 0,
+        salaryPending:
+          profile?.salaryPending === true || team.some((member) => member.salaryPending),
         deals: dealsFor(deals, user.id, quarter),
         team: team.map((member) => ({
           userId: member.userId,
           monthlyBasic: member.monthlyBasic,
+          salaryPending: member.salaryPending,
           deals: dealsFor(deals, member.userId, quarter),
         })),
         disbursedAmount: num(disbursed[0]?.earnedAmount),
@@ -121,15 +125,17 @@ export function createIncentiveService(db: Database) {
       const deals = await loadIncentiveDeals(db);
       const rows = [];
       for (const member of members) {
-        const reports = profiles.filter((person) => person.reportingToId === member.userId);
+        const reports = profiles.filter((person) => person.salaryLeaderId === member.userId);
         const payout = summarizeAgentIncentive({
           agentId: member.userId,
           band: member.band,
           monthlyBasic: member.monthlyBasic,
+          salaryPending: member.salaryPending || reports.some((report) => report.salaryPending),
           deals: dealsFor(deals, member.userId, quarter),
           team: reports.map((report) => ({
             userId: report.userId,
             monthlyBasic: report.monthlyBasic,
+            salaryPending: report.salaryPending,
             deals: dealsFor(deals, report.userId, quarter),
           })),
         });
@@ -159,7 +165,13 @@ export function createIncentiveService(db: Database) {
         user.role === "admin" && everyone
           ? profiles
           : profiles.filter((person) => (allowed ?? new Set([user.id])).has(person.userId));
-      const results = subjects.map((person) => {
+      const results = [];
+      for (const person of subjects) {
+        const openingDesignation = await loadOpeningDesignation(
+          db,
+          person.userId,
+          quarterStart(quarter),
+        );
         const ownDeals = dealsFor(deals, person.userId, quarter).map((deal) => ({
           agentId: person.userId,
           status: deal.status,
@@ -169,23 +181,24 @@ export function createIncentiveService(db: Database) {
         }));
         const result = appraisalResult({
           agentId: person.userId,
-          designation: person.designation,
-          openingDesignation: null,
-          monthlyBasic: person.monthlyBasic,
+          designation: openingDesignation,
+          openingDesignation,
+          monthlyBasic: person.salaryPending ? 0 : person.monthlyBasic,
           deals: ownDeals,
         });
         const showSalary = user.role === "admin" || person.userId === user.id;
-        return {
+        results.push({
           userId: person.userId,
           name: person.name,
-          designation: person.designation,
+          designation: openingDesignation,
           band: person.band,
           monthlyBasic: showSalary ? person.monthlyBasic : null,
+          salaryHistoryPending: person.salaryPending || openingDesignation == null,
           ...result,
           hikeAmount: showSalary ? result.hikeAmount : null,
           recommendedBasic: showSalary ? result.recommendedBasic : null,
-        };
-      });
+        });
+      }
       return { quarter, policy: APPRAISAL_POLICY, results };
     },
 
@@ -248,15 +261,17 @@ export function createIncentiveService(db: Database) {
         .from(incentiveDisbursements)
         .where(eq(incentiveDisbursements.quarterKey, quarterKey(quarter)));
       const rows = profiles.map((person) => {
-        const reports = profiles.filter((member) => member.reportingToId === person.userId);
+        const reports = profiles.filter((member) => member.salaryLeaderId === person.userId);
         const payout = summarizeAgentIncentive({
           agentId: person.userId,
           band: person.band,
           monthlyBasic: person.monthlyBasic,
+          salaryPending: person.salaryPending || reports.some((member) => member.salaryPending),
           deals: dealsFor(deals, person.userId, quarter),
           team: reports.map((member) => ({
             userId: member.userId,
             monthlyBasic: member.monthlyBasic,
+            salaryPending: member.salaryPending,
             deals: dealsFor(deals, member.userId, quarter),
           })),
           disbursedAmount: num(paid.find((row) => row.userId === person.userId)?.earnedAmount),

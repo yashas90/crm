@@ -4,6 +4,7 @@ import {
   appraisalContribution,
   appraisalEffectiveDate,
   appraisalResult,
+  designationCovering,
 } from "./appraisalMath.js";
 
 const agent = "agent";
@@ -183,5 +184,16 @@ describe("appraisalResult", () => {
     });
     expect(result.mapped).toBe(false);
     expect(result.hikeAmount).toBe(0);
+  });
+
+  it("uses the designation that covers the quarter opening and leaves a gap pending", () => {
+    const periods = [
+      { designation: "Sales Manager", effectiveFrom: "2026-01-01", effectiveTo: "2026-04-01" },
+      { designation: "Senior Sales Manager", effectiveFrom: "2026-04-01", effectiveTo: null },
+    ];
+    expect(designationCovering(periods, "2026-01-01")).toBe("Sales Manager");
+    expect(designationCovering(periods, "2026-03-31")).toBe("Sales Manager");
+    expect(designationCovering(periods, "2026-04-01")).toBe("Senior Sales Manager");
+    expect(designationCovering([], "2026-04-01")).toBeNull();
   });
 });

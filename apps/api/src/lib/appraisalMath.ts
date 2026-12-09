@@ -92,6 +92,20 @@ export type AppraisalDeal = {
   bookingOwnerId?: string | null;
 };
 
+/** Half-open cover: effectiveFrom <= day < effectiveTo. Missing or blank stays pending. */
+export function designationCovering(
+  periods: { designation: string | null; effectiveFrom: string; effectiveTo: string | null }[],
+  day: string,
+) {
+  const matches = periods.filter(
+    (period) =>
+      period.effectiveFrom <= day && (period.effectiveTo == null || period.effectiveTo > day),
+  );
+  if (matches.length !== 1) return null;
+  const name = matches[0]?.designation?.trim() ?? "";
+  return name.length > 0 ? name : null;
+}
+
 export function appraisalEffectiveDate(approvedOn: string) {
   const year = Number(approvedOn.slice(0, 4));
   const month = Number(approvedOn.slice(5, 7));

@@ -67,7 +67,9 @@ export function AppraisalPageContent() {
                 ) : (
                   <tr key={result.userId} className="border-t">
                     <td className="px-3 py-2">{result.name}</td>
-                    <td className="px-3 py-2">{result.designation ?? "Not mapped"}</td>
+                    <td className="px-3 py-2">
+                      {result.designation ?? "Pending — opening designation is not on record"}
+                    </td>
                     <td className="px-3 py-2">{result.band ?? "—"}</td>
                     <td className="px-3 py-2">
                       {result.monthlyBasic == null ? "—" : inr(result.monthlyBasic)}
@@ -155,7 +157,7 @@ function AgentResult({ result, quarterName }: { result: AppraisalResult; quarter
       <p>
         <span className="text-slate-500">Designation</span>
         <br />
-        {result.designation ?? "Not mapped"}
+        {result.designation ?? "Pending — opening designation is not on record"}
       </p>
       <p>
         <span className="text-slate-500">Quarter</span>
@@ -165,7 +167,11 @@ function AgentResult({ result, quarterName }: { result: AppraisalResult; quarter
       <p>
         <span className="text-slate-500">Grade</span>
         <br />
-        {result.mapped ? (result.grade ?? "None") : "Not mapped"}
+        {result.designation == null
+          ? "Pending"
+          : result.mapped
+            ? (result.grade ?? "None")
+            : "Not mapped"}
       </p>
       <p>
         <span className="text-slate-500">Counted sales</span>
@@ -180,7 +186,11 @@ function AgentResult({ result, quarterName }: { result: AppraisalResult; quarter
       <p>
         <span className="text-slate-500">10% hike</span>
         <br />
-        {result.eligible ? `Eligible · ${inr(result.hikeAmount)}` : "Not eligible"}
+        {result.designation == null
+          ? "Pending"
+          : result.eligible
+            ? `Eligible · ${inr(result.hikeAmount)}`
+            : "Not eligible"}
       </p>
       <p>
         <span className="text-slate-500">Recommended basic</span>
