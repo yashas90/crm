@@ -9,6 +9,7 @@ export const DASHBOARD_PREFIXES = [
   "/settings",
   "/documents",
   "/analytics",
+  "/command-centre",
   "/performance",
   "/site-visits",
   "/bookings",

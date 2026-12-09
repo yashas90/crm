@@ -151,6 +151,12 @@ const navItems: NavItem[] = [
     roles: ["admin", "manager", "agent"],
   },
   { href: "/analytics", label: "Analytics", icon: BarChart3, roles: ["admin", "manager"] },
+  {
+    href: "/command-centre",
+    label: "Command centre",
+    icon: LayoutDashboard,
+    roles: ["admin", "manager"],
+  },
   { href: "/reports", label: "Reports", icon: BarChart3, roles: ["admin", "manager"] },
   {
     href: "/reports/revenue",
