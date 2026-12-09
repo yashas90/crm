@@ -570,17 +570,23 @@ async function fetchUnassignedLeads() {
 
 async function fetchStalePipeline() {
   const staleCutoff = new Date(Date.now() - 14 * 86_400_000);
-
-  const stageSinceExpr = sql`coalesce(
-    (select max(${leadActivities.createdAt}) from ${leadActivities}
-      where ${leadActivities.leadId} = ${leads.id}
-        and ${leadActivities.type} = 'status_change'),
-    ${leads.createdAt}
-  )`;
+  const stageSince = db
+    .select({
+      leadId: leadActivities.leadId,
+      stageSince: sql<Date>`max(${leadActivities.createdAt})`.as("stage_since"),
+    })
+    .from(leadActivities)
+    .where(
+      and(eq(leadActivities.orgId, SINGLE_TENANT_ORG_ID), eq(leadActivities.type, "status_change")),
+    )
+    .groupBy(leadActivities.leadId)
+    .as("stage_since");
+  const stageSinceExpr = sql`coalesce(${stageSince.stageSince}, ${leads.createdAt})`;
 
   const [countRow] = await db
     .select({ count: sql<number>`count(*)::int` })
     .from(leads)
+    .leftJoin(stageSince, eq(stageSince.leadId, leads.id))
     .where(and(activeLeadFilter(), sql`${stageSinceExpr} <= ${tstz(staleCutoff)}`));
 
   const previewRows = await db
@@ -593,6 +599,7 @@ async function fetchStalePipeline() {
       stageSince: stageSinceExpr,
     })
     .from(leads)
+    .leftJoin(stageSince, eq(stageSince.leadId, leads.id))
     .leftJoin(users, eq(leads.assignedTo, users.id))
     .where(and(activeLeadFilter(), sql`${stageSinceExpr} <= ${tstz(staleCutoff)}`))
     .orderBy(asc(stageSinceExpr))

@@ -1,5 +1,21 @@
-import { expect, test } from "@playwright/test";
+import { type Page, expect, test } from "@playwright/test";
 import { apiAvailable, loginAs } from "./helpers/auth";
+
+async function openCreateLead(page: Page) {
+  await page.goto("/leads");
+  const opener = page.locator("#open-create-lead");
+  const form = page.locator("#create-lead-form");
+  await expect(opener).toBeVisible();
+  await expect(async () => {
+    if ((await form.count()) === 0) {
+      await opener.click();
+    }
+    await expect(form.getByRole("button", { name: /^create lead$/i })).toBeVisible({
+      timeout: 1_000,
+    });
+  }).toPass({ timeout: 15_000 });
+  return form;
+}
 
 test.describe("Leads", () => {
   test.beforeEach(({ page }) => {
@@ -12,15 +28,10 @@ test.describe("Leads", () => {
     const firstName = `E2E Lead ${unique}`;
     const phone = `98${String(unique).slice(-8)}`;
 
-    await page.goto("/leads");
-    await page
-      .getByRole("button", { name: /add lead/i })
-      .filter({ visible: true })
-      .first()
-      .click();
-    await page.getByLabel(/first name/i).fill(firstName);
-    await page.getByLabel(/^phone$/i).fill(phone);
-    await page.getByRole("button", { name: /create lead/i }).click();
+    const createForm = await openCreateLead(page);
+    await createForm.getByLabel(/first name/i).fill(firstName);
+    await createForm.getByLabel(/^phone$/i).fill(phone);
+    await createForm.getByRole("button", { name: /create lead/i }).click();
 
     await expect(page.locator("[data-sonner-toast]")).toContainText(/lead created/i, {
       timeout: 10_000,
@@ -35,15 +46,10 @@ test.describe("Leads", () => {
     const firstName = `SearchTest ${unique}`;
     const phone = `97${String(unique).slice(-8)}`;
 
-    await page.goto("/leads");
-    await page
-      .getByRole("button", { name: /add lead/i })
-      .filter({ visible: true })
-      .first()
-      .click();
-    await page.getByLabel(/first name/i).fill(firstName);
-    await page.getByLabel(/^phone$/i).fill(phone);
-    await page.getByRole("button", { name: /create lead/i }).click();
+    const createForm = await openCreateLead(page);
+    await createForm.getByLabel(/first name/i).fill(firstName);
+    await createForm.getByLabel(/^phone$/i).fill(phone);
+    await createForm.getByRole("button", { name: /create lead/i }).click();
     await page.locator("#leads-search").fill(firstName);
     await page.locator("#leads-search").press("Enter");
     await expect(page.getByText(firstName).first()).toBeVisible({ timeout: 15_000 });
@@ -56,15 +62,10 @@ test.describe("Leads", () => {
     const firstName = `StageTest ${unique}`;
     const phone = `96${String(unique).slice(-8)}`;
 
-    await page.goto("/leads");
-    await page
-      .getByRole("button", { name: /add lead/i })
-      .filter({ visible: true })
-      .first()
-      .click();
-    await page.getByLabel(/first name/i).fill(firstName);
-    await page.getByLabel(/^phone$/i).fill(phone);
-    await page.getByRole("button", { name: /create lead/i }).click();
+    const createForm = await openCreateLead(page);
+    await createForm.getByLabel(/first name/i).fill(firstName);
+    await createForm.getByLabel(/^phone$/i).fill(phone);
+    await createForm.getByRole("button", { name: /create lead/i }).click();
     await page.locator("#leads-search").fill(firstName);
     await page.locator("#leads-search").press("Enter");
     await expect(page.getByText(firstName).first()).toBeVisible({ timeout: 15_000 });

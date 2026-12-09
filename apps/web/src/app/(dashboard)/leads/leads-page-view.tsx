@@ -317,7 +317,14 @@ export function LeadsPageView() {
           </div>
           <LeadsPageHeaderActions onUpdateClick={handlePageUpdateClick} />
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          <Button
+            id="open-create-lead"
+            className="w-full sm:w-auto"
+            onClick={() => setShowForm(true)}
+          >
+            Add Lead
+          </Button>
           {canExportLeads ? (
             <Button variant="outline" disabled={isExporting} onClick={() => void handleExportCsv()}>
               <Download className="mr-2 h-4 w-4" />
@@ -336,9 +343,23 @@ export function LeadsPageView() {
               </Button>
             </>
           ) : null}
-          <Button onClick={() => setShowForm(true)}>Add Lead</Button>
         </div>
       </div>
+
+      {showForm ? (
+        <Card id="create-lead-form" className="border-border/60 shadow-sm">
+          <CardHeader>
+            <CardTitle className="text-base">Create lead</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <LeadForm
+              onSuccess={() => {
+                setShowForm(false);
+              }}
+            />
+          </CardContent>
+        </Card>
+      ) : null}
 
       {tabCounts.isError && !tabCounts.data ? (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm">
@@ -431,21 +452,6 @@ export function LeadsPageView() {
             }
           />
         </div>
-      ) : null}
-
-      {showForm ? (
-        <Card className="border-border/60 shadow-sm">
-          <CardHeader>
-            <CardTitle className="text-base">Create lead</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <LeadForm
-              onSuccess={() => {
-                setShowForm(false);
-              }}
-            />
-          </CardContent>
-        </Card>
       ) : null}
 
       {filters.adLeadsOnly ||
