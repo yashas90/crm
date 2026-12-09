@@ -363,33 +363,40 @@ function DashboardBody({ data, updating }: { data: AdminOverview; updating: bool
           <h2 className="text-sm font-semibold text-slate-800 dark:text-slate-100">Lead Funnel</h2>
           <p className="text-xs text-slate-500">Live pipeline · percent of all leads</p>
         </div>
-        <div
-          className="grid gap-2"
-          style={{
-            gridTemplateColumns: `repeat(${Math.max(data.funnel.length, 1)}, minmax(0, 1fr))`,
-          }}
-        >
-          {data.funnel.map((stage) => (
-            <div key={stage.key} className="text-center">
-              <p className="text-xl font-semibold tabular-nums text-slate-900 dark:text-white">
-                {stage.count}
-              </p>
-              <p className="text-xs text-slate-500">{stage.label}</p>
+        <div className="overflow-x-auto">
+          <div className="min-w-[24rem]">
+            <div
+              className="grid gap-2"
+              style={{
+                gridTemplateColumns: `repeat(${Math.max(data.funnel.length, 1)}, minmax(0, 1fr))`,
+              }}
+            >
+              {data.funnel.map((stage) => (
+                <div key={stage.key} className="text-center">
+                  <p className="text-xl font-semibold tabular-nums text-slate-900 dark:text-white">
+                    {stage.count}
+                  </p>
+                  <p className="text-xs text-slate-500">{stage.label}</p>
+                </div>
+              ))}
             </div>
-          ))}
-        </div>
-        <FunnelGraphic stages={data.funnel} />
-        <div
-          className="grid"
-          style={{
-            gridTemplateColumns: `repeat(${Math.max(data.funnel.length, 1)}, minmax(0, 1fr))`,
-          }}
-        >
-          {data.funnel.map((stage) => (
-            <p key={`${stage.key}-pct`} className="text-center text-xs font-medium text-slate-500">
-              {stage.percent}%
-            </p>
-          ))}
+            <FunnelGraphic stages={data.funnel} />
+            <div
+              className="grid"
+              style={{
+                gridTemplateColumns: `repeat(${Math.max(data.funnel.length, 1)}, minmax(0, 1fr))`,
+              }}
+            >
+              {data.funnel.map((stage) => (
+                <p
+                  key={`${stage.key}-pct`}
+                  className="text-center text-xs font-medium text-slate-500"
+                >
+                  {stage.percent}%
+                </p>
+              ))}
+            </div>
+          </div>
         </div>
       </section>
 
