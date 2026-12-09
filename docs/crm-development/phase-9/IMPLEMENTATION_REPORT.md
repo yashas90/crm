@@ -29,7 +29,7 @@ NaN, infinity, and non-finite amounts are rejected in the calculation and by num
 
 `transaction_closures.net_revenue` is eligible commission excluding GST. `transaction_closure_shares` are the historical beneficiary split. `commission_collections` is the installment ledger once a row exists. `incentive_approvals` and `incentive_disbursements` remain the earning, approval, and payout snapshots. `sales_bookings` remain confirmed-booking achievement only.
 
-A closure with `invoice_status = collected` and no installment rows is historically fully collected. The installment identity and amount were not copied. New collection inserts on that closure are rejected until `collection_reconciled_at` is set, and that timestamp can be set only when an approved `financial_adjustments` row references the closure. After any installment exists, collected amount is the installment sum. Identical idempotency keys return the original installment. A different payload returns 409. Unauthorized callers receive no amounts.
+A closure with `invoice_status = collected` and no installment rows is historically fully collected and stays closed to new installments. An approved adjustment does not reopen it. Reconciliation is deferred. The closure remains recognized and is not given a second payout. After any installment exists, collected amount is the installment sum. Identical idempotency keys return the original installment. A different payload returns 409. Unauthorized callers receive no amounts.
 
 Lock order for a collection insert: `transaction_closures` `FOR UPDATE`, then `users` `FOR UPDATE`, then the existing installment for the idempotency key. After collection or payout history exists, net revenue, organization, status, invoice status, and beneficiary shares cannot change. Corrections are new adjustment rows. Recalculation does not rewrite an approved snapshot.
 
@@ -48,7 +48,7 @@ Existing unique keys: `incentive_approvals (user_id, month_key)`, `incentive_dis
 Not applied to `propninja_phase9_test` and not journaled. Migrations 0000–0077 were not modified.
 
 - Forward: `docs/crm-development/phase-9/0078_commission_collections.sql`
-- SHA-256: `6d4565c07234a7c60e91509f970423e7f8f5adf08487417b078de9b9e13f5eb9`
+- SHA-256: `175dfbe07a5ef59c9bd8ffc864b7a740cea7eb73be3d5a9cd7fcd2baf63b5e5d`
 - Rollback: `docs/crm-development/phase-9/0078_commission_collections_rollback.sql`
 - Drizzle: `packages/db/src/schema/phase9Finance.ts`
 - Proposed journal entry, not written: idx 78, tag `0078_commission_collections`, when `1780632546766`
@@ -59,7 +59,7 @@ Rollback runs in one transaction, locks migration tracking and the affected tabl
 
 Disposable database `propninja_phase9_mig_test` only. It was migrated through 0077, used for the candidate, and dropped. `propninja_phase9_test` stayed at 0077 (`commission_collections` absent, journal max `created_at` 1780632546765).
 
-`phase9Integrity.pg.test.ts`: 7 passed. Covered migration atomicity, empty rollback, nonempty rollback refusal, later-migration refusal, concurrent overcollection, duplicate and conflicting installments, legacy paid closure protection, cross-organization rejection, closure and share freeze after collection, invalid adjustment source, identity mutation, unauthorized transitions, salary overlap, concurrent salary inserts, membership overlap, historical mutation, NaN, duplicate incentive release, concurrent disbursement, duplicate appraisal approval, and Gold Sheet salary staying unchanged after `salary_applied`.
+`phase9Integrity.pg.test.ts`: 7 passed on the disposable database after these corrections. Covered a permanent legacy closure, cross-quarter disbursement refusal, incentive deletion protection, share moves, earning-month freeze, Gold Sheet credit only after one booking link and full collection, rollback refusal when an existing incentive approval is present, nonempty rollback refusal, and later-migration refusal. Lock order still completed the waiting insert at ₹10.00. Gold Sheet salary stayed unchanged after `salary_applied`.
 
 `phase9Finance.pg.test.ts`: 3 passed on the unmigrated phase 9 database. `incentiveMath.test.ts`: 17 passed, including 52,142.86. `appraisalMath.test.ts`: 8 passed. API and db `tsc --noEmit` passed. Mobile `HomeScreen.targets.test.tsx`: 3 passed.
 

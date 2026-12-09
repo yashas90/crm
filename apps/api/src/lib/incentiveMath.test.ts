@@ -420,5 +420,20 @@ describe("approved collection and adjustment rules", () => {
     });
     expect(pending.salaryHistoryPending).toBe(true);
     expect(pending.earned).toBe(0);
+    const legacy = summarizeAgentIncentive({
+      agentId: "agent",
+      band: "NE",
+      monthlyBasic: basic,
+      deals: [
+        deal({
+          id: "legacy",
+          netRevenue: 600_000,
+          releaseBlocked: true,
+          shares: [{ userId: "agent", sharePercent: 100 }],
+        }),
+      ],
+    });
+    expect(legacy.earned).toBe(0);
+    expect(legacy.collectionEligible).toBe(0);
   });
 });

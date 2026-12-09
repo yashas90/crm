@@ -142,22 +142,42 @@ export async function loadIncentiveDeals(db: Database): Promise<IncentiveDeal[]>
         rows.map((row) => row.id),
       ),
     );
-  return rows.map((row) => ({
-    id: row.id,
-    tcfCode: row.tcfCode,
-    status: row.status as IncentiveDeal["status"],
-    invoiceStatus: row.invoiceStatus as IncentiveDeal["invoiceStatus"],
-    netRevenue: num(row.netRevenue),
-    convertible: row.convertible,
-    closedOn: row.dealClosureDate,
-    productName: row.productName,
-    shares: shares
-      .filter((share) => share.tcfId === row.id && share.userId)
-      .map((share) => ({
-        userId: share.userId as string,
-        sharePercent: num(share.sharePercent),
-      })),
-  }));
+  const ledger = await relationExists(db, "commission_collections");
+  const paidByClosure = new Map<string, number>();
+  if (ledger) {
+    const sums = sqlRows(
+      await db.execute(sql`
+        select tcf_id, coalesce(sum(amount_rs), 0)::text as paid
+        from commission_collections
+        group by tcf_id
+      `),
+    );
+    for (const row of sums) paidByClosure.set(String(row.tcf_id), num(row.paid as string));
+  }
+  return rows.map((row) => {
+    const netRevenue = num(row.netRevenue);
+    const paid = paidByClosure.get(row.id);
+    const legacyCollected = row.invoiceStatus === "collected" && !(paid != null && paid > 0);
+    return {
+      id: row.id,
+      tcfCode: row.tcfCode,
+      status: row.status as IncentiveDeal["status"],
+      invoiceStatus: row.invoiceStatus as IncentiveDeal["invoiceStatus"],
+      netRevenue,
+      collectedFraction:
+        paid != null && paid > 0 && netRevenue > 0 ? Math.min(1, paid / netRevenue) : undefined,
+      releaseBlocked: legacyCollected,
+      convertible: row.convertible,
+      closedOn: row.dealClosureDate,
+      productName: row.productName,
+      shares: shares
+        .filter((share) => share.tcfId === row.id && share.userId)
+        .map((share) => ({
+          userId: share.userId as string,
+          sharePercent: num(share.sharePercent),
+        })),
+    };
+  });
 }
 
 export function dealsFor(all: IncentiveDeal[], userId: string, quarter: QuarterRef) {

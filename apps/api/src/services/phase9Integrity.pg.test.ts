@@ -142,6 +142,33 @@ describe.sequential.skipIf(!runnerUrl || !adminUrl)("phase 9 financial integrity
     `;
     expect(preserved?.rel).not.toBeNull();
     await sql.unsafe(forwardSql);
+    const gateOrg = "00000000-0000-4000-8000-000000000931";
+    const gateUser = "00000000-0000-4000-8000-000000000932";
+    await sql`
+      insert into organizations (id, name, slug)
+      values (${gateOrg}, 'Phase 9 gate', 'phase9-gate')
+    `;
+    await sql`
+      insert into users (id, org_id, username, email, name, role)
+      values (${gateUser}, ${gateOrg}, 'p9-gate', 'p9-gate@example.com', 'Gate', 'agent')
+    `;
+    await sql`
+      insert into incentive_approvals (
+        org_id, user_id, month_key, quarter_key, employee_name, status
+      ) values (
+        ${gateOrg}, ${gateUser}, '2026-03', '2026-JFM', 'Gate', 'pending_admin_approval'
+      )
+    `;
+    await sql`
+      insert into drizzle.__drizzle_migrations (hash, created_at)
+      values (${forwardHash}, ${when})
+    `;
+    await expect(sql.unsafe(rollbackSql)).rejects.toThrow(/history/);
+    await sql.unsafe("rollback");
+    await sql`delete from incentive_approvals where user_id = ${gateUser}`;
+    await sql`delete from users where id = ${gateUser}`;
+    await sql`delete from organizations where id = ${gateOrg}`;
+    await sql`delete from drizzle.__drizzle_migrations where created_at = ${when}`;
   }, 180000);
 
   it("keeps collections exact under replay, conflict, legacy payment, and concurrency", async () => {
@@ -196,7 +223,7 @@ describe.sequential.skipIf(!runnerUrl || !adminUrl)("phase 9 financial integrity
         collectedOn: "2026-05-01",
         idempotencyKey: "legacy-1",
       }),
-    ).rejects.toThrow(/reconciliation/);
+    ).rejects.toThrow(/closed/);
     const first = await recordCollection(db, actor, {
       tcfId: closureId,
       amountRs: 40,
@@ -268,6 +295,27 @@ describe.sequential.skipIf(!runnerUrl || !adminUrl)("phase 9 financial integrity
     await expect(sql`delete from transaction_closures where id = ${closureId}`).rejects.toThrow(
       /historical/,
     );
+    const movableId = "00000000-0000-4000-8000-000000000913";
+    await sql`
+      insert into transaction_closures (id, org_id, tcf_code, status, invoice_status, net_revenue)
+      values (${movableId}, ${orgId}, 'P9-MOVE', 'approved', 'raised', 100)
+    `;
+    await sql`
+      insert into transaction_closure_shares (tcf_id, user_id, employee_name, share_percent)
+      values (${movableId}, ${employeeA}, 'Employee A', 100)
+    `;
+    await expect(sql`
+      update transaction_closure_shares set tcf_id = ${legacyId} where tcf_id = ${movableId}
+    `).rejects.toThrow(/historical/);
+    await expect(sql`
+      update transaction_closure_shares set tcf_id = ${movableId} where tcf_id = ${closureId}
+    `).rejects.toThrow(/historical/);
+    await expect(sql`
+      update transaction_closures set deal_closure_date = '2026-01-15' where id = ${legacyId}
+    `).rejects.toThrow(/historical/);
+    await expect(sql`
+      update transaction_closures set booking_id = ${leadId} where id = ${legacyId}
+    `).rejects.toThrow(/historical|foreign|violates/i);
   }, 60000);
 
   it("requires a real source and an approved transition for adjustments", async () => {
@@ -321,16 +369,16 @@ describe.sequential.skipIf(!runnerUrl || !adminUrl)("phase 9 financial integrity
     await expect(
       sql`delete from financial_adjustments where id = ${adjustment?.id}`,
     ).rejects.toThrow(/deleted/);
-    await sql`
+    await expect(sql`
       update transaction_closures
       set collection_reconciled_at = clock_timestamp()
       where id = ${legacyId}
-    `;
-    await sql`
+    `).rejects.toThrow(/closed/);
+    await expect(sql`
       insert into commission_collections (
         org_id, tcf_id, amount_rs, collected_on, idempotency_key, created_by
       ) values (${orgId}, ${legacyId}, 1000, '2026-05-01', 'legacy-reconciled', ${adminId})
-    `;
+    `).rejects.toThrow(/closed/);
   });
 
   it("keeps salary and membership history half-open, exclusive, and immutable", async () => {
@@ -444,7 +492,7 @@ describe.sequential.skipIf(!runnerUrl || !adminUrl)("phase 9 financial integrity
       insert into incentive_disbursements (
         org_id, user_id, quarter_key, earned_amount, cash_amount, esop_amount, disbursed_by
       ) values (${orgId}, ${employeeA}, '2026-JFM', 100, 80, 20, ${adminId})
-    `).rejects.toThrow(/duplicate|unique/i);
+    `).rejects.toThrow(/exceeds|duplicate|unique/i);
     await expect(sql`
       update incentive_disbursements set earned_amount = 90
       where user_id = ${employeeA} and quarter_key = '2026-JFM'
@@ -474,6 +522,32 @@ describe.sequential.skipIf(!runnerUrl || !adminUrl)("phase 9 financial integrity
     await left.end();
     await right.end();
     expect(raced.filter((item) => item.status === "fulfilled")).toHaveLength(1);
+    await expect(sql`
+      insert into incentive_approvals (
+        org_id, user_id, month_key, quarter_key, employee_name,
+        total_payable, cash_amount, esop_amount, status
+      ) values (
+        ${orgId}, ${employeeA}, '2026-01', '2026-AMJ', 'Employee A', 100, 80, 20, 'approved'
+      )
+    `).rejects.toThrow(/duplicate|unique/i);
+    await expect(sql`
+      insert into incentive_disbursements (
+        org_id, user_id, quarter_key, earned_amount, cash_amount, esop_amount, disbursed_by
+      ) values (${orgId}, ${employeeA}, '2026-AMJ', 100, 80, 20, ${adminId})
+    `).rejects.toThrow(/exceeds/);
+    await expect(sql`
+      delete from incentive_approvals where user_id = ${employeeA} and month_key = '2026-01'
+    `).rejects.toThrow(/deleted/);
+    await expect(sql`
+      delete from incentive_disbursements where user_id = ${employeeA} and quarter_key = '2026-JFM'
+    `).rejects.toThrow(/deleted/);
+    await expect(sql`
+      insert into incentive_approvals (
+        org_id, user_id, month_key, quarter_key, employee_name, status
+      ) values (
+        ${otherOrg}, ${employeeA}, '2026-05', '2026-AMJ', 'Employee A', 'pending_admin_approval'
+      )
+    `).rejects.toThrow(/organization/);
 
     await sql`
       insert into incentive_profiles (user_id, org_id, monthly_basic)
@@ -523,13 +597,41 @@ describe.sequential.skipIf(!runnerUrl || !adminUrl)("phase 9 financial integrity
         ${adminId}, 'P9 Admin', ${employeeA}, 'Employee A'
       ) returning id
     `;
+    await expect(sql`
+      insert into appraisal_sale_credits (
+        org_id, booking_id, user_id, quarter_key, created_by
+      ) values (${orgId}, ${booking?.id}, ${employeeA}, '2026-JFM', ${adminId})
+    `).rejects.toThrow(/not established/);
+    const creditClosure = "00000000-0000-4000-8000-000000000914";
     await sql`
-      insert into appraisal_sale_credits (org_id, booking_id, user_id, quarter_key)
-      values (${orgId}, ${booking?.id}, ${employeeA}, '2026-JFM')
+      insert into transaction_closures (
+        id, org_id, tcf_code, status, invoice_status, net_revenue, booking_id
+      ) values (
+        ${creditClosure}, ${orgId}, 'P9-CREDIT', 'approved', 'raised', 100, ${booking?.id}
+      )
     `;
     await expect(sql`
-      insert into appraisal_sale_credits (org_id, booking_id, user_id, quarter_key)
-      values (${orgId}, ${booking?.id}, ${employeeB}, '2026-JFM')
+      insert into appraisal_sale_credits (
+        org_id, booking_id, user_id, quarter_key, created_by
+      ) values (${orgId}, ${booking?.id}, ${employeeA}, '2026-JFM', ${adminId})
+    `).rejects.toThrow(/full collection/);
+    await sql`
+      update transaction_closures set invoice_status = 'collected' where id = ${creditClosure}
+    `;
+    await sql`
+      insert into appraisal_sale_credits (
+        org_id, booking_id, user_id, quarter_key, created_by
+      ) values (${orgId}, ${booking?.id}, ${employeeA}, '2026-JFM', ${adminId})
+    `;
+    await expect(sql`
+      insert into commission_collections (
+        org_id, tcf_id, amount_rs, collected_on, idempotency_key, created_by
+      ) values (${orgId}, ${creditClosure}, 100, '2026-05-01', 'credit-legacy', ${adminId})
+    `).rejects.toThrow(/closed/);
+    await expect(sql`
+      insert into appraisal_sale_credits (
+        org_id, booking_id, user_id, quarter_key, created_by
+      ) values (${orgId}, ${booking?.id}, ${employeeB}, '2026-JFM', ${adminId})
     `).rejects.toThrow(/owner|duplicate|unique/i);
   });
 

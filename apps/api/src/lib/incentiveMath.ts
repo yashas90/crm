@@ -56,6 +56,8 @@ export type IncentiveDeal = {
   netRevenue: number;
   /** Collected portion of net revenue, 0 to 1. Omitted means the invoice status. */
   collectedFraction?: number;
+  /** Legacy collected rows stay recognized and unpaid until a proven installment exists. */
+  releaseBlocked?: boolean;
   convertible: boolean;
   closedOn?: string | null;
   productName?: string | null;
@@ -173,6 +175,7 @@ export function slabIncentive(input: {
 }
 
 export function collectionFraction(deal: IncentiveDeal) {
+  if (deal.releaseBlocked) return 0;
   if (deal.collectedFraction != null) {
     assertMoney(deal.collectedFraction);
     return Math.min(1, Math.max(0, deal.collectedFraction));
@@ -181,8 +184,8 @@ export function collectionFraction(deal: IncentiveDeal) {
 }
 
 /**
- * A collected invoice with no installment rows is fully collected, but its
- * installment identity is unknown. New release stays blocked until reconciliation.
+ * A collected invoice with no installment rows is fully recognized and stays
+ * unpaid. New installments stay closed. Reconciliation is deferred.
  * Once any installment exists, only the installment sum is collected.
  */
 export function recognizedCollection(input: {

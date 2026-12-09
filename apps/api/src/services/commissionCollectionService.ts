@@ -95,8 +95,8 @@ export async function recordCollection(
       }
       return { ...recorded, id: String(row.id), replay: true };
     }
-    if (message.includes("historical collection requires reconciliation")) {
-      throw badRequest("Historical collection requires reconciliation");
+    if (message.includes("historical collection is closed")) {
+      throw badRequest("Historical collection is closed");
     }
     if (message.includes("collection exceeds")) {
       throw badRequest("Collection exceeds the closure");

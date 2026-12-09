@@ -1,11 +1,10 @@
 -- Phase 9 candidate. Not journaled. Not applied.
 -- Half-open periods: effective_from is inclusive and effective_to is exclusive.
 -- A null effective_to means the period is still open. Empty ranges are rejected.
--- Legacy invoice_status = collected with no installment rows is fully collected
--- for recognition, but the installment identity is unknown. Those rows are not
--- copied. New installments are rejected until collection_reconciled_at is set,
--- and that timestamp requires an approved adjustment for the same closure.
--- After any installment exists, only the installment sum is collected.
+-- Legacy invoice_status = collected with no installment rows stays fully
+-- recognized and permanently closed to new installments. An adjustment does
+-- not reopen it. Reconciliation is deferred. After any installment exists,
+-- only the installment sum is collected.
 -- Lock order for a collection: transaction_closures, users, then the existing
 -- installment for the idempotency key.
 -- Adjustments lock the source closure or approval before the actor.
@@ -13,6 +12,7 @@
 
 ALTER TABLE transaction_closures
   ADD COLUMN collection_reconciled_at timestamptz,
+  ADD COLUMN booking_id uuid REFERENCES sales_bookings (id) ON DELETE RESTRICT,
   ADD CONSTRAINT transaction_closures_net_revenue_finite_check
     CHECK (net_revenue <> 'NaN'::numeric);
 --> statement-breakpoint
@@ -126,6 +126,7 @@ CREATE TABLE appraisal_sale_credits (
   booking_id uuid NOT NULL REFERENCES sales_bookings (id) ON DELETE RESTRICT,
   user_id uuid NOT NULL,
   quarter_key text NOT NULL,
+  created_by uuid NOT NULL,
   created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
   CONSTRAINT appraisal_sale_credits_quarter_check CHECK (char_length(btrim(quarter_key)) > 0)
 );
@@ -140,7 +141,6 @@ DECLARE
   closure_net numeric;
   closure_status text;
   closure_invoice text;
-  closure_reconciled timestamptz;
   collected numeric;
   existing_tcf uuid;
   existing_amount numeric;
@@ -159,8 +159,8 @@ BEGIN
     RAISE EXCEPTION 'collection idempotency key is invalid';
   END IF;
   NEW.created_at := clock_timestamp();
-  SELECT org_id, net_revenue, status, invoice_status, collection_reconciled_at
-    INTO closure_org, closure_net, closure_status, closure_invoice, closure_reconciled
+  SELECT org_id, net_revenue, status, invoice_status
+    INTO closure_org, closure_net, closure_status, closure_invoice
     FROM transaction_closures
     WHERE id = NEW.tcf_id
     FOR UPDATE;
@@ -189,10 +189,10 @@ BEGIN
     END IF;
     RAISE EXCEPTION 'collection conflict' USING ERRCODE = 'P9002';
   END IF;
-  IF closure_invoice = 'collected' AND closure_reconciled IS NULL AND NOT EXISTS (
+  IF closure_invoice = 'collected' AND NOT EXISTS (
     SELECT 1 FROM commission_collections WHERE tcf_id = NEW.tcf_id
   ) THEN
-    RAISE EXCEPTION 'historical collection requires reconciliation';
+    RAISE EXCEPTION 'historical collection is closed';
   END IF;
   SELECT coalesce(sum(amount_rs), 0) INTO collected
     FROM commission_collections
@@ -496,22 +496,7 @@ BEGIN
     SELECT 1 FROM commission_collections WHERE tcf_id = OLD.id
   );
   IF NEW.collection_reconciled_at IS DISTINCT FROM OLD.collection_reconciled_at THEN
-    IF NOT historical
-      OR OLD.collection_reconciled_at IS NOT NULL
-      OR NEW.collection_reconciled_at IS NULL
-      OR OLD.invoice_status <> 'collected'
-      OR EXISTS (SELECT 1 FROM commission_collections WHERE tcf_id = OLD.id) THEN
-      RAISE EXCEPTION 'historical collection requires reconciliation';
-    END IF;
-    PERFORM 1 FROM financial_adjustments
-      WHERE org_id = OLD.org_id
-        AND source_table = 'transaction_closures'
-        AND source_id = OLD.id
-        AND status = 'approved';
-    IF NOT FOUND THEN
-      RAISE EXCEPTION 'historical collection requires reconciliation';
-    END IF;
-    NEW.collection_reconciled_at := clock_timestamp();
+    RAISE EXCEPTION 'historical collection is closed';
   END IF;
   IF historical AND (
     NEW.id IS DISTINCT FROM OLD.id
@@ -522,6 +507,8 @@ BEGIN
     OR NEW.net_revenue IS DISTINCT FROM OLD.net_revenue
     OR NEW.convertible IS DISTINCT FROM OLD.convertible
     OR NEW.invoice_status IS DISTINCT FROM OLD.invoice_status
+    OR NEW.deal_closure_date IS DISTINCT FROM OLD.deal_closure_date
+    OR NEW.booking_id IS DISTINCT FROM OLD.booking_id
   ) THEN
     RAISE EXCEPTION 'closure financial identity is historical';
   END IF;
@@ -536,18 +523,43 @@ CREATE TRIGGER transaction_closure_finance_guard
 CREATE FUNCTION transaction_closure_share_guard() RETURNS trigger
 LANGUAGE plpgsql AS $$
 DECLARE
-  parent_id uuid;
-  parent_invoice text;
+  left_id uuid;
+  right_id uuid;
+  expected integer;
+  locked_id uuid;
+  locked_invoice text;
 BEGIN
-  parent_id := coalesce(NEW.tcf_id, OLD.tcf_id);
-  SELECT invoice_status INTO parent_invoice
+  IF TG_OP = 'DELETE' THEN
+    left_id := OLD.tcf_id;
+    right_id := OLD.tcf_id;
+  ELSIF TG_OP = 'UPDATE' AND OLD.tcf_id IS DISTINCT FROM NEW.tcf_id THEN
+    IF OLD.tcf_id < NEW.tcf_id THEN
+      left_id := OLD.tcf_id;
+      right_id := NEW.tcf_id;
+    ELSE
+      left_id := NEW.tcf_id;
+      right_id := OLD.tcf_id;
+    END IF;
+  ELSE
+    left_id := coalesce(NEW.tcf_id, OLD.tcf_id);
+    right_id := left_id;
+  END IF;
+  expected := CASE WHEN left_id = right_id THEN 1 ELSE 2 END;
+  FOR locked_id, locked_invoice IN
+    SELECT id, invoice_status
     FROM transaction_closures
-    WHERE id = parent_id
-    FOR UPDATE;
-  IF parent_invoice = 'collected' OR EXISTS (
-    SELECT 1 FROM commission_collections WHERE tcf_id = parent_id
-  ) THEN
-    RAISE EXCEPTION 'beneficiary allocation is historical';
+    WHERE id IN (left_id, right_id)
+    ORDER BY id
+    FOR UPDATE
+  LOOP
+    IF locked_invoice = 'collected' OR EXISTS (
+      SELECT 1 FROM commission_collections WHERE tcf_id = locked_id
+    ) THEN
+      RAISE EXCEPTION 'beneficiary allocation is historical';
+    END IF;
+  END LOOP;
+  IF (SELECT count(*) FROM transaction_closures WHERE id IN (left_id, right_id)) < expected THEN
+    RAISE EXCEPTION 'beneficiary allocation closure was not found';
   END IF;
   IF TG_OP = 'DELETE' THEN
     RETURN OLD;
@@ -566,6 +578,20 @@ CREATE TRIGGER transaction_closure_share_guard
 CREATE FUNCTION incentive_approvals_guard() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
+  IF TG_OP = 'TRUNCATE' THEN
+    RAISE EXCEPTION 'incentive history cannot be deleted';
+  END IF;
+  IF TG_OP = 'DELETE' THEN
+    IF OLD.status <> 'pending_admin_approval' THEN
+      RAISE EXCEPTION 'approved incentive cannot be deleted';
+    END IF;
+    RETURN OLD;
+  END IF;
+  PERFORM 1 FROM users
+    WHERE id = NEW.user_id AND org_id = NEW.org_id AND is_active;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'incentive organization does not match';
+  END IF;
   IF NEW.monthly_salary = 'NaN'::numeric
     OR NEW.eligibility_target = 'NaN'::numeric
     OR NEW.nr_achieved = 'NaN'::numeric
@@ -610,8 +636,12 @@ END;
 $$;
 --> statement-breakpoint
 CREATE TRIGGER incentive_approvals_guard
-  BEFORE INSERT OR UPDATE ON incentive_approvals
+  BEFORE INSERT OR UPDATE OR DELETE ON incentive_approvals
   FOR EACH ROW EXECUTE FUNCTION incentive_approvals_guard();
+--> statement-breakpoint
+CREATE TRIGGER incentive_approvals_truncate_guard
+  BEFORE TRUNCATE ON incentive_approvals
+  FOR EACH STATEMENT EXECUTE FUNCTION incentive_approvals_guard();
 --> statement-breakpoint
 CREATE FUNCTION incentive_disbursements_guard() RETURNS trigger
 LANGUAGE plpgsql AS $$
@@ -619,7 +649,14 @@ DECLARE
   approved_total numeric;
   approved_cash numeric;
   approved_esop numeric;
+  quarter_total numeric;
+  quarter_cash numeric;
+  quarter_esop numeric;
+  already_earned numeric;
 BEGIN
+  IF TG_OP = 'TRUNCATE' OR TG_OP = 'DELETE' THEN
+    RAISE EXCEPTION 'disbursement history cannot be deleted';
+  END IF;
   IF TG_OP = 'UPDATE' THEN
     IF NEW.id IS DISTINCT FROM OLD.id
       OR NEW.org_id IS DISTINCT FROM OLD.org_id
@@ -641,18 +678,38 @@ BEGIN
     OR NEW.cash_amount + NEW.esop_amount <> NEW.earned_amount THEN
     RAISE EXCEPTION 'unsupported monetary value';
   END IF;
+  PERFORM 1 FROM users
+    WHERE id = NEW.user_id AND org_id = NEW.org_id AND is_active;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'incentive organization does not match';
+  END IF;
   PERFORM 1 FROM incentive_approvals
-    WHERE user_id = NEW.user_id AND quarter_key = NEW.quarter_key
+    WHERE user_id = NEW.user_id
+    FOR UPDATE;
+  PERFORM 1 FROM incentive_disbursements
+    WHERE user_id = NEW.user_id
     FOR UPDATE;
   SELECT coalesce(sum(total_payable), 0), coalesce(sum(cash_amount), 0), coalesce(sum(esop_amount), 0)
     INTO approved_total, approved_cash, approved_esop
     FROM incentive_approvals
     WHERE user_id = NEW.user_id
+      AND org_id = NEW.org_id
+      AND status IN ('approved', 'disbursed');
+  SELECT coalesce(sum(total_payable), 0), coalesce(sum(cash_amount), 0), coalesce(sum(esop_amount), 0)
+    INTO quarter_total, quarter_cash, quarter_esop
+    FROM incentive_approvals
+    WHERE user_id = NEW.user_id
+      AND org_id = NEW.org_id
       AND quarter_key = NEW.quarter_key
       AND status IN ('approved', 'disbursed');
-  IF NEW.earned_amount > approved_total
-    OR NEW.cash_amount > approved_cash
-    OR NEW.esop_amount > approved_esop THEN
+  SELECT coalesce(sum(earned_amount), 0)
+    INTO already_earned
+    FROM incentive_disbursements
+    WHERE user_id = NEW.user_id AND org_id = NEW.org_id;
+  IF NEW.earned_amount > quarter_total
+    OR NEW.cash_amount > quarter_cash
+    OR NEW.esop_amount > quarter_esop
+    OR already_earned + NEW.earned_amount > approved_total THEN
     RAISE EXCEPTION 'disbursement exceeds approved incentive';
   END IF;
   RETURN NEW;
@@ -660,8 +717,12 @@ END;
 $$;
 --> statement-breakpoint
 CREATE TRIGGER incentive_disbursements_guard
-  BEFORE INSERT OR UPDATE ON incentive_disbursements
+  BEFORE INSERT OR UPDATE OR DELETE ON incentive_disbursements
   FOR EACH ROW EXECUTE FUNCTION incentive_disbursements_guard();
+--> statement-breakpoint
+CREATE TRIGGER incentive_disbursements_truncate_guard
+  BEFORE TRUNCATE ON incentive_disbursements
+  FOR EACH STATEMENT EXECUTE FUNCTION incentive_disbursements_guard();
 --> statement-breakpoint
 CREATE FUNCTION appraisal_approvals_guard() RETURNS trigger
 LANGUAGE plpgsql AS $$
@@ -711,6 +772,12 @@ DECLARE
   booking_org uuid;
   owner_id uuid;
   booking_status text;
+  closure_id uuid;
+  closure_count integer;
+  closure_invoice text;
+  closure_net numeric;
+  closure_status text;
+  collected numeric;
 BEGIN
   IF TG_OP <> 'INSERT' THEN
     RAISE EXCEPTION 'appraisal credit cannot be rewritten';
@@ -725,6 +792,40 @@ BEGIN
     OR owner_id IS DISTINCT FROM NEW.user_id
     OR booking_status = 'cancelled' THEN
     RAISE EXCEPTION 'appraisal credit does not match the booking owner';
+  END IF;
+  SELECT count(*) INTO closure_count
+    FROM transaction_closures
+    WHERE booking_id = NEW.booking_id AND org_id = NEW.org_id;
+  IF closure_count <> 1 THEN
+    RAISE EXCEPTION 'appraisal credit relationship is not established';
+  END IF;
+  SELECT id, invoice_status, net_revenue, status
+    INTO closure_id, closure_invoice, closure_net, closure_status
+    FROM transaction_closures
+    WHERE booking_id = NEW.booking_id AND org_id = NEW.org_id
+    FOR SHARE;
+  IF closure_status IS DISTINCT FROM 'approved'
+    OR closure_invoice = 'not_raised'
+    OR closure_net IS NULL
+    OR closure_net = 'NaN'::numeric
+    OR closure_net <= 0 THEN
+    RAISE EXCEPTION 'appraisal credit requires a raised invoice';
+  END IF;
+  SELECT coalesce(sum(amount_rs), 0) INTO collected
+    FROM commission_collections
+    WHERE tcf_id = closure_id;
+  IF collected > 0 THEN
+    IF collected < closure_net THEN
+      RAISE EXCEPTION 'appraisal credit requires full collection';
+    END IF;
+  ELSIF closure_invoice IS DISTINCT FROM 'collected' THEN
+    RAISE EXCEPTION 'appraisal credit requires full collection';
+  END IF;
+  PERFORM 1 FROM users
+    WHERE id = NEW.created_by AND org_id = NEW.org_id AND is_active
+    FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'financial actor is not in the organization';
   END IF;
   NEW.created_at := clock_timestamp();
   RETURN NEW;

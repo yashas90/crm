@@ -10,16 +10,16 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
-import { organizations } from "./index.js";
+import { organizations, transactionClosures } from "./index.js";
 import { salesBookings } from "./salesBookings.js";
 
 /**
  * Proposed by unapplied migration 0078. Not queried until that migration is approved.
  * Triggers in that SQL file enforce ledger, adjustment, period, and appraisal rules.
  * effective_to is exclusive. A null effective_to means the period is still open.
- * transaction_closures.collection_reconciled_at is created by that SQL only.
- * It is not on the live closure model until the migration is applied, because a
- * select of the current model would otherwise ask for a column that does not exist.
+ * transaction_closures.collection_reconciled_at and booking_id are created by that
+ * SQL only. They are not on the live closure model until the migration is applied,
+ * because a select of the current model would otherwise ask for a missing column.
  */
 
 export const commissionCollections = pgTable(
@@ -29,12 +29,16 @@ export const commissionCollections = pgTable(
     orgId: uuid("org_id")
       .notNull()
       .references(() => organizations.id),
-    tcfId: uuid("tcf_id").notNull(),
+    tcfId: uuid("tcf_id")
+      .notNull()
+      .references(() => transactionClosures.id),
     amountRs: numeric("amount_rs", { precision: 14, scale: 2 }).notNull(),
     collectedOn: date("collected_on").notNull(),
     idempotencyKey: text("idempotency_key").notNull(),
     createdBy: uuid("created_by").notNull(),
-    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .default(sql`clock_timestamp()`),
   },
   (table) => [
     uniqueIndex("commission_collections_org_key_uidx").on(table.orgId, table.idempotencyKey),
@@ -66,7 +70,9 @@ export const financialAdjustments = pgTable(
     idempotencyKey: text("idempotency_key").notNull(),
     decidedBy: uuid("decided_by"),
     decidedAt: timestamp("decided_at", { withTimezone: true }),
-    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .default(sql`clock_timestamp()`),
   },
   (table) => [
     uniqueIndex("financial_adjustments_org_key_uidx").on(table.orgId, table.idempotencyKey),
@@ -107,7 +113,9 @@ export const employeeFinancePeriods = pgTable(
     monthlyGross: numeric("monthly_gross", { precision: 14, scale: 2 }).notNull(),
     designation: text("designation"),
     createdBy: uuid("created_by").notNull(),
-    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .default(sql`clock_timestamp()`),
   },
   (table) => [
     uniqueIndex("employee_finance_periods_start_uidx").on(table.userId, table.effectiveFrom),
@@ -134,7 +142,9 @@ export const teamMembershipPeriods = pgTable(
     effectiveFrom: date("effective_from").notNull(),
     effectiveTo: date("effective_to"),
     createdBy: uuid("created_by").notNull(),
-    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .default(sql`clock_timestamp()`),
   },
   (table) => [
     uniqueIndex("team_membership_periods_start_uidx").on(
@@ -159,10 +169,13 @@ export const appraisalSaleCredits = pgTable(
       .references(() => organizations.id),
     bookingId: uuid("booking_id")
       .notNull()
-      .references(() => salesBookings.id),
+      .references(() => salesBookings.id, { onDelete: "restrict" }),
     userId: uuid("user_id").notNull(),
     quarterKey: text("quarter_key").notNull(),
-    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    createdBy: uuid("created_by").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .default(sql`clock_timestamp()`),
   },
   (table) => [
     uniqueIndex("appraisal_sale_credits_booking_uidx").on(table.bookingId),

@@ -40,6 +40,7 @@ describe("appraisalResult", () => {
       invoiceStatus: "collected" as const,
       sharePercent: 100,
       bookingOwnerId: agent,
+      credited: true,
     }));
     const result = appraisalResult({
       agentId: agent,
@@ -101,6 +102,7 @@ describe("appraisalResult", () => {
         invoiceStatus: "collected" as const,
         sharePercent: 100,
         bookingOwnerId: leader,
+        credited: true,
       },
     ];
     const agentCount = appraisalContribution(deals, agent);
@@ -138,6 +140,7 @@ describe("appraisalResult", () => {
       invoiceStatus: "collected" as const,
       sharePercent: 100,
       bookingOwnerId: agent,
+      credited: true,
     }));
     const first = appraisalResult({
       agentId: agent,

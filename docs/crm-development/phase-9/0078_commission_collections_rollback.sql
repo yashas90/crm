@@ -1,6 +1,6 @@
 -- Rollback for unapplied migration 0078. Not run by drizzle-kit migrate.
 -- Refuses when Phase 9 financial history exists or a later migration is tracked.
--- Forward file SHA-256: 6d4565c07234a7c60e91509f970423e7f8f5adf08487417b078de9b9e13f5eb9
+-- Forward file SHA-256: 175dfbe07a5ef59c9bd8ffc864b7a740cea7eb73be3d5a9cd7fcd2baf63b5e5d
 
 BEGIN;
 
@@ -27,7 +27,7 @@ BEGIN
   SELECT count(*) INTO identity_count
     FROM drizzle.__drizzle_migrations
     WHERE created_at = 1780632546766
-      AND hash = '6d4565c07234a7c60e91509f970423e7f8f5adf08487417b078de9b9e13f5eb9';
+      AND hash = '175dfbe07a5ef59c9bd8ffc864b7a740cea7eb73be3d5a9cd7fcd2baf63b5e5d';
   IF identity_count <> 1 THEN
     RAISE EXCEPTION '0078 migration tracking identity does not match';
   END IF;
@@ -44,7 +44,11 @@ BEGIN
     + coalesce((SELECT count(*) FROM employee_finance_periods), 0)
     + coalesce((SELECT count(*) FROM team_membership_periods), 0)
     + coalesce((SELECT count(*) FROM appraisal_sale_credits), 0)
-    + coalesce((SELECT count(*) FROM transaction_closures WHERE collection_reconciled_at IS NOT NULL), 0)
+    + coalesce((SELECT count(*) FROM transaction_closures), 0)
+    + coalesce((SELECT count(*) FROM transaction_closure_shares), 0)
+    + coalesce((SELECT count(*) FROM incentive_approvals), 0)
+    + coalesce((SELECT count(*) FROM incentive_disbursements), 0)
+    + coalesce((SELECT count(*) FROM appraisal_approvals), 0)
     INTO history_count;
   IF history_count > 0 THEN
     RAISE EXCEPTION 'phase 9 financial history exists';
@@ -52,7 +56,7 @@ BEGIN
 
   DELETE FROM drizzle.__drizzle_migrations
     WHERE created_at = 1780632546766
-      AND hash = '6d4565c07234a7c60e91509f970423e7f8f5adf08487417b078de9b9e13f5eb9';
+      AND hash = '175dfbe07a5ef59c9bd8ffc864b7a740cea7eb73be3d5a9cd7fcd2baf63b5e5d';
   GET DIAGNOSTICS removed = ROW_COUNT;
   IF removed <> 1 THEN
     RAISE EXCEPTION '0078 migration tracking identity does not match';
@@ -62,7 +66,9 @@ END $$;
 DROP TRIGGER IF EXISTS appraisal_sale_credits_truncate_guard ON appraisal_sale_credits;
 DROP TRIGGER IF EXISTS appraisal_sale_credits_guard ON appraisal_sale_credits;
 DROP TRIGGER IF EXISTS appraisal_approvals_guard ON appraisal_approvals;
+DROP TRIGGER IF EXISTS incentive_disbursements_truncate_guard ON incentive_disbursements;
 DROP TRIGGER IF EXISTS incentive_disbursements_guard ON incentive_disbursements;
+DROP TRIGGER IF EXISTS incentive_approvals_truncate_guard ON incentive_approvals;
 DROP TRIGGER IF EXISTS incentive_approvals_guard ON incentive_approvals;
 DROP TRIGGER IF EXISTS transaction_closure_share_guard ON transaction_closure_shares;
 DROP TRIGGER IF EXISTS transaction_closure_finance_guard ON transaction_closures;
@@ -88,6 +94,8 @@ ALTER TABLE transaction_closures
   DROP CONSTRAINT IF EXISTS transaction_closures_net_revenue_finite_check;
 ALTER TABLE transaction_closures
   DROP COLUMN IF EXISTS collection_reconciled_at;
+ALTER TABLE transaction_closures
+  DROP COLUMN IF EXISTS booking_id;
 
 DROP FUNCTION IF EXISTS appraisal_sale_credits_guard();
 DROP FUNCTION IF EXISTS appraisal_approvals_guard();

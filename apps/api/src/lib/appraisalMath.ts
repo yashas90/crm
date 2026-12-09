@@ -90,6 +90,8 @@ export type AppraisalDeal = {
   sharePercent: number;
   /** Immutable booking owner. Missing means attribution is not verified. */
   bookingOwnerId?: string | null;
+  /** True only after the credit workflow has verified invoice and collection. */
+  credited?: boolean;
 };
 
 /** Half-open cover: effectiveFrom <= day < effectiveTo. Missing or blank stays pending. */
@@ -126,7 +128,7 @@ export function appraisalContribution(deals: AppraisalDeal[], agentId: string) {
   let sharedPending = 0;
   for (const deal of deals) {
     if (deal.agentId !== agentId) continue;
-    if (!deal.bookingOwnerId) {
+    if (!deal.bookingOwnerId || deal.credited !== true) {
       sharedPending += 1;
       continue;
     }
