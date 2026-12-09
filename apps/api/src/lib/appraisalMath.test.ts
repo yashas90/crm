@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { appraisalContribution, appraisalResult } from "./appraisalMath.js";
+import { APPRAISAL_POLICY, appraisalContribution, appraisalResult } from "./appraisalMath.js";
 
 const agent = "agent";
 const leader = "leader";
@@ -63,7 +63,7 @@ describe("appraisalResult", () => {
     expect(contribution.countedSales).toBe(0);
   });
 
-  it("counts a 50% share as half a unit and ignores the leader's team", () => {
+  it("leaves a shared sale pending and ignores another employee's closure", () => {
     const deals = [
       {
         agentId: agent,
@@ -85,10 +85,50 @@ describe("appraisalResult", () => {
       monthlyBasic: 80_000,
       deals,
     });
-    expect(agentCount.countedUnits).toBe(0.5);
-    expect(agentCount.countedSales).toBe(0.5);
+    expect(agentCount.countedUnits).toBe(0);
+    expect(agentCount.sharedPending).toBe(1);
     expect(leaderResult.countedUnits).toBe(1);
     expect(leaderResult.eligible).toBe(false);
+  });
+
+  it("uses the Bengaluru unit targets and can qualify again in a later quarter", () => {
+    expect(APPRAISAL_POLICY.map((row) => [row.designation, row.minUnits])).toEqual([
+      ["Senior Sales Manager", 7],
+      ["Sales Manager", 6],
+      ["Associate Sales Manager", 6],
+      ["Senior Investment Manager", 6],
+      ["Investment Manager", 5],
+      ["Associate Investment Manager", 5],
+      ["Senior Portfolio Manager", 5],
+      ["Portfolio Manager", 5],
+      ["Associate Portfolio Manager", 5],
+      ["Senior Real Estate Consultant", 5],
+      ["Real Estate Consultant", 5],
+      ["Associate Real Estate Consultant", 5],
+    ]);
+    const deals = Array.from({ length: 7 }, () => ({
+      agentId: agent,
+      status: "approved" as const,
+      invoiceStatus: "collected" as const,
+      sharePercent: 100,
+    }));
+    const first = appraisalResult({
+      agentId: agent,
+      designation: "Senior Sales Manager",
+      monthlyBasic: 100_000,
+      deals,
+    });
+    const second = appraisalResult({
+      agentId: agent,
+      designation: "Senior Sales Manager",
+      monthlyBasic: 100_000,
+      deals,
+    });
+    expect(first.eligible).toBe(true);
+    expect(second.eligible).toBe(true);
+    expect(first.hikeAmount).toBe(10_000);
+    expect(first.payrollChanged).toBe(false);
+    expect(first.collectionThreshold).toBe("pending");
   });
 
   it("does not map an unknown designation", () => {

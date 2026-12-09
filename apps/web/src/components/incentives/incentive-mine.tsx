@@ -26,11 +26,11 @@ export function IncentiveMine() {
       <div>
         <h1 className="text-xl font-semibold">My incentive</h1>
         <p className="max-w-3xl text-sm text-slate-500">
-          Incentive is a percent of net revenue above a monthly-basic hurdle. Nothing is paid until
-          approved TCF revenue is above monthly basic times the band multiplier. The extra uses the
-          above-target percent. Convertible deals use the till-target percent. Twenty percent of the
-          incentive is ESOP and eighty percent is cash. Due stays zero until the invoice is
-          collected.
+          Incentive is zero unless collected net revenue is strictly above the salary threshold.
+          After that, the base slab applies to the whole threshold and the excess slab applies above
+          it. A pure convertible month uses the base slab. A mixed month stays pending. Eighty
+          percent is a cash record and twenty percent is an ESOP record. Nothing is marked paid
+          without an admin disbursement. Property sale value is not company revenue.
         </p>
       </div>
       <QuarterSwitcher quarter={quarter} onChange={setQuarter} />
@@ -67,6 +67,8 @@ export function IncentiveMine() {
             <Metric label="Eligibility target" value={inr(payout.eligibilityTarget)} />
             <Metric label="Provisional incentive" value={inr(payout.provisional)} />
             <Metric label="Earned incentive" value={inr(payout.earned)} />
+            <Metric label="Collection eligible" value={inr(payout.collectionEligible)} />
+            <Metric label="Pending collection" value={inr(payout.pendingCollection)} />
             <Metric label="Pay + adv (80% cash)" value={inr(payout.payAdv)} />
             <Metric label="ESOP (20%)" value={inr(payout.esop)} />
             <Metric label="Due incentive" value={inr(payout.due)} />

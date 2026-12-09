@@ -1,24 +1,25 @@
 /**
- * Incentive slabs (team-size bands, not seniority).
+ * Incentive slabs (team-size bands, not authorization roles). D-P9-FIN-01..13.
  *
- * eligibilityTarget = monthlyBasic * multiplier
- * if achievedNR <= eligibilityTarget: incentive = 0
- * else: incentive = (achievedNR - eligibilityTarget) * aboveTargetPercent
+ * eligibilityTarget = salary basis * multiplier
+ * Incentive is zero unless achieved net revenue is strictly above that target.
+ * Once eligible, the base slab applies to the whole target (retroactive) and the
+ * excess slab applies only to the amount above the target.
  *
- * The sheet also publishes a till-target percent. With one threshold, that rate is
- * the base slab: it is shown on the slab card and used for convertible deals and
- * for the N1 team kicker. Standard deals above the single threshold use aboveRate
- * on the excess only. Revenue up to the eligibility target is never incentivized.
+ * A month that mixes regular and convertible net revenue is not calculated.
+ * That split is not approved. A pure convertible month uses the base slab on
+ * both the target and the excess, and still uses the same eligibility target.
  *
- * Convertible deals use the base (till-target) percent on their excess, not aboveRate.
- * Leaders' self-business uses only deals that are not shared (one share row, or 100%
- * to that person). N1 also earns 10% of a team member's base-slab incentive when that
- * member's collected net revenue is above 6x their own monthly basic. N1's salary
- * is not part of that team calc.
+ * N2 and N3 use combined team gross salary, including the leader.
+ * N1 individual incentive uses unshared self business only.
+ * The N1 mentor bonus is 10% of eligible members' base-slab incentives, and
+ * only when that team is strictly above 6x combined gross excluding the N1.
+ * Collection treatment and the ESOP split for that bonus are not approved, so
+ * the bonus is recorded and is not added to cash, ESOP, or due.
  *
- * 20% of any incentive is ESOP, 80% is cash. Disbursement is quarterly.
- * Provisional = formula on approved-but-not-collected NR. Earned = formula on
- * approved AND invoice-collected NR. Due stays 0 until something is earned.
+ * 80% cash and 20% ESOP apply to the calculated individual or team incentive.
+ * ESOP is a record, not an issuance. Disbursement is quarterly and requires
+ * an authorized disbursement row.
  */
 
 export const INCENTIVE_BANDS = {
@@ -53,6 +54,8 @@ export type IncentiveDeal = {
   status: TcfStatus;
   invoiceStatus: InvoiceStatus;
   netRevenue: number;
+  /** Collected portion of net revenue, 0 to 1. Omitted means the invoice status. */
+  collectedFraction?: number;
   convertible: boolean;
   closedOn?: string | null;
   productName?: string | null;
@@ -66,12 +69,14 @@ export type SlabIncentive = {
   aboveIncentive: number;
   tillRate: number;
   aboveRate: number;
+  /** Set when regular and convertible revenue are both present. Payable stays zero. */
+  unresolved: "mixed_revenue" | null;
 };
 
 /**
- * One published threshold: nothing until NR is above eligibility, then the
- * above-target percent applies to the excess. Convertible rupees in that excess
- * use the till-target (base) percent instead.
+ * Zero at or below the target. Above it, base = target * base slab and
+ * excess = (achieved - target) * excess slab. Pure convertible revenue uses
+ * the base slab for both parts. Mixed revenue is left unresolved.
  */
 export function slabIncentive(input: {
   achievedNr: number;
@@ -85,28 +90,55 @@ export function slabIncentive(input: {
   const achievedNr = Math.max(0, input.achievedNr);
   const convertibleNr = Math.min(Math.max(0, input.convertibleNr ?? 0), achievedNr);
   const standardNr = MONEY(achievedNr - convertibleNr);
-  if (achievedNr <= eligibilityTarget) {
-    return {
-      eligibilityTarget,
-      incentive: 0,
-      tillIncentive: 0,
-      aboveIncentive: 0,
-      tillRate: input.tillRate,
-      aboveRate: input.aboveRate,
-    };
+  const empty = {
+    eligibilityTarget,
+    incentive: 0,
+    tillIncentive: 0,
+    aboveIncentive: 0,
+    tillRate: input.tillRate,
+    aboveRate: input.aboveRate,
+  };
+  if (standardNr > 0 && convertibleNr > 0) {
+    return { ...empty, unresolved: "mixed_revenue" };
   }
-  const standardExcess = Math.max(0, standardNr - eligibilityTarget);
-  const thresholdLeft = Math.max(0, eligibilityTarget - standardNr);
-  const convertibleExcess = Math.max(0, convertibleNr - thresholdLeft);
-  const tillIncentive = MONEY(convertibleExcess * input.tillRate);
-  const aboveIncentive = MONEY(standardExcess * input.aboveRate);
+  if (achievedNr <= eligibilityTarget) {
+    return { ...empty, unresolved: null };
+  }
+  const excessRate = convertibleNr > 0 ? input.tillRate : input.aboveRate;
+  const tillIncentive = MONEY(eligibilityTarget * input.tillRate);
+  const aboveIncentive = MONEY((achievedNr - eligibilityTarget) * excessRate);
   return {
     eligibilityTarget,
     incentive: MONEY(tillIncentive + aboveIncentive),
-    tillIncentive,
-    aboveIncentive,
+    tillIncentive: convertibleNr > 0 ? MONEY(tillIncentive + aboveIncentive) : tillIncentive,
+    aboveIncentive: convertibleNr > 0 ? 0 : aboveIncentive,
     tillRate: input.tillRate,
     aboveRate: input.aboveRate,
+    unresolved: null,
+  };
+}
+
+export function collectionFraction(deal: IncentiveDeal) {
+  if (deal.collectedFraction != null && Number.isFinite(deal.collectedFraction)) {
+    return Math.min(1, Math.max(0, deal.collectedFraction));
+  }
+  return deal.invoiceStatus === "collected" ? 1 : 0;
+}
+
+/** A repeated collection key releases nothing. It does not move money. */
+export function collectionRelease(input: {
+  earned: number;
+  priorReleased: number;
+  idempotencyKey: string;
+  seenKeys: string[];
+}) {
+  if (input.seenKeys.includes(input.idempotencyKey)) {
+    return { accepted: false as const, release: 0, reason: "duplicate" as const };
+  }
+  return {
+    accepted: true as const,
+    release: MONEY(Math.max(0, input.earned) - Math.max(0, input.priorReleased)),
+    reason: "ok" as const,
   };
 }
 
@@ -139,7 +171,7 @@ function approved(deal: IncentiveDeal) {
 }
 
 function collected(deal: IncentiveDeal) {
-  return approved(deal) && deal.invoiceStatus === "collected";
+  return approved(deal) && collectionFraction(deal) > 0;
 }
 
 function nrFor(
@@ -154,7 +186,10 @@ function nrFor(
     const include = mode === "confirm" ? collected(deal) : approved(deal);
     if (!include) continue;
     if (exclusiveOnly && !isExclusiveSelfDeal(deal, userId)) continue;
-    const amount = attributedNr(deal, userId);
+    const amount =
+      mode === "confirm"
+        ? MONEY(attributedNr(deal, userId) * collectionFraction(deal))
+        : attributedNr(deal, userId);
     if (deal.convertible) convertible += amount;
     else standard += amount;
   }
@@ -179,6 +214,15 @@ export type AgentPayout = {
   payAdv: number;
   due: number;
   n1TeamKicker: number;
+  mentorBonusStatus:
+    | "not_applicable"
+    | "below_threshold"
+    | "calculated_collection_pending"
+    | "pending_mixed_revenue";
+  teamGrossSalary: number | null;
+  mixedRevenuePending: boolean;
+  collectionEligible: number;
+  pendingCollection: number;
   eligibilityTarget: number;
   tillRate: number;
   aboveRate: number;
@@ -218,10 +262,11 @@ export function summarizeAgentIncentive(input: {
   let teamCountedConvertible = 0;
   let teamConfirmStandard = 0;
   let teamConfirmConvertible = 0;
-  let n1TeamKicker = 0;
+  let memberBase = 0;
+  let mentorMixed = false;
+  const members = (input.team ?? []).filter((member) => member.userId !== input.agentId);
 
-  for (const member of input.team ?? []) {
-    if (member.userId === input.agentId) continue;
+  for (const member of members) {
     const memberCounted = nrFor(member.deals, member.userId, "counted", false);
     const memberConfirm = nrFor(member.deals, member.userId, "confirm", false);
     countedTeam += memberCounted.total;
@@ -230,79 +275,88 @@ export function summarizeAgentIncentive(input: {
     teamCountedConvertible += memberCounted.convertible;
     teamConfirmStandard += memberConfirm.standard;
     teamConfirmConvertible += memberConfirm.convertible;
+    if (input.band !== "N1") continue;
+    const base = slabIncentive({
+      achievedNr: memberConfirm.total,
+      monthlyBasic: member.monthlyBasic,
+      multiplier: INCENTIVE_BANDS.N1.multiplier,
+      tillRate: INCENTIVE_BANDS.N1.tillRate,
+      aboveRate: INCENTIVE_BANDS.N1.aboveRate,
+      convertibleNr: memberConfirm.convertible,
+    });
+    if (base.unresolved) mentorMixed = true;
+    else memberBase += base.tillIncentive;
+  }
 
-    if (
-      input.band === "N1" &&
-      memberConfirm.total > member.monthlyBasic * N1_TEAM_MEMBER_MULTIPLE
-    ) {
-      const base = slabIncentive({
-        achievedNr: memberConfirm.total,
-        monthlyBasic: member.monthlyBasic,
-        multiplier: INCENTIVE_BANDS.N1.multiplier,
-        tillRate: INCENTIVE_BANDS.N1.tillRate,
-        aboveRate: INCENTIVE_BANDS.N1.tillRate,
-        convertibleNr: memberConfirm.convertible,
-      });
-      n1TeamKicker += base.incentive * N1_TEAM_KICKER_RATE;
+  const teamSalaryExcludingLeader = MONEY(
+    members.reduce((sum, member) => sum + Math.max(0, member.monthlyBasic), 0),
+  );
+  const teamGross = MONEY(Math.max(0, input.monthlyBasic) + teamSalaryExcludingLeader);
+  let n1TeamKicker = 0;
+  let mentorBonusStatus: AgentPayout["mentorBonusStatus"] = "not_applicable";
+  if (input.band === "N1") {
+    const gate = MONEY(teamSalaryExcludingLeader * N1_TEAM_MEMBER_MULTIPLE);
+    if (confirmTeam <= gate) mentorBonusStatus = "below_threshold";
+    else if (mentorMixed) mentorBonusStatus = "pending_mixed_revenue";
+    else {
+      n1TeamKicker = MONEY(memberBase * N1_TEAM_KICKER_RATE);
+      mentorBonusStatus = "calculated_collection_pending";
     }
   }
 
+  const teamBand = input.band === "N2" || input.band === "N3";
   const rates = band ?? INCENTIVE_BANDS.NE;
-  const personalCountedNr =
-    input.band === "N2" || input.band === "N3"
-      ? {
-          standard: formulaCounted.standard + teamCountedStandard,
-          convertible: formulaCounted.convertible + teamCountedConvertible,
-        }
-      : formulaCounted;
-  const personalConfirmNr =
-    input.band === "N2" || input.band === "N3"
-      ? {
-          standard: formulaConfirm.standard + teamConfirmStandard,
-          convertible: formulaConfirm.convertible + teamConfirmConvertible,
-        }
-      : formulaConfirm;
+  const salaryBasis = teamBand ? teamGross : input.monthlyBasic;
+  const poolCounted = teamBand ? countedSelf : formulaCounted;
+  const poolConfirm = teamBand ? confirmSelf : formulaConfirm;
+  const personalCountedNr = teamBand
+    ? {
+        standard: poolCounted.standard + teamCountedStandard,
+        convertible: poolCounted.convertible + teamCountedConvertible,
+      }
+    : poolCounted;
+  const personalConfirmNr = teamBand
+    ? {
+        standard: poolConfirm.standard + teamConfirmStandard,
+        convertible: poolConfirm.convertible + teamConfirmConvertible,
+      }
+    : poolConfirm;
 
+  const blank = {
+    eligibilityTarget: 0,
+    incentive: 0,
+    tillIncentive: 0,
+    aboveIncentive: 0,
+    tillRate: 0,
+    aboveRate: 0,
+    unresolved: null as SlabIncentive["unresolved"],
+  };
   const countedCalc = band
     ? slabIncentive({
         achievedNr: personalCountedNr.standard + personalCountedNr.convertible,
         convertibleNr: personalCountedNr.convertible,
-        monthlyBasic: input.monthlyBasic,
+        monthlyBasic: salaryBasis,
         multiplier: rates.multiplier,
         tillRate: rates.tillRate,
         aboveRate: rates.aboveRate,
       })
-    : {
-        eligibilityTarget: 0,
-        incentive: 0,
-        tillIncentive: 0,
-        aboveIncentive: 0,
-        tillRate: 0,
-        aboveRate: 0,
-      };
+    : blank;
   const earnedCalc = band
     ? slabIncentive({
         achievedNr: personalConfirmNr.standard + personalConfirmNr.convertible,
         convertibleNr: personalConfirmNr.convertible,
-        monthlyBasic: input.monthlyBasic,
+        monthlyBasic: salaryBasis,
         multiplier: rates.multiplier,
         tillRate: rates.tillRate,
         aboveRate: rates.aboveRate,
       })
-    : {
-        eligibilityTarget: countedCalc.eligibilityTarget,
-        incentive: 0,
-        tillIncentive: 0,
-        aboveIncentive: 0,
-        tillRate: 0,
-        aboveRate: 0,
-      };
+    : { ...blank, eligibilityTarget: countedCalc.eligibilityTarget };
 
-  const earnedCore = earnedCalc.incentive + collectedTeamKicker(n1TeamKicker);
-  const countedCore = countedCalc.incentive + n1TeamKicker;
-  const earned = MONEY(earnedCore);
-  const provisional = MONEY(Math.max(0, countedCore - earnedCore));
-  const grossIncentive = MONEY(earnedCalc.incentive);
+  const mixedRevenuePending = Boolean(countedCalc.unresolved || earnedCalc.unresolved);
+  const earned = mixedRevenuePending ? 0 : MONEY(earnedCalc.incentive);
+  const countedIncentive = mixedRevenuePending ? 0 : MONEY(countedCalc.incentive);
+  const provisional = MONEY(Math.max(0, countedIncentive - earned));
+  const grossIncentive = earned;
   const achievedNr = MONEY(personalConfirmNr.standard + personalConfirmNr.convertible);
   const achievementPercent =
     earnedCalc.eligibilityTarget > 0
@@ -326,11 +380,16 @@ export function summarizeAgentIncentive(input: {
     payAdv: earnedSplit.cash,
     due: MONEY(Math.max(0, earned - disbursed)),
     n1TeamKicker: MONEY(n1TeamKicker),
+    mentorBonusStatus,
+    teamGrossSalary: teamBand ? teamGross : null,
+    mixedRevenuePending,
+    collectionEligible: earned,
+    pendingCollection: provisional,
     eligibilityTarget: countedCalc.eligibilityTarget,
     tillRate: rates.tillRate,
     aboveRate: rates.aboveRate,
-    tillIncentive: earnedCalc.tillIncentive,
-    aboveIncentive: earnedCalc.aboveIncentive,
+    tillIncentive: mixedRevenuePending ? 0 : earnedCalc.tillIncentive,
+    aboveIncentive: mixedRevenuePending ? 0 : earnedCalc.aboveIncentive,
     grossIncentive,
     achievedNr,
     achievementPercent,
@@ -338,13 +397,9 @@ export function summarizeAgentIncentive(input: {
       id: deal.id,
       tcfCode: deal.tcfCode,
       countedNr: attributedNr(deal, input.agentId),
-      confirmNr: collected(deal) ? attributedNr(deal, input.agentId) : 0,
+      confirmNr: MONEY(attributedNr(deal, input.agentId) * collectionFraction(deal)),
       exclusive: isExclusiveSelfDeal(deal, input.agentId),
       invoiceStatus: deal.invoiceStatus,
     })),
   };
-}
-
-function collectedTeamKicker(amount: number) {
-  return amount;
 }

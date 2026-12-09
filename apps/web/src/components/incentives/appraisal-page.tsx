@@ -31,10 +31,9 @@ export function AppraisalPageContent() {
           Gold sheet appraisal · Location: Bangalore · Department: Sales
         </p>
         <p className="max-w-3xl text-sm text-slate-500">
-          A calendar quarter pays a 10% hike on monthly basic when the person hits both the minimum
-          sales and the minimum units. A closure counts only after the TCF is admin-approved and the
-          invoice is collected. Only that person&apos;s own share counts. An admin approves the
-          hike. Salary updates on the 1st of the next month and is then used for the next target.
+          A calendar quarter can recommend a 10% hike when that employee&apos;s own unit target is
+          met on invoiced and collected closures. A shared sale stays pending. A booking is not an
+          appraisal sale. Approval does not change salary, and a later quarter can qualify again.
         </p>
       </div>
       <QuarterSwitcher quarter={quarter} onChange={setQuarter} />

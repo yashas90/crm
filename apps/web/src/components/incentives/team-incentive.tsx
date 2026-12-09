@@ -15,10 +15,11 @@ export function TeamIncentive() {
       <div>
         <h1 className="text-xl font-semibold">Team incentive</h1>
         <p className="max-w-3xl text-sm text-slate-500">
-          N2 and N3 add their exclusive self business to the team&apos;s attributed net revenue. N1
-          is paid on exclusive self business, plus 10% of a team member&apos;s base-slab incentive
-          when that member&apos;s collected revenue is above 6 times their own monthly basic. Shared
-          deals are not the leader&apos;s self business.
+          N2 and N3 use team net revenue and a threshold of team gross salary, including the leader.
+          N1 individual incentive uses unshared self business. The mentor bonus is 10% of the
+          team&apos;s base-slab incentives after that team is above 6 times its gross salary,
+          excluding the N1. That bonus is not a payable until collection and ESOP treatment are
+          approved. Another employee&apos;s salary is not shown here.
         </p>
       </div>
       <QuarterSwitcher quarter={quarter} onChange={setQuarter} />

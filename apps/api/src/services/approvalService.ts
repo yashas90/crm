@@ -4,12 +4,12 @@ import {
   incentiveDisbursements,
   incentiveProfiles,
   notifications,
-  salaryHistory,
+  transactionClosures,
   users,
 } from "@propninja/db";
 import { getIstDateKey } from "@propninja/types/ist";
 import { formatINR } from "@propninja/types/money";
-import { and, eq, lt, lte, sql } from "drizzle-orm";
+import { and, eq, lt, sql } from "drizzle-orm";
 import { appraisalResult } from "../lib/appraisalMath.js";
 import {
   firstOfNextMonth,
@@ -32,10 +32,10 @@ import {
   monthEndPendingMessage,
   monthlyIncentiveAdminMessage,
   quarterlyAppraisalAdminMessage,
-  salaryAppliedAdminMessage,
   staleIncentiveReminder,
 } from "../lib/approvalCopy.js";
 import { SINGLE_TENANT_ORG_ID } from "../lib/constants.js";
+import { sqlRows } from "../lib/contactPool/sql.js";
 import type { Database } from "../lib/db.js";
 import { badRequest, forbidden } from "../lib/errors.js";
 import { excelWorkbook } from "../lib/excelSheet.js";
@@ -433,7 +433,7 @@ export function createApprovalService(db: Database) {
   return {
     async summary(actor: AuthUser) {
       assertAdmin(actor);
-      const [incentives, appraisals] = await Promise.all([
+      const [incentives, appraisals, paid, revenue, saleRows] = await Promise.all([
         db
           .select()
           .from(incentiveApprovals)
@@ -442,6 +442,29 @@ export function createApprovalService(db: Database) {
           .select()
           .from(appraisalApprovals)
           .where(eq(appraisalApprovals.orgId, SINGLE_TENANT_ORG_ID)),
+        db
+          .select()
+          .from(incentiveDisbursements)
+          .where(eq(incentiveDisbursements.orgId, SINGLE_TENANT_ORG_ID)),
+        db
+          .select({
+            netRevenue: sql<string>`coalesce(sum(${transactionClosures.netRevenue}) filter (where ${transactionClosures.status} = 'approved'), 0)`,
+            invoiced: sql<string>`coalesce(sum(${transactionClosures.netRevenue}) filter (where ${transactionClosures.status} = 'approved' and ${transactionClosures.invoiceStatus} in ('raised', 'collected')), 0)`,
+            collected: sql<string>`coalesce(sum(${transactionClosures.netRevenue}) filter (where ${transactionClosures.status} = 'approved' and ${transactionClosures.invoiceStatus} = 'collected'), 0)`,
+          })
+          .from(transactionClosures)
+          .where(eq(transactionClosures.orgId, SINGLE_TENANT_ORG_ID)),
+        db.execute(sql`
+          select case
+            when to_regclass('public.sales_bookings') is null then null
+            else (
+              select coalesce(sum(sale_value_rs), 0)::text
+              from sales_bookings
+              where org_id = ${SINGLE_TENANT_ORG_ID}::uuid
+                and status in ('booked', 'sold')
+            )
+          end as value
+        `),
       ]);
       const current = quarterStorageKey(parseQuarterKey(undefined));
       const pendingIncentiveRows = incentives.filter(
@@ -473,6 +496,19 @@ export function createApprovalService(db: Database) {
           employees: distinct(hikes),
           totalIncrement: sum(hikes, "incrementAmount"),
         },
+        company: {
+          propertySaleValue: sqlRows(saleRows)[0]?.value ?? null,
+          netRevenue: num(revenue[0]?.netRevenue),
+          invoiced: num(revenue[0]?.invoiced),
+          collected: num(revenue[0]?.collected),
+          outstanding: num(revenue[0]?.invoiced) - num(revenue[0]?.collected),
+        },
+        disbursed: {
+          employees: distinct(paid),
+          total: paid.reduce((total, row) => total + num(row.earnedAmount), 0),
+          esop: paid.reduce((total, row) => total + num(row.esopAmount), 0),
+        },
+        goldSheetEligible: appraisals.filter((row) => row.eligible).length,
       };
     },
 
@@ -846,65 +882,9 @@ export function createApprovalService(db: Database) {
       return { filename: "appraisal-sheet.xls", body: xml };
     },
 
-    async applyDueSalaries(now = new Date()) {
-      const today = getIstDateKey(now);
-      const due = await db
-        .select()
-        .from(appraisalApprovals)
-        .where(
-          and(
-            eq(appraisalApprovals.status, "approved"),
-            lte(appraisalApprovals.effectiveFrom, today),
-          ),
-        );
-      for (const row of due) {
-        const nextSalary = num(row.newSalary);
-        const previous = num(row.currentSalary);
-        const [profile] = await db
-          .select()
-          .from(incentiveProfiles)
-          .where(eq(incentiveProfiles.userId, row.userId))
-          .limit(1);
-        if (profile) {
-          await db
-            .update(incentiveProfiles)
-            .set({ monthlyBasic: money(nextSalary), updatedAt: now })
-            .where(eq(incentiveProfiles.userId, row.userId));
-        } else {
-          await db.insert(incentiveProfiles).values({
-            userId: row.userId,
-            orgId: SINGLE_TENANT_ORG_ID,
-            monthlyBasic: money(nextSalary),
-            designation: row.designation,
-            band: row.band,
-          });
-        }
-        await db.insert(salaryHistory).values({
-          orgId: SINGLE_TENANT_ORG_ID,
-          userId: row.userId,
-          previousSalary: money(previous),
-          newSalary: money(nextSalary),
-          incrementAmount: money(num(row.incrementAmount)),
-          reason: `Appraisal ${row.quarterKey}`,
-          appraisalId: row.id,
-          effectiveFrom: row.effectiveFrom,
-          changedBy: null,
-        });
-        await db
-          .update(appraisalApprovals)
-          .set({ status: "salary_applied", salaryAppliedAt: now })
-          .where(eq(appraisalApprovals.id, row.id));
-      }
-      if (due.length > 0) {
-        const message = salaryAppliedAdminMessage(due.length);
-        await notifyAdmins(
-          NOTIFICATION_TYPES.SALARY_APPLIED,
-          `salary-applied:${today}`,
-          "Salary updated",
-          message,
-        );
-      }
-      return { applied: due.length };
+    async applyDueSalaries(_now = new Date()) {
+      // D-P9-APP-06: an appraisal approval is a recommendation. It does not change salary.
+      return { applied: 0, payrollChange: "not_approved" as const };
     },
 
     async runDaily(now = new Date()) {

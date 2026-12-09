@@ -3,8 +3,10 @@
  * A quarter pays a 10% hike on monthly basic only when the person hits both
  * the minimum sales and the minimum units. A closure counts only when the TCF
  * is admin-approved and the invoice is collected. Contribution is individual:
- * units and sales are the agent's own share (100% = 1, 50% = 0.5). Team
- * members' closures are never added to a leader.
+ * A unit counts only when the closure is that employee's alone (100%).
+ * A shared sale is left pending because shared appraisal attribution is not
+ * approved. A confirmed booking is not an appraisal sale. Team closures are
+ * never added to a leader. The hike is a recommendation and does not change pay.
  * The hike is a recommendation. Payroll is not changed here.
  */
 
@@ -97,17 +99,18 @@ export function policyForDesignation(designation: string | null | undefined) {
 export function appraisalContribution(deals: AppraisalDeal[], agentId: string) {
   let countedSales = 0;
   let countedUnits = 0;
+  let sharedPending = 0;
   for (const deal of deals) {
     if (deal.agentId !== agentId) continue;
     if (deal.status !== "approved" || deal.invoiceStatus !== "collected") continue;
-    const share = Math.max(0, deal.sharePercent) / 100;
-    countedSales += share;
-    countedUnits += share;
+    if (deal.sharePercent !== 100) {
+      sharedPending += 1;
+      continue;
+    }
+    countedSales += 1;
+    countedUnits += 1;
   }
-  return {
-    countedSales: Math.round(countedSales * 100) / 100,
-    countedUnits: Math.round(countedUnits * 100) / 100,
-  };
+  return { countedSales, countedUnits, sharedPending };
 }
 
 export function appraisalResult(input: {
@@ -130,6 +133,8 @@ export function appraisalResult(input: {
       eligible: false,
       hikeAmount: 0,
       recommendedBasic: basic,
+      payrollChanged: false,
+      collectionThreshold: "pending" as const,
     };
   }
   const eligible =
@@ -145,5 +150,7 @@ export function appraisalResult(input: {
     eligible,
     hikeAmount,
     recommendedBasic: Math.round((basic + hikeAmount) * 100) / 100,
+    payrollChanged: false,
+    collectionThreshold: "pending" as const,
   };
 }

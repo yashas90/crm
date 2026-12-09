@@ -1,5 +1,19 @@
 # CRM Development Changelog
 
+## 2026-12-09 — Phase 9 local finance MVP
+
+Branch: `phase-9-finance-incentives-gold-sheet`.
+
+### Recorded
+
+- Incentive calculation now follows the approved retroactive base slab, team-salary thresholds, and the N1 mentor bonus record.
+- Appraisal approval does not change salary. Collection installment table 0078 is proposed and not applied.
+- Phase 2 D-FIN-01 and D-FIN-03 stay open.
+
+### Not done
+
+- No production deploy and no remote push. Phase 11 has not started.
+
 ## 2026-12-09 — Phase 7 local MVP acceptance
 
 Branch: `phase-7-bookings-sales`.

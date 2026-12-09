@@ -73,6 +73,15 @@ export type ApprovalSummary = {
   approvedThisQuarter: { employees: number; total: number };
   pendingAppraisals: { employees: number };
   hikesToApply: { employees: number; totalIncrement: number };
+  company?: {
+    propertySaleValue: string | number | null;
+    netRevenue: number;
+    invoiced: number;
+    collected: number;
+    outstanding: number;
+  };
+  disbursed?: { employees: number; total: number; esop: number };
+  goldSheetEligible?: number;
 };
 
 export type ApprovalFilters = {

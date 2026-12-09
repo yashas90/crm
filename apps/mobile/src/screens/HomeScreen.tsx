@@ -492,7 +492,8 @@ export function HomeScreen({ navigation }: Props) {
                 : ""}
               . {Math.round(data.appraisal.hikePercent * 100)}% hike{" "}
               {data.appraisal.eligible ? `ready · ${data.appraisal.hikeAmountLabel}` : "not yet"}.
-              {data.appraisal.mapped ? "" : " Designation is not on the appraisal sheet."}
+              {data.appraisal.mapped ? "" : " Designation is not on the appraisal sheet."} A booking
+              is not an appraisal sale, and approval does not change salary.
             </Text>
           )}
         </Card>

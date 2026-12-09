@@ -15,7 +15,11 @@ export type Payout = {
   payAdv: number;
   due: number;
   n1TeamKicker: number;
-  eligibilityTarget: number;
+  mentorBonusStatus?: string;
+  mixedRevenuePending?: boolean;
+  collectionEligible?: number;
+  pendingCollection?: number;
+  eligibilityTarget: number | null;
   tillRate: number;
   aboveRate: number;
   deals: {

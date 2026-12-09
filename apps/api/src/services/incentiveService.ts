@@ -133,7 +133,15 @@ export function createIncentiveService(db: Database) {
             deals: dealsFor(deals, report.userId, quarter),
           })),
         });
-        rows.push({ userId: member.userId, name: member.name, band: member.band, payout });
+        const hideSalary = user.role !== "admin" && member.userId !== user.id;
+        rows.push({
+          userId: member.userId,
+          name: member.name,
+          band: member.band,
+          payout: hideSalary
+            ? { ...payout, eligibilityTarget: null, teamGrossSalary: null }
+            : payout,
+        });
       }
       return {
         quarter,

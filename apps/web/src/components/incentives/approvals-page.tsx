@@ -161,7 +161,8 @@ export function ApprovalsPageContent() {
         <h1 className="text-xl font-semibold">Approvals</h1>
         <p className="max-w-3xl text-sm text-slate-500">
           Only an admin can approve incentives and appraisals. Amounts use Indian rupee grouping.
-          Disbursement stays manual. Approved salary hikes apply on the 1st of the next month.
+          Disbursement stays a record. It does not transfer money. An appraisal approval does not
+          change salary.
         </p>
       </div>
 
@@ -182,9 +183,33 @@ export function ApprovalsPageContent() {
           detail="Waiting for review"
         />
         <SummaryCard
-          label="Hikes to apply"
+          label="Appraisal recommendations"
           value={`${summary.data?.hikesToApply.employees ?? 0} employees`}
           detail={formatINR(summary.data?.hikesToApply.totalIncrement ?? 0)}
+        />
+        <SummaryCard
+          label="Company net revenue"
+          value={formatINR(summary.data?.company?.netRevenue ?? 0)}
+          detail={`Invoiced ${formatINR(summary.data?.company?.invoiced ?? 0)} · collected ${formatINR(summary.data?.company?.collected ?? 0)}`}
+        />
+        <SummaryCard
+          label="Property sale value"
+          value={
+            summary.data?.company?.propertySaleValue == null
+              ? "Unavailable"
+              : formatINR(Number(summary.data.company.propertySaleValue))
+          }
+          detail="Not company revenue"
+        />
+        <SummaryCard
+          label="Disbursed payouts"
+          value={formatINR(summary.data?.disbursed?.total ?? 0)}
+          detail={`ESOP record ${formatINR(summary.data?.disbursed?.esop ?? 0)}`}
+        />
+        <SummaryCard
+          label="Gold Sheet eligible"
+          value={`${summary.data?.goldSheetEligible ?? 0}`}
+          detail={`Outstanding ${formatINR(summary.data?.company?.outstanding ?? 0)}`}
         />
       </div>
 
