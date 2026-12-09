@@ -7,7 +7,7 @@ D-P7-01 and D-P7-02 are approved. This file is the executable candidate. It is n
 Next journal entry, after exact SQL approval only: idx `77`, tag `0077_sales_bookings`, `when` `1780632546765`. Last applied entry is idx `76`, `0076_individual_target_versions`.
 
 SQL file: `docs/crm-development/phase-7/0077_sales_bookings.sql`  
-SHA-256 of that file: `2be4ecde56365886f171d1d60dbc9f3e19fc3a202b19ee8e2f0255e2bd1b04ae`
+SHA-256 of that file: `26b13b9546ad0f239fb118ddacaec85576a4d6c9c62d7910345229f8bbabd4bd`
 
 The earlier hash `5227e19c48e87bd3b3284b65779f510a3053bd7db60eb5f4044c448e27777d19` allowed a confirmed row with no sales owner. That contradicts D-P7-01 and is withdrawn.
 
@@ -26,45 +26,7 @@ No existing unit, PDF, activity, or closure row is copied. Those records stay ou
 
 ## Drizzle
 
-```ts
-export const salesBookings = pgTable(
-  "sales_bookings",
-  {
-    id: uuid("id").primaryKey().defaultRandom(),
-    orgId: uuid("org_id").notNull().references(() => organizations.id, { onDelete: "restrict" }),
-    leadId: uuid("lead_id").notNull(),
-    projectId: uuid("project_id").notNull().references(() => projects.id, { onDelete: "restrict" }),
-    unitId: uuid("unit_id"),
-    unitReference: text("unit_reference"),
-    configuration: text("configuration"),
-    bookingDate: date("booking_date").notNull(),
-    saleValueRs: bigint("sale_value_rs", { mode: "number" }).notNull(),
-    bookingAmountRs: bigint("booking_amount_rs", { mode: "number" }),
-    status: text("status").notNull().default("booked"),
-    remarks: text("remarks"),
-    submissionKey: text("submission_key").notNull(),
-    createdByUserId: uuid("created_by_user_id").notNull(),
-    createdByName: text("created_by_name").notNull(),
-    salesOwnerUserId: uuid("sales_owner_user_id").notNull(),
-    salesOwnerName: text("sales_owner_name").notNull(),
-    cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
-    cancelledByUserId: uuid("cancelled_by_user_id"),
-    cancelledByName: text("cancelled_by_name"),
-    cancellationReason: text("cancellation_reason"),
-    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-  },
-  (table) => [
-    uniqueIndex("sales_bookings_submission_key_uidx").on(table.orgId, table.submissionKey),
-    index("sales_bookings_owner_month_idx").on(
-      table.orgId,
-      table.salesOwnerUserId,
-      table.bookingDate,
-    ),
-  ],
-);
-```
-
-Partial unique indexes and `sales_bookings_guard` stay in the SQL. Drizzle does not emit those triggers. User and lead ids stay without foreign keys. `sale_value_rs` and `booking_amount_rs` are nonnegative bigint values in number mode, including zero. The guard overwrites `created_at` with `clock_timestamp()`.
+The synchronized definition is `packages/db/src/schema/salesBookings.ts`. It is not exported from the migrator schema, so drizzle-kit does not journal it. It includes the partial active-unit and owner-month indexes, the check constraints, and `clock_timestamp()` as the `created_at` default. `sales_bookings_guard` stays in the SQL. User and lead ids stay without foreign keys. Amounts are nonnegative bigint values in number mode, including zero, and are rejected above `9007199254740991`. The guard overwrites `created_at` on insert.
 
 ## Rollback
 

@@ -369,6 +369,6 @@ describe.sequential.skipIf(!sql || !other)("phase 7 corrected sales booking SQL"
     `;
     expect(table?.name).toBeNull();
     expect(tracked?.total).toBe(0);
-    expect(forwardHash).toBe("2be4ecde56365886f171d1d60dbc9f3e19fc3a202b19ee8e2f0255e2bd1b04ae");
+    expect(forwardHash).toBe("26b13b9546ad0f239fb118ddacaec85576a4d6c9c62d7910345229f8bbabd4bd");
   });
 });

@@ -81,20 +81,105 @@ export function assertBookingCreator(actorUserId: string, createdByUserId: strin
   return { ok: true as const };
 }
 
+export const MAX_SAFE_INR = Number.MAX_SAFE_INTEGER;
+
+export const SALES_BOOKING_LOCK_ORDER = [
+  "leads",
+  "projects",
+  "project_units",
+  "sales_bookings",
+  "users",
+] as const;
+
+const EDGE_SPACE = /^[\s\uFEFF]+|[\s\uFEFF]+$/g;
+
+export function stripEdgeSpace(value: string) {
+  return value.replace(EDGE_SPACE, "");
+}
+
 export function normalizeUnitReference(value: string | null | undefined) {
-  const trimmed = value?.trim() ?? "";
+  const trimmed = stripEdgeSpace(value ?? "");
   return trimmed.length === 0 ? null : trimmed;
 }
 
 export function validateSubmissionKey(submissionKey: string) {
   if (
-    submissionKey !== submissionKey.trim() ||
+    submissionKey !== stripEdgeSpace(submissionKey) ||
     submissionKey.length < 1 ||
     submissionKey.length > 128
   ) {
     return { ok: false as const, code: "SUBMISSION_KEY" };
   }
   return { ok: true as const };
+}
+
+export function assertSafeInr(value: number) {
+  if (!Number.isSafeInteger(value) || value < 0 || value > MAX_SAFE_INR) {
+    return { ok: false as const, code: "AMOUNT" as const };
+  }
+  return { ok: true as const };
+}
+
+export type BookingSubmission = {
+  leadId: string;
+  projectId: string;
+  unitId: string | null;
+  unitReference: string | null;
+  configuration: string | null;
+  bookingDate: string;
+  saleValueRs: number;
+  bookingAmountRs: number | null;
+};
+
+export type StoredSalesBooking = BookingSubmission & {
+  id: string;
+  createdByUserId: string;
+  salesOwnerUserId: string;
+  salesOwnerName: string;
+};
+
+export function submissionPayloadMatches(existing: BookingSubmission, incoming: BookingSubmission) {
+  return (
+    existing.leadId === incoming.leadId &&
+    existing.projectId === incoming.projectId &&
+    existing.unitId === incoming.unitId &&
+    existing.unitReference === incoming.unitReference &&
+    existing.configuration === incoming.configuration &&
+    existing.bookingDate === incoming.bookingDate &&
+    existing.saleValueRs === incoming.saleValueRs &&
+    existing.bookingAmountRs === incoming.bookingAmountRs
+  );
+}
+
+export function canReadSalesBooking(
+  actor: { userId: string; role: "admin" | "manager" | "agent"; teamUserIds?: string[] },
+  booking: { createdByUserId: string; salesOwnerUserId: string },
+) {
+  if (actor.role === "admin") return true;
+  if (actor.userId === booking.createdByUserId || actor.userId === booking.salesOwnerUserId) {
+    return true;
+  }
+  return actor.role === "manager" && (actor.teamUserIds ?? []).includes(booking.salesOwnerUserId);
+}
+
+export function resolveSubmissionRetry(input: {
+  actor: { userId: string; role: "admin" | "manager" | "agent"; teamUserIds?: string[] };
+  existing: StoredSalesBooking;
+  incoming: BookingSubmission;
+}) {
+  if (!submissionPayloadMatches(input.existing, input.incoming)) {
+    return { code: "CONFLICT" as const };
+  }
+  if (!canReadSalesBooking(input.actor, input.existing)) return { code: "FORBIDDEN" as const };
+  return { code: "REPLAY" as const, booking: input.existing };
+}
+
+export function unitBookingSubmissionKey(unitId: string) {
+  return `unit:${unitId}`;
+}
+
+export function confirmedAchievementCount(salesBookingCount: number) {
+  return salesBookingCount;
 }
 
 export function confirmedSalesBookingCount(rows: SalesBookingRecord[]) {

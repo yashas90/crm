@@ -15,7 +15,7 @@ Unit reserve, book, and release stay on `project_units`. Booking PDFs, `booking_
 
 No current column is an immutable booking-time sales owner. `booking_documents.agent_id` is the PDF preparer. `unit_booked` stores the actor. `leads.assigned_to` can change later. Closure shares are financial attribution. Counting any of those would invent achievement.
 
-The proposed table is `docs/crm-development/phase-7/0077_sales_bookings.sql`. SHA-256 `2be4ecde56365886f171d1d60dbc9f3e19fc3a202b19ee8e2f0255e2bd1b04ae`. D-P7-01 and D-P7-02 are approved. The file is not journaled and was not applied. The earlier hash `5227e19c48e87bd3b3284b65779f510a3053bd7db60eb5f4044c448e27777d19` is withdrawn. `propninja_phase7_test` has no `sales_bookings` table. Details and the Drizzle shape are in `phase-7/EXACT_BOOKING_SCHEMA_APPROVAL.md`.
+The proposed table is `docs/crm-development/phase-7/0077_sales_bookings.sql`. SHA-256 `26b13b9546ad0f239fb118ddacaec85576a4d6c9c62d7910345229f8bbabd4bd`. D-P7-01 and D-P7-02 are approved. The file is not journaled and was not applied. The earlier hash `5227e19c48e87bd3b3284b65779f510a3053bd7db60eb5f4044c448e27777d19` is withdrawn. `propninja_phase7_test` has no `sales_bookings` table. Details and the Drizzle shape are in `phase-7/EXACT_BOOKING_SCHEMA_APPROVAL.md`.
 
 The counting rules are implemented and tested in `apps/api/src/lib/bookingAttribution.ts`, and they are not connected to the live resolver:
 

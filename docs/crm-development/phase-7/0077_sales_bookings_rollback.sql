@@ -1,6 +1,6 @@
 -- Rollback for unapplied migration 0077. Not run by drizzle-kit migrate.
 -- Refuses when sales_bookings has any row or a later migration is tracked.
--- Forward file SHA-256: 2be4ecde56365886f171d1d60dbc9f3e19fc3a202b19ee8e2f0255e2bd1b04ae
+-- Forward file SHA-256: 26b13b9546ad0f239fb118ddacaec85576a4d6c9c62d7910345229f8bbabd4bd
 
 BEGIN;
 
@@ -27,7 +27,7 @@ BEGIN
   SELECT count(*) INTO identity_count
     FROM drizzle.__drizzle_migrations
     WHERE created_at = 1780632546765
-      AND hash = '2be4ecde56365886f171d1d60dbc9f3e19fc3a202b19ee8e2f0255e2bd1b04ae';
+      AND hash = '26b13b9546ad0f239fb118ddacaec85576a4d6c9c62d7910345229f8bbabd4bd';
   IF identity_count <> 1 THEN
     RAISE EXCEPTION '0077 migration tracking identity does not match';
   END IF;
@@ -42,7 +42,7 @@ BEGIN
 
   DELETE FROM drizzle.__drizzle_migrations
     WHERE created_at = 1780632546765
-      AND hash = '2be4ecde56365886f171d1d60dbc9f3e19fc3a202b19ee8e2f0255e2bd1b04ae';
+      AND hash = '26b13b9546ad0f239fb118ddacaec85576a4d6c9c62d7910345229f8bbabd4bd';
   GET DIAGNOSTICS removed = ROW_COUNT;
   IF removed <> 1 THEN
     RAISE EXCEPTION '0077 migration tracking identity does not match';

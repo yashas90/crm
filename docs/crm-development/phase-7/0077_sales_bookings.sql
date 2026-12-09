@@ -5,7 +5,11 @@
 -- Those amounts are property sale value, not recognized revenue.
 -- A unit_reference that equals project_units.unit_number is bound to that unit.
 -- Any other reference stays free text and is not treated as a unique physical unit.
--- Lock order inside the guard: leads, projects, project_units, users by id, then sales_bookings.
+-- Lock order: leads, projects, project_units, sales_bookings, then users by id.
+-- Insert locks an existing submission before users. Cancellation already holds the
+-- booking row and then locks the actor. Lead reassignment locks the lead first.
+-- Employee removal locks referencing leads before the user. Unit booking locks
+-- the lead before the unit. Confirmed achievement counts sales_bookings only.
 
 CREATE TABLE sales_bookings (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -35,22 +39,28 @@ CREATE TABLE sales_bookings (
   ),
   CONSTRAINT sales_bookings_submission_key_check CHECK (
     submission_key IS NOT NULL
-    AND btrim(submission_key) = submission_key
+    AND submission_key = regexp_replace(submission_key, '^[[:space:]]+|[[:space:]]+$', '', 'g')
     AND char_length(submission_key) BETWEEN 1 AND 128
   ),
   CONSTRAINT sales_bookings_names_check CHECK (
     created_by_name IS NOT NULL
     AND sales_owner_name IS NOT NULL
-    AND btrim(created_by_name) = created_by_name
-    AND btrim(sales_owner_name) = sales_owner_name
+    AND created_by_name = regexp_replace(created_by_name, '^[[:space:]]+|[[:space:]]+$', '', 'g')
+    AND sales_owner_name = regexp_replace(sales_owner_name, '^[[:space:]]+|[[:space:]]+$', '', 'g')
     AND char_length(created_by_name) > 0
     AND char_length(sales_owner_name) > 0
   ),
   CONSTRAINT sales_bookings_sale_value_check CHECK (
-    sale_value_rs IS NOT NULL AND sale_value_rs >= 0
+    sale_value_rs IS NOT NULL
+    AND sale_value_rs >= 0
+    AND sale_value_rs <= 9007199254740991
   ),
   CONSTRAINT sales_bookings_booking_amount_check CHECK (
-    booking_amount_rs IS NULL OR booking_amount_rs >= 0
+    booking_amount_rs IS NULL
+    OR (
+      booking_amount_rs >= 0
+      AND booking_amount_rs <= 9007199254740991
+    )
   ),
   CONSTRAINT sales_bookings_cancel_check CHECK (
     (
@@ -68,10 +78,10 @@ CREATE TABLE sales_bookings (
       AND cancelled_at >= created_at
       AND cancelled_by_user_id IS NOT NULL
       AND cancelled_by_name IS NOT NULL
-      AND btrim(cancelled_by_name) = cancelled_by_name
+      AND cancelled_by_name = regexp_replace(cancelled_by_name, '^[[:space:]]+|[[:space:]]+$', '', 'g')
       AND char_length(cancelled_by_name) > 0
       AND cancellation_reason IS NOT NULL
-      AND btrim(cancellation_reason) = cancellation_reason
+      AND cancellation_reason = regexp_replace(cancellation_reason, '^[[:space:]]+|[[:space:]]+$', '', 'g')
       AND char_length(cancellation_reason) > 0
     )
   )
@@ -97,6 +107,7 @@ DECLARE
   project_org uuid;
   project_deleted timestamptz;
   matched_unit uuid;
+  match_count integer;
   unit_project uuid;
   found_unit_number text;
   owner_org uuid;
@@ -117,8 +128,14 @@ BEGIN
     IF NEW.status IS DISTINCT FROM 'booked' THEN
       RAISE EXCEPTION 'cancelled sales booking cannot be inserted';
     END IF;
-    NEW.unit_reference := nullif(btrim(NEW.unit_reference), '');
-    NEW.configuration := nullif(btrim(NEW.configuration), '');
+    NEW.unit_reference := nullif(
+      regexp_replace(coalesce(NEW.unit_reference, ''), '^[[:space:]]+|[[:space:]]+$', '', 'g'),
+      ''
+    );
+    NEW.configuration := nullif(
+      regexp_replace(coalesce(NEW.configuration, ''), '^[[:space:]]+|[[:space:]]+$', '', 'g'),
+      ''
+    );
 
     SELECT org_id, assigned_to, deleted_at
       INTO lead_org, lead_assignee, lead_deleted
@@ -148,12 +165,21 @@ BEGIN
     END IF;
 
     IF NEW.unit_reference IS NOT NULL THEN
-      SELECT project_units.id INTO matched_unit
+      SELECT count(*) INTO match_count
         FROM project_units
         WHERE project_units.project_id = NEW.project_id
-          AND project_units.unit_number = NEW.unit_reference
-        FOR UPDATE;
-      IF FOUND THEN
+          AND regexp_replace(project_units.unit_number, '^[[:space:]]+|[[:space:]]+$', '', 'g')
+            = NEW.unit_reference;
+      IF match_count > 1 THEN
+        RAISE EXCEPTION 'unit reference is ambiguous';
+      END IF;
+      IF match_count = 1 THEN
+        SELECT project_units.id INTO matched_unit
+          FROM project_units
+          WHERE project_units.project_id = NEW.project_id
+            AND regexp_replace(project_units.unit_number, '^[[:space:]]+|[[:space:]]+$', '', 'g')
+              = NEW.unit_reference
+          FOR UPDATE;
         IF NEW.unit_id IS NOT NULL AND NEW.unit_id IS DISTINCT FROM matched_unit THEN
           RAISE EXCEPTION 'unit reference does not match the selected unit';
         END IF;
@@ -170,9 +196,31 @@ BEGIN
       IF NOT FOUND OR unit_project IS DISTINCT FROM NEW.project_id THEN
         RAISE EXCEPTION 'unit is outside this project';
       END IF;
-      IF NEW.unit_reference IS NOT NULL AND NEW.unit_reference IS DISTINCT FROM found_unit_number THEN
+      IF NEW.unit_reference IS NOT NULL
+        AND NEW.unit_reference IS DISTINCT FROM regexp_replace(
+          found_unit_number, '^[[:space:]]+|[[:space:]]+$', '', 'g'
+        ) THEN
         RAISE EXCEPTION 'unit reference does not match the selected unit';
       END IF;
+    END IF;
+
+    SELECT * INTO existing
+      FROM sales_bookings
+      WHERE org_id = NEW.org_id AND submission_key = NEW.submission_key
+      FOR UPDATE;
+    IF FOUND THEN
+      IF existing.lead_id = NEW.lead_id
+        AND existing.project_id = NEW.project_id
+        AND existing.unit_id IS NOT DISTINCT FROM NEW.unit_id
+        AND existing.unit_reference IS NOT DISTINCT FROM NEW.unit_reference
+        AND existing.configuration IS NOT DISTINCT FROM NEW.configuration
+        AND existing.booking_date = NEW.booking_date
+        AND existing.sale_value_rs = NEW.sale_value_rs
+        AND existing.booking_amount_rs IS NOT DISTINCT FROM NEW.booking_amount_rs
+      THEN
+        RAISE EXCEPTION 'sales booking submission replay';
+      END IF;
+      RAISE EXCEPTION 'sales booking submission conflict';
     END IF;
 
     IF NEW.created_by_user_id = NEW.sales_owner_user_id THEN
@@ -207,38 +255,17 @@ BEGIN
 
     IF owner_org IS DISTINCT FROM NEW.org_id
       OR owner_name IS NULL
-      OR char_length(btrim(owner_name)) = 0 THEN
+      OR char_length(regexp_replace(owner_name, '^[[:space:]]+|[[:space:]]+$', '', 'g')) = 0 THEN
       RAISE EXCEPTION 'sales owner is not an employee of this organization';
     END IF;
     IF creator_org IS DISTINCT FROM NEW.org_id
       OR creator_name IS NULL
-      OR char_length(btrim(creator_name)) = 0 THEN
+      OR char_length(regexp_replace(creator_name, '^[[:space:]]+|[[:space:]]+$', '', 'g')) = 0 THEN
       RAISE EXCEPTION 'creator is not an employee of this organization';
     END IF;
-    NEW.sales_owner_name := btrim(owner_name);
-    NEW.created_by_name := btrim(creator_name);
+    NEW.sales_owner_name := regexp_replace(owner_name, '^[[:space:]]+|[[:space:]]+$', '', 'g');
+    NEW.created_by_name := regexp_replace(creator_name, '^[[:space:]]+|[[:space:]]+$', '', 'g');
     NEW.created_at := clock_timestamp();
-
-    SELECT * INTO existing
-      FROM sales_bookings
-      WHERE org_id = NEW.org_id AND submission_key = NEW.submission_key
-      FOR UPDATE;
-    IF FOUND THEN
-      IF existing.lead_id = NEW.lead_id
-        AND existing.project_id = NEW.project_id
-        AND existing.unit_id IS NOT DISTINCT FROM NEW.unit_id
-        AND existing.unit_reference IS NOT DISTINCT FROM NEW.unit_reference
-        AND existing.configuration IS NOT DISTINCT FROM NEW.configuration
-        AND existing.booking_date = NEW.booking_date
-        AND existing.sale_value_rs = NEW.sale_value_rs
-        AND existing.booking_amount_rs IS NOT DISTINCT FROM NEW.booking_amount_rs
-        AND existing.sales_owner_user_id = NEW.sales_owner_user_id
-        AND existing.created_by_user_id = NEW.created_by_user_id
-      THEN
-        RAISE EXCEPTION 'sales booking submission replay';
-      END IF;
-      RAISE EXCEPTION 'sales booking submission conflict';
-    END IF;
     RETURN NEW;
   END IF;
 
@@ -273,7 +300,11 @@ BEGIN
   END IF;
 
   IF NEW.status = 'cancelled' AND OLD.status <> 'cancelled' THEN
-    IF NEW.cancellation_reason IS NULL OR char_length(btrim(NEW.cancellation_reason)) = 0 THEN
+    NEW.cancellation_reason := nullif(
+      regexp_replace(coalesce(NEW.cancellation_reason, ''), '^[[:space:]]+|[[:space:]]+$', '', 'g'),
+      ''
+    );
+    IF NEW.cancellation_reason IS NULL THEN
       RAISE EXCEPTION 'cancellation reason is required';
     END IF;
     IF NEW.cancelled_by_user_id IS NULL THEN
@@ -283,11 +314,10 @@ BEGIN
       FROM users WHERE id = NEW.cancelled_by_user_id FOR UPDATE;
     IF actor_org IS DISTINCT FROM NEW.org_id
       OR actor_name IS NULL
-      OR char_length(btrim(actor_name)) = 0 THEN
+      OR char_length(regexp_replace(actor_name, '^[[:space:]]+|[[:space:]]+$', '', 'g')) = 0 THEN
       RAISE EXCEPTION 'cancellation actor is outside this organization';
     END IF;
-    NEW.cancellation_reason := btrim(NEW.cancellation_reason);
-    NEW.cancelled_by_name := btrim(actor_name);
+    NEW.cancelled_by_name := regexp_replace(actor_name, '^[[:space:]]+|[[:space:]]+$', '', 'g');
     NEW.cancelled_at := clock_timestamp();
   END IF;
 

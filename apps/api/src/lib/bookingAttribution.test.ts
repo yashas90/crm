@@ -1,12 +1,15 @@
 import { describe, expect, it } from "vitest";
 import {
   assertBookingCreator,
+  assertSafeInr,
   bookingPeriodTotals,
+  confirmedAchievementCount,
   confirmedBookingsForOwner,
   confirmedSalesBookingCount,
   normalizeUnitReference,
   planCancellation,
   rejectDuplicateSubmission,
+  resolveSubmissionRetry,
   snapshotSalesOwner,
   validateSubmissionKey,
 } from "./bookingAttribution.js";
@@ -94,9 +97,62 @@ describe("booking attribution", () => {
   it("rejects a mismatched creator, a blank submission key, and a blank unit reference", () => {
     expect(assertBookingCreator("manager", "executive").ok).toBe(false);
     expect(validateSubmissionKey("  ").ok).toBe(false);
+    expect(validateSubmissionKey("\t\n").ok).toBe(false);
     expect(validateSubmissionKey("a".repeat(129)).ok).toBe(false);
-    expect(normalizeUnitReference("  ")).toBeNull();
-    expect(normalizeUnitReference(" A-1 ")).toBe("A-1");
+    expect(normalizeUnitReference(" \tA-1\n")).toBe("A-1");
+    expect(normalizeUnitReference("\t")).toBeNull();
     expect(confirmedSalesBookingCount([])).toBe(0);
+    expect(assertSafeInr(9007199254740992).ok).toBe(false);
+    expect(assertSafeInr(0).ok).toBe(true);
+  });
+
+  it("returns the original booking on replay and hides it from another agent", () => {
+    const existing = {
+      id: "booking-1",
+      leadId: "lead-1",
+      projectId: "project-1",
+      unitId: "unit-1",
+      unitReference: "A-101",
+      configuration: null,
+      bookingDate: "2026-12-10",
+      saleValueRs: 100,
+      bookingAmountRs: null,
+      createdByUserId: "creator",
+      salesOwnerUserId: "original-owner",
+      salesOwnerName: "Original Owner",
+    };
+    const incoming = {
+      leadId: existing.leadId,
+      projectId: existing.projectId,
+      unitId: existing.unitId,
+      unitReference: existing.unitReference,
+      configuration: null,
+      bookingDate: existing.bookingDate,
+      saleValueRs: existing.saleValueRs,
+      bookingAmountRs: null,
+    };
+    const replay = resolveSubmissionRetry({
+      actor: { userId: "creator", role: "agent" },
+      existing,
+      incoming,
+    });
+    expect(replay.code).toBe("REPLAY");
+    if (replay.code !== "REPLAY") return;
+    expect(replay.booking.salesOwnerUserId).toBe("original-owner");
+    expect(
+      resolveSubmissionRetry({
+        actor: { userId: "other", role: "agent" },
+        existing,
+        incoming,
+      }).code,
+    ).toBe("FORBIDDEN");
+    expect(
+      resolveSubmissionRetry({
+        actor: { userId: "creator", role: "agent" },
+        existing,
+        incoming: { ...incoming, saleValueRs: 5 },
+      }),
+    ).toEqual({ code: "CONFLICT" });
+    expect(confirmedAchievementCount(1)).toBe(1);
   });
 });

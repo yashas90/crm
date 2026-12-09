@@ -11,6 +11,11 @@ import type {
   UpdateProjectUnitInput,
 } from "../lib/validators/projectUnits.js";
 import { createProjectService } from "./projectService.js";
+import {
+  insertConfirmedUnitSale,
+  lockLeadAssignee,
+  salesBookingsReady,
+} from "./salesBookingService.js";
 
 export type UnitSummary = {
   total: number;
@@ -270,8 +275,19 @@ export function createProjectUnitService(db: Database) {
       projectId: string,
       unitId: string,
       payload: UpdateProjectUnitInput,
-      options?: { actorUserId?: string },
+      options?: { actorUserId?: string; inTransaction?: boolean },
     ) {
+      if (
+        !options?.inTransaction &&
+        typeof (db as { transaction?: unknown }).transaction === "function"
+      ) {
+        return db.transaction((tx) =>
+          createProjectUnitService(tx as Database).updateUnit(projectId, unitId, payload, {
+            ...options,
+            inTransaction: true,
+          }),
+        );
+      }
       await assertProjectExists(db, projectId);
 
       const [existing] = await db
@@ -340,6 +356,22 @@ export function createProjectUnitService(db: Database) {
         );
       }
 
+      const saleLeadId =
+        payload.assignedLeadId !== undefined ? payload.assignedLeadId : existing.assignedLeadId;
+      const becomingBooked = existing.status !== "booked" && nextStatus === "booked";
+      let confirmedSale: { ownerUserId: string; saleValueRs: number } | null = null;
+      if (becomingBooked && saleLeadId) {
+        const ownerUserId = await lockLeadAssignee(db, saleLeadId);
+        if (await salesBookingsReady(db)) {
+          if (!ownerUserId || !options?.actorUserId) {
+            throw badRequest("Lead has no assigned sales executive", undefined, "LEAD_UNASSIGNED");
+          }
+          const saleValueRs =
+            payload.priceFinalRs ?? existing.priceFinalRs ?? existing.priceListedRs;
+          confirmedSale = { ownerUserId, saleValueRs };
+        }
+      }
+
       const [row] = await db
         .update(projectUnits)
         .set(update)
@@ -365,6 +397,18 @@ export function createProjectUnitService(db: Database) {
           unitId,
           unitNumber: joined!.unit.unitNumber,
         });
+        if (confirmedSale) {
+          await insertConfirmedUnitSale(db, {
+            orgId: SINGLE_TENANT_ORG_ID,
+            leadId: joined!.lead.id,
+            projectId,
+            unitId,
+            unitNumber: joined!.unit.unitNumber,
+            saleValueRs: confirmedSale.saleValueRs,
+            actorUserId: options.actorUserId,
+            ownerUserId: confirmedSale.ownerUserId,
+          });
+        }
       }
 
       return {
