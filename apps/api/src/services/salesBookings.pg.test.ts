@@ -19,7 +19,8 @@ function phase7Url(): string | null {
     parsed.hostname !== "127.0.0.1" ||
     parsed.port !== "5434" ||
     parsed.username !== "propninja_test_runner" ||
-    database !== "propninja_phase7_test"
+    (database !== "propninja_phase7_test" &&
+      !/^propninja_phase14_booking_[a-z0-9]+_test$/.test(database))
   ) {
     return null;
   }
@@ -64,6 +65,11 @@ describe.sequential.skipIf(!sql || !other)("phase 7 corrected sales booking SQL"
     await applyForward(sql!);
     await sql!`
       insert into organizations (id, name, slug)
+      values (${orgId}, 'PropNinja', 'propninja')
+      on conflict (id) do nothing
+    `;
+    await sql!`
+      insert into organizations (id, name, slug)
       values (${otherOrg}, 'Phase 7 other', ${`phase7-other-${suffix}`})
     `;
     await sql!`
@@ -94,12 +100,6 @@ describe.sequential.skipIf(!sql || !other)("phase 7 corrected sales booking SQL"
 
   afterAll(async () => {
     if (!sql) return;
-    await dropObjects(sql);
-    await sql`delete from project_units where id in (${unitId}, ${unitTwo}, ${otherUnit})`;
-    await sql`delete from leads where id in (${leadId}, ${otherLead})`;
-    await sql`delete from projects where id in (${projectId}, ${otherProject})`;
-    await sql`delete from users where id in (${ownerA}, ${ownerB}, ${outsider})`;
-    await sql`delete from organizations where id = ${otherOrg}`;
     await sql.end();
     await other?.end();
   });

@@ -29,7 +29,13 @@ test.describe("Login page", () => {
     await page.getByLabel(/email/i).fill(ADMIN_EMAIL);
     await page.getByLabel(/password/i).fill(ADMIN_PASSWORD);
     await page.getByRole("button", { name: /sign in|login/i }).click();
-    await page.waitForURL(/\/(dashboard|leads|\?)/, { timeout: 15_000 });
+    await page.waitForURL(
+      (url) =>
+        url.pathname === "/" ||
+        url.pathname.startsWith("/dashboard") ||
+        url.pathname.startsWith("/leads"),
+      { timeout: 15_000 },
+    );
   });
 
   test("mobile viewport 375px — form visible", async ({ page }) => {
@@ -40,19 +46,20 @@ test.describe("Login page", () => {
 });
 
 test.describe("Login security", () => {
-  test("6 failed logins shows rate limit message", async ({ page }) => {
+  test("repeated failed logins show the email rate limit", async ({ page }) => {
     test.skip(!apiAvailable(), "Requires API + seeded DB");
 
     await page.goto("/login");
 
-    for (let i = 0; i < 6; i++) {
-      await page.getByLabel(/email/i).fill(`rate-limit-test-${Date.now()}@example.com`);
+    const email = "rate-limit-test@example.com";
+    for (let i = 0; i < 31; i++) {
+      await page.getByLabel(/email/i).fill(email);
       await page.getByLabel(/password/i).fill(`wrong-password-${i}`);
       await page.getByRole("button", { name: /sign in|login/i }).click();
-      await page.waitForTimeout(300);
+      await page.waitForTimeout(200);
     }
 
-    await expect(page.locator("[data-sonner-toast]")).toContainText(/too many login attempts/i, {
+    await expect(page.getByText(/too many failed sign-in attempts/i).first()).toBeVisible({
       timeout: 15_000,
     });
   });
@@ -66,10 +73,11 @@ test.describe("Forgot password", () => {
     await page.getByLabel(/email/i).fill(ADMIN_EMAIL);
     await page.getByRole("button", { name: /send reset link/i }).click();
 
-    await expect(page.locator("[data-sonner-toast]")).toContainText(/check your inbox/i, {
+    await expect(
+      page.getByText(/if this email is registered, a reset link has been sent/i),
+    ).toBeVisible({
       timeout: 10_000,
     });
-    await expect(page.getByText(/will receive a password reset link/i)).toBeVisible();
   });
 });
 

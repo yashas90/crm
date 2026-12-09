@@ -32,6 +32,9 @@ const envSchema = z
     RAILWAY_GIT_COMMIT_SHA: z.string().min(1).optional(),
     /** Optional — Redis URL for distributed rate limiting (falls back to in-memory when unset). */
     REDIS_URL: z.string().min(1).optional(),
+    /** POST /api/auth/refresh per client IP. Headroom for a shared office network and mobile retries. */
+    REFRESH_RATE_LIMIT_MAX: z.coerce.number().int().positive().max(600).default(30),
+    REFRESH_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().min(1000).max(3_600_000).default(60_000),
     /** Optional — dedicated key for encrypting OAuth tokens at rest (falls back to AUTH_JWT_SECRET). */
     TOKEN_ENCRYPTION_KEY: z.string().min(16).optional(),
     /** Twilio SMS — optional; required to send outbound SMS after TCF consent. */

@@ -1,9 +1,11 @@
-import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { getTableColumns } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/postgres-js";
+import { migrate } from "drizzle-orm/postgres-js/migrator";
 import postgres from "postgres";
 import { afterAll, describe, expect, it } from "vitest";
 import {
@@ -1284,121 +1286,108 @@ function randomPhone(): string {
     .padStart(9, "0")}`;
 }
 
+function folderUntil(stopBeforeTag: string) {
+  const source = path.join(repoRoot, "packages/db/migrations");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "p3c-mig-"));
+  fs.cpSync(source, dir, { recursive: true });
+  const journalPath = path.join(dir, "meta", "_journal.json");
+  const journal = JSON.parse(fs.readFileSync(journalPath, "utf8")) as {
+    entries: Array<{ tag: string }>;
+  };
+  const stop = journal.entries.findIndex((entry) => entry.tag === stopBeforeTag);
+  const dropped = stop < 0 ? [] : journal.entries.slice(stop);
+  if (stop >= 0) journal.entries = journal.entries.slice(0, stop);
+  fs.writeFileSync(journalPath, JSON.stringify(journal));
+  for (const entry of dropped) fs.rmSync(path.join(dir, `${entry.tag}.sql`), { force: true });
+  return dir;
+}
+
+async function migrateFolder(databaseUrl: string, migrationsFolder: string) {
+  const client = postgres(databaseUrl, { max: 1 });
+  try {
+    await migrate(drizzle(client), { migrationsFolder });
+  } finally {
+    await client.end();
+  }
+}
+
 describe.skipIf(!url)("personal SIM migration failure and empty rollback", () => {
   it("65 and 67. failed 0074 leaves no hash, and empty rollback deletes only that row", async () => {
-    const failUrl = siblingUrl("propninja_phase3c_migration_fail");
-    const rollbackUrl = siblingUrl("propninja_phase3c_migration_rollback");
-    const journalPath = path.join(repoRoot, "packages/db/migrations/meta/_journal.json");
+    const failUrl = siblingUrl("propninja_phase14_migfail_test");
+    const rollbackUrl = siblingUrl("propninja_phase14_migrollback_test");
     const original = fs.readFileSync(migrationPath);
-    const journalOriginal = fs.readFileSync(journalPath);
-    const hidden = `${migrationPath}.hold`;
-    const journal = JSON.parse(journalOriginal.toString("utf8")) as {
-      version: string;
-      dialect: string;
-      entries: Array<{ tag: string }>;
-    };
-    journal.entries = journal.entries.filter(
-      (entry) =>
-        entry.tag !== "0074_personal_sim_calling" &&
-        entry.tag !== "0075_missing_manager_recovery_delivery",
-    );
-    fs.writeFileSync(journalPath, JSON.stringify(journal, null, 2));
-    fs.renameSync(migrationPath, hidden);
+    const baseline = folderUntil("0074_personal_sim_calling");
+    const through0074 = folderUntil("0075_missing_manager_recovery_delivery");
+    const brokenDir = folderUntil("0075_missing_manager_recovery_delivery");
+    const brokenPath = path.join(brokenDir, "0074_personal_sim_calling.sql");
+    fs.writeFileSync(brokenPath, `${original.toString("utf8").replace(/\s*$/, "")}\nSELECT 1/0;\n`);
     try {
-      const baseline = spawnSync("pnpm", ["--filter", "@propninja/db", "db:migrate"], {
-        cwd: repoRoot,
-        env: { ...process.env, DATABASE_URL: failUrl },
-        encoding: "utf8",
-        shell: true,
-      });
-      expect(baseline.status).toBe(0);
-    } finally {
-      if (fs.existsSync(hidden)) fs.renameSync(hidden, migrationPath);
-      fs.writeFileSync(journalPath, journalOriginal);
-    }
-    const broken = `${original.toString("utf8").replace(/\s*$/, "")}\nSELECT 1/0;\n`;
-    fs.writeFileSync(migrationPath, broken);
-    try {
-      const failed = spawnSync("pnpm", ["--filter", "@propninja/db", "db:migrate"], {
-        cwd: repoRoot,
-        env: { ...process.env, DATABASE_URL: failUrl },
-        encoding: "utf8",
-        shell: true,
-      });
-      expect(failed.status).not.toBe(0);
-    } finally {
-      fs.writeFileSync(migrationPath, original);
-      fs.writeFileSync(journalPath, journalOriginal);
-    }
-    expect(createHash("sha256").update(fs.readFileSync(migrationPath)).digest("hex")).toBe(
-      createHash("sha256").update(original).digest("hex"),
-    );
-    const fail = postgres(failUrl, { max: 1 });
-    try {
-      const [hash] = await fail<{ count: string }[]>`
-        select count(*) from drizzle.__drizzle_migrations where created_at = ${migrationWhen}
-      `;
-      const [tables] = await fail<{ count: string }[]>`
-        select count(*) from pg_class c
-        join pg_namespace n on n.oid = c.relnamespace
-        where n.nspname = 'public' and c.relname in (
-          'escalation_schedules', 'call_attempt_sessions', 'device_call_evidence', 'lead_assignment_escalations'
-        )
-      `;
-      const [applied] = await fail<{ count: string }[]>`
-        select count(*) from drizzle.__drizzle_migrations
-      `;
-      expect(hash?.count).toBe("0");
-      expect(tables?.count).toBe("0");
-      expect(Number(applied?.count)).toBe(74);
-    } finally {
-      await fail.end();
-    }
+      await migrateFolder(failUrl, baseline);
+      await expect(migrateFolder(failUrl, brokenDir)).rejects.toThrow();
+      expect(createHash("sha256").update(fs.readFileSync(migrationPath)).digest("hex")).toBe(
+        createHash("sha256").update(original).digest("hex"),
+      );
+      const fail = postgres(failUrl, { max: 1 });
+      try {
+        const [hash] = await fail<{ count: string }[]>`
+          select count(*)::text as count from drizzle.__drizzle_migrations where created_at = ${migrationWhen}
+        `;
+        const [tables] = await fail<{ count: string }[]>`
+          select count(*)::text as count from pg_class c
+          join pg_namespace n on n.oid = c.relnamespace
+          where n.nspname = 'public' and c.relname in (
+            'escalation_schedules', 'call_attempt_sessions', 'device_call_evidence', 'lead_assignment_escalations'
+          )
+        `;
+        const [applied] = await fail<{ count: string }[]>`
+          select count(*)::text as count from drizzle.__drizzle_migrations
+        `;
+        expect(hash?.count).toBe("0");
+        expect(tables?.count).toBe("0");
+        expect(applied?.count).toBe("74");
+      } finally {
+        await fail.end();
+      }
 
-    const migrated = spawnSync("pnpm", ["--filter", "@propninja/db", "db:migrate"], {
-      cwd: repoRoot,
-      env: { ...process.env, DATABASE_URL: rollbackUrl },
-      encoding: "utf8",
-      shell: true,
-    });
-    expect(migrated.status).toBe(0);
-    const hash = createHash("sha256").update(original).digest("hex");
-    const rollback = postgres(rollbackUrl, { max: 1 });
-    try {
-      const script = fs
-        .readFileSync(
-          path.join(
-            repoRoot,
-            "docs/crm-development/phase-3c/60_EXACT_PERSONAL_SIM_SCHEMA_APPROVAL_CANDIDATE.md",
-          ),
-          "utf8",
-        )
-        .split("## Rollback SQL")[1]!
-        .split("```sql")[1]!
-        .split("```")[0]!
-        .replaceAll("MIGRATION_FILE_SHA256", hash)
-        .replaceAll("JOURNAL_WHEN_MS", String(migrationWhen));
-      await rollback.unsafe(script);
-      const [row] = await rollback<{ count: string }[]>`
-        select count(*) from drizzle.__drizzle_migrations where hash = ${hash}
-      `;
-      const [remaining] = await rollback<{ count: string }[]>`
-        select count(*) from drizzle.__drizzle_migrations where created_at <> ${migrationWhen}
-      `;
-      const [tables] = await rollback<{ count: string }[]>`
-        select count(*) from pg_class c
-        join pg_namespace n on n.oid = c.relnamespace
-        where n.nspname = 'public' and c.relname = 'escalation_schedules'
-      `;
-      expect(row?.count).toBe("0");
-      expect(Number(remaining?.count)).toBe(75);
-      expect(tables?.count).toBe("0");
+      await migrateFolder(rollbackUrl, through0074);
+      const hash = createHash("sha256").update(original).digest("hex");
+      const rollback = postgres(rollbackUrl, { max: 1 });
+      try {
+        const script = fs
+          .readFileSync(
+            path.join(
+              repoRoot,
+              "docs/crm-development/phase-3c/60_EXACT_PERSONAL_SIM_SCHEMA_APPROVAL_CANDIDATE.md",
+            ),
+            "utf8",
+          )
+          .split("## Rollback SQL")[1]!
+          .split("```sql")[1]!
+          .split("```")[0]!
+          .replaceAll("MIGRATION_FILE_SHA256", hash)
+          .replaceAll("JOURNAL_WHEN_MS", String(migrationWhen));
+        await rollback.unsafe(script);
+        const [row] = await rollback<{ count: string }[]>`
+          select count(*)::text as count from drizzle.__drizzle_migrations where hash = ${hash}
+        `;
+        const [remaining] = await rollback<{ count: string }[]>`
+          select count(*)::text as count from drizzle.__drizzle_migrations
+        `;
+        const [tables] = await rollback<{ count: string }[]>`
+          select count(*)::text as count from pg_class c
+          join pg_namespace n on n.oid = c.relnamespace
+          where n.nspname = 'public' and c.relname = 'escalation_schedules'
+        `;
+        expect(row?.count).toBe("0");
+        expect(remaining?.count).toBe("74");
+        expect(tables?.count).toBe("0");
+      } finally {
+        await rollback.end();
+      }
     } finally {
-      await rollback`
-        delete from drizzle.__drizzle_migrations
-        where created_at in (${migrationWhen}, ${migrationWhen + 1})
-      `;
-      await rollback.end();
+      fs.rmSync(baseline, { recursive: true, force: true });
+      fs.rmSync(through0074, { recursive: true, force: true });
+      fs.rmSync(brokenDir, { recursive: true, force: true });
     }
   }, 180_000);
 });

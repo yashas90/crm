@@ -22,7 +22,8 @@ function phase7Url(): string | null {
     parsed.hostname !== "127.0.0.1" ||
     parsed.port !== "5434" ||
     parsed.username !== "propninja_test_runner" ||
-    database !== "propninja_phase7_test"
+    (database !== "propninja_phase7_test" &&
+      !/^propninja_phase14_booking_[a-z0-9]+_test$/.test(database))
   ) {
     return null;
   }
@@ -57,7 +58,9 @@ describe.sequential.skipIf(!sql || !other)("phase 7 booking integrity", () => {
       from pg_roles r
       where r.rolname = current_user
     `;
-    expect(identity?.database_name).toBe("propninja_phase7_test");
+    expect(identity?.database_name).toMatch(
+      /^propninja_(phase7_test|phase14_booking_[a-z0-9]+_test)$/,
+    );
     expect(identity?.port).toBe(5434);
     expect(identity?.rolsuper).toBe(false);
     await dropObjects(sql!);
@@ -66,6 +69,11 @@ describe.sequential.skipIf(!sql || !other)("phase 7 booking integrity", () => {
     await sql!`delete from projects where id = ${projectId}`;
     await sql!`delete from users where id in (${ownerA}, ${ownerB})`;
     await applyForward(sql!);
+    await sql!`
+      insert into organizations (id, name, slug)
+      values (${orgId}, 'PropNinja', 'propninja')
+      on conflict (id) do nothing
+    `;
     await sql!`
       insert into users (id, org_id, username, email, name, role) values
         (${ownerA}, ${orgId}, ${`p7ia-${suffix}`}, ${`p7ia-${suffix}@example.com`}, 'Owner A', 'agent'),
@@ -93,11 +101,6 @@ describe.sequential.skipIf(!sql || !other)("phase 7 booking integrity", () => {
 
   afterAll(async () => {
     if (!sql) return;
-    await dropObjects(sql);
-    await sql`delete from project_units where project_id = ${projectId}`;
-    await sql`delete from leads where id = ${leadId}`;
-    await sql`delete from projects where id = ${projectId}`;
-    await sql`delete from users where id in (${ownerA}, ${ownerB})`;
     await sql.end();
     await other?.end();
   });

@@ -1,5 +1,20 @@
 # CRM Development Changelog
 
+## 2026-12-09 — Phase 14 release blocker closure
+
+Branch: `mvp-local-integration`.
+
+### Recorded
+
+- Booking, sole-admin, seed, and corrupted-migration checks now run on fresh disposable databases. Booking history still cannot be deleted.
+- `POST /api/auth/refresh` has a dedicated per-IP limit, default 30 requests each minute. A concurrent refresh rotates one session and rejects the replay.
+- Login no longer requests a blocked third-party image or font.
+- The 100,000-lead disposable list executed in 39 ms. Analytics overview with 10,000 leads and 50,000 calls took about 4.7 s, above the 2 s test budget.
+
+### Not done
+
+- No production deploy, no remote push, and no merge to master. Linux standalone, physical Android, and PostgreSQL 16 remain open.
+
 ## 2026-12-09 — Phase 14 local MVP acceptance
 
 Branch: `mvp-local-integration`.

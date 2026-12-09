@@ -14,9 +14,11 @@ import { authMiddleware } from "./auth.js";
 import {
   authenticatedUserRateLimit,
   callsLogRateLimit,
+  createIpRateLimiter,
   createUserRateLimiter,
   metaWebhookRateLimit,
   publicIpRateLimitMiddleware,
+  refreshRateLimit,
 } from "./rateLimit.js";
 
 const userId = "00000000-0000-4000-8000-000000000099";
@@ -84,7 +86,7 @@ function chain() {
   app.get("/api/site-visits", (c) => c.json({ ok: true, userId: c.get("authUser")?.id ?? null }));
   app.post("/api/calls/log", callsLogRateLimit, (c) => c.json({ ok: true }));
   app.post("/api/auth/login", loginEmailRateLimit(), (c) => c.json({ ok: true }));
-  app.post("/api/auth/refresh", (c) => c.json({ ok: true }));
+  app.post("/api/auth/refresh", refreshRateLimit, (c) => c.json({ ok: true }));
   app.post("/api/integrations/meta/webhook", metaWebhookRateLimit, (c) => c.json({ ok: true }));
   return app;
 }
@@ -201,6 +203,44 @@ describe("rate-limit credential classification", () => {
       429,
     );
     expect((await app.request("/api/site-visits")).status).toBe(401);
+  });
+
+  it("limits refresh on its own bucket and allows another request after the window", async () => {
+    const app = new Hono();
+    const limit = createIpRateLimiter({
+      limit: 2,
+      windowMs: 1000,
+      bucket: "auth:refresh-test",
+      methods: "all",
+    });
+    app.post("/api/auth/refresh", limit, (c) => {
+      if (!c.req.header("x-refresh")) return c.json({ error: "unauthorized" }, 401);
+      return c.json({ ok: true, token: "rotated" });
+    });
+    expect((await app.request("/api/auth/refresh", { method: "POST" })).status).toBe(401);
+    expect(
+      (
+        await app.request("/api/auth/refresh", {
+          method: "POST",
+          headers: { "x-refresh": "one" },
+        })
+      ).status,
+    ).toBe(200);
+    const blocked = await app.request("/api/auth/refresh", {
+      method: "POST",
+      headers: { "x-refresh": "two" },
+    });
+    expect(blocked.status).toBe(429);
+    expect(blocked.headers.get("Retry-After")).toBeTruthy();
+    await new Promise((resolve) => setTimeout(resolve, 1100));
+    expect(
+      (
+        await app.request("/api/auth/refresh", {
+          method: "POST",
+          headers: { "x-refresh": "three" },
+        })
+      ).status,
+    ).toBe(200);
   });
 
   it("leaves refresh outside the anonymous IP limit", async () => {

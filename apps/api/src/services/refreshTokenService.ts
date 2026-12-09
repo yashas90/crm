@@ -89,17 +89,22 @@ export async function validateRefreshToken(
   };
 }
 
-/** Rotate refresh token — revoke old session and issue a new one. */
+/**
+ * Rotate refresh token. Only one caller can revoke an active session.
+ * A concurrent replay finds the session already revoked and receives null.
+ */
 export async function rotateRefreshSession(
   db: Database,
   sessionId: string,
   userId: string,
   meta?: { userAgent?: string | null; ipAddress?: string | null },
-): Promise<string> {
-  await db
+): Promise<string | null> {
+  const revoked = await db
     .update(authRefreshSessions)
     .set({ revokedAt: new Date() })
-    .where(eq(authRefreshSessions.id, sessionId));
+    .where(and(eq(authRefreshSessions.id, sessionId), isNull(authRefreshSessions.revokedAt)))
+    .returning({ id: authRefreshSessions.id });
+  if (revoked.length === 0) return null;
 
   return createRefreshSession(db, { userId, ...meta });
 }

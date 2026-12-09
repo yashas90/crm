@@ -24,6 +24,7 @@ import { refreshTokenBlocklistCache } from "../lib/tokenBlocklist.js";
 import { validate } from "../lib/validate.js";
 import { changePasswordSchema } from "../lib/validators/users.js";
 import type { AuthUser } from "../middleware/auth.js";
+import { refreshRateLimit } from "../middleware/rateLimit.js";
 import { listLoginHistory, recordSuccessfulLogin } from "../services/loginEventService.js";
 import { setUserPassword } from "../services/passwordHistoryService.js";
 import {
@@ -269,7 +270,7 @@ const refreshSchema = z.object({
   refreshToken: z.string().min(1).optional(),
 });
 
-authRoutes.post("/refresh", async (c) => {
+authRoutes.post("/refresh", refreshRateLimit, async (c) => {
   const db = getDb();
   const body = await c.req.json().catch(() => ({}));
   const parsed = refreshSchema.safeParse(body);
@@ -290,6 +291,10 @@ authRoutes.post("/refresh", async (c) => {
     userAgent: c.req.header("user-agent"),
     ipAddress: getClientIp(c),
   });
+  if (!newRefreshToken) {
+    clearAuthSession(c);
+    return jsonError(c, "UNAUTHORIZED", "Invalid or expired refresh token", 401);
+  }
 
   const { token } = await issueAuthToken({
     id: session.user.id,

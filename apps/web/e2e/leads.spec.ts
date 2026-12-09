@@ -13,7 +13,11 @@ test.describe("Leads", () => {
     const phone = `98${String(unique).slice(-8)}`;
 
     await page.goto("/leads");
-    await page.getByRole("button", { name: /add lead/i }).click();
+    await page
+      .getByRole("button", { name: /add lead/i })
+      .filter({ visible: true })
+      .first()
+      .click();
     await page.getByLabel(/first name/i).fill(firstName);
     await page.getByLabel(/^phone$/i).fill(phone);
     await page.getByRole("button", { name: /create lead/i }).click();
@@ -21,7 +25,9 @@ test.describe("Leads", () => {
     await expect(page.locator("[data-sonner-toast]")).toContainText(/lead created/i, {
       timeout: 10_000,
     });
-    await expect(page.getByRole("cell", { name: firstName })).toBeVisible({ timeout: 15_000 });
+    await page.locator("#leads-search").fill(firstName);
+    await page.locator("#leads-search").press("Enter");
+    await expect(page.getByText(firstName).first()).toBeVisible({ timeout: 15_000 });
   });
 
   test("search by name filters correctly", async ({ page }) => {
@@ -30,16 +36,18 @@ test.describe("Leads", () => {
     const phone = `97${String(unique).slice(-8)}`;
 
     await page.goto("/leads");
-    await page.getByRole("button", { name: /add lead/i }).click();
+    await page
+      .getByRole("button", { name: /add lead/i })
+      .filter({ visible: true })
+      .first()
+      .click();
     await page.getByLabel(/first name/i).fill(firstName);
     await page.getByLabel(/^phone$/i).fill(phone);
     await page.getByRole("button", { name: /create lead/i }).click();
-    await expect(page.getByRole("cell", { name: firstName })).toBeVisible({ timeout: 15_000 });
-
     await page.locator("#leads-search").fill(firstName);
     await page.locator("#leads-search").press("Enter");
+    await expect(page.getByText(firstName).first()).toBeVisible({ timeout: 15_000 });
 
-    await expect(page.getByRole("cell", { name: firstName })).toBeVisible();
     await expect(page.getByText(/\b1 leads\b/)).toBeVisible();
   });
 
@@ -49,16 +57,24 @@ test.describe("Leads", () => {
     const phone = `96${String(unique).slice(-8)}`;
 
     await page.goto("/leads");
-    await page.getByRole("button", { name: /add lead/i }).click();
+    await page
+      .getByRole("button", { name: /add lead/i })
+      .filter({ visible: true })
+      .first()
+      .click();
     await page.getByLabel(/first name/i).fill(firstName);
     await page.getByLabel(/^phone$/i).fill(phone);
     await page.getByRole("button", { name: /create lead/i }).click();
-    await expect(page.getByRole("cell", { name: firstName })).toBeVisible({ timeout: 15_000 });
+    await page.locator("#leads-search").fill(firstName);
+    await page.locator("#leads-search").press("Enter");
+    await expect(page.getByText(firstName).first()).toBeVisible({ timeout: 15_000 });
 
     await page.goto("/pipeline");
-    const leadLink = page.getByRole("link", { name: new RegExp(firstName, "i") });
-    await leadLink.hover();
-    await page.getByRole("button", { name: /→ contacted/i }).click();
+    const leadLink = page.getByRole("link", { name: firstName });
+    await leadLink
+      .locator("xpath=ancestor::div[.//button[contains(., 'Contacted')]][1]")
+      .getByRole("button", { name: "→ Contacted" })
+      .click();
 
     await expect(page.locator("[data-sonner-toast]")).toContainText(/moved to contacted/i, {
       timeout: 10_000,

@@ -10,7 +10,8 @@ function phase7Url(): string | null {
     parsed.hostname !== "127.0.0.1" ||
     parsed.port !== "5434" ||
     parsed.username !== "propninja_test_runner" ||
-    database !== "propninja_phase7_test"
+    (database !== "propninja_phase7_test" &&
+      !/^propninja_phase14_booking_[a-z0-9]+_test$/.test(database))
   ) {
     return null;
   }
@@ -31,7 +32,7 @@ describe.skipIf(!sql)("phase 7 booking database", () => {
         (select rolsuper from pg_roles where rolname = current_user) as rolsuper
     `;
     expect(identity?.current_user).toBe("propninja_test_runner");
-    expect(identity?.database).toBe("propninja_phase7_test");
+    expect(identity?.database).toMatch(/^propninja_(phase7_test|phase14_booking_[a-z0-9]+_test)$/);
     expect(Number(identity?.port)).toBe(5434);
     expect(identity?.rolsuper).toBe(false);
 

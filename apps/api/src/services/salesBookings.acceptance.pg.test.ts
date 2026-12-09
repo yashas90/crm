@@ -66,13 +66,20 @@ function urlFor(role: "runner" | "admin", database: string) {
   return `postgresql://${user}:${encodeURIComponent(password)}@127.0.0.1:5434/${database}`;
 }
 
-const phase7 = urlFor("runner", "propninja_phase7_test");
+const bookingDatabase = (() => {
+  const requested = process.env.PHASE7_ACCEPT_DATABASE?.trim();
+  const database = requested && requested.length > 0 ? requested : "propninja_phase7_test";
+  return /^propninja_(phase7_test|phase14_booking_[a-z0-9]+_test)$/.test(database)
+    ? database
+    : null;
+})();
+const phase7 = bookingDatabase ? urlFor("runner", bookingDatabase) : null;
 const adminMaintenance = urlFor("admin", "postgres");
 const sql = phase7 ? postgres(phase7, { max: 1 }) : null;
 const other = phase7 ? postgres(phase7, { max: 1 }) : null;
 
 async function cleanup(db: postgres.Sql) {
-  const adminUrl = urlFor("admin", "propninja_phase7_test");
+  const adminUrl = bookingDatabase ? urlFor("admin", bookingDatabase) : null;
   if (!adminUrl) throw new Error("admin cleanup is unavailable");
   const admin = postgres(adminUrl, { max: 1 });
   await admin`set session_replication_role = replica`;
@@ -85,6 +92,11 @@ async function cleanup(db: postgres.Sql) {
   await db`delete from projects where id = ${projectId}`;
   await db`delete from users where id in (${ownerA}, ${ownerB}, ${managerId})`;
   await db`delete from organizations where id = ${otherOrg}`;
+  await db`
+    insert into organizations (id, name, slug)
+    values (${orgId}, 'PropNinja', 'propninja')
+    on conflict (id) do nothing
+  `;
 }
 
 describe.sequential.skipIf(!sql)("phase 7 booking acceptance", () => {
@@ -107,7 +119,7 @@ describe.sequential.skipIf(!sql)("phase 7 booking acceptance", () => {
       from pg_roles r
       where r.rolname = current_user
     `;
-    expect(identity?.database_name).toBe("propninja_phase7_test");
+    expect(identity?.database_name).toBe(bookingDatabase);
     expect(Number(identity?.port)).toBe(5434);
     expect(identity?.current_user).toBe("propninja_test_runner");
     expect(identity?.rolsuper).toBe(false);
@@ -385,13 +397,9 @@ describe.sequential.skipIf(!adminMaintenance || !phase7)("phase 7 disposable rol
   afterAll(async () => {
     await runner?.end();
     const admin = postgres(adminMaintenance!, { max: 1 });
-    await admin.unsafe(`
-      select pg_terminate_backend(pid) from pg_stat_activity
-      where datname = '${rollbackDb}' and pid <> pg_backend_pid()
-    `);
-    await admin.unsafe(`drop database if exists ${rollbackDb}`);
+    await admin.unsafe(`drop database if exists ${rollbackDb} with (force)`);
     await admin.end();
-  });
+  }, 60_000);
 
   it("applies atomically, rolls back an empty database, and refuses nonempty or later history", async () => {
     const admin = postgres(adminMaintenance!, { max: 1 });

@@ -2,14 +2,14 @@
 
 Production deployment is not authorized. These items stay open until evidence exists. Registering the product roadmap does not close them.
 
-Phase 14 on `mvp-local-integration` rechecked the isolated databases and did not close the items below. Windows `next build` still stops on the known standalone symlink EPERM. That is not an RB-01 pass. No physical Android device was attached. The 100,000-lead benchmark was not run. Refresh still has no dedicated rate limit.
+Phase 14 blocker closure on `mvp-local-integration` rechecked the isolated cluster. Refresh now has its own limit. Booking, sole-admin, seed, and migration-failure suites passed on fresh disposable databases. A local Redis plus Postgres lock check skipped the overlapping worker. The 100,000-lead list ran on disposable data. Linux standalone was not run. No physical Android device was attached. PostgreSQL 16 was not available. Windows `next build` still stops on the known standalone symlink EPERM, which is not an RB-01 pass.
 
 | ID | Blocker | Evidence still required |
 |----|---------|-------------------------|
 | RB-01 | Linux Next.js standalone build | `verify-engineering.yml` run on Ubuntu, standalone directory present. Local Windows EPERM (KI-10) is not a pass |
 | RB-02 | Native mobile verification | Emulator or device pass. Jest isolation tests are not a native pass. Phase 7 and Phase 9 physical Android acceptance were not run |
-| RB-03 | Broader browser E2E | Playwright coverage of the flows a batch changes. Phase 1C did not re-run full browser E2E |
-| RB-04 | Multi-worker scheduler runtime | Two workers against disposable Postgres and Redis. Unit locks passed in Phase 2.1; integration lock test needs `PHASE1C_DATABASE_URL` |
+| RB-03 | Broader browser E2E | Desktop Playwright passed login, leads search, pipeline stage, reports, and the login console check. The Pixel 5 project did not open the add-lead form |
+| RB-04 | Multi-worker scheduler runtime | Closed for the lock check. Two sessions on disposable Postgres refused the same advisory lock, and a second worker skipped while Redis held `phase14-overlap`. This is not at-most-once external delivery |
 | RB-05 | Durable outbox | D-PLAT-01 not approved. Locks are not at-most-once external sends (`phase-1c/06`) |
 | RB-06 | Provider sandbox | Meta, WhatsApp, Google, Twilio, Resend, Expo exercised only with mocks or sandbox. No live sends from agent sessions |
 | RB-07 | PostgreSQL version parity | Disposable proof was PG 18 locally vs documented PG 16. CI service image is PG 16 and has not been observed on this baseline |
@@ -28,11 +28,11 @@ Management's conditional development acceptance of Phase 3A and Phase 3B does no
 | Item | Status |
 |------|--------|
 | Native mobile runtime and visual verification | Open. Jest API-isolation tests are not native evidence |
-| 100,000-lead benchmark | Open. Not run |
+| 100,000-lead benchmark | Run on `propninja_phase14_perf100k_test`. Insert 59s. Latest-50 execution 39 ms. Name search execution 65 ms. The plan still reads the active-lead index before the limit |
 | Linux standalone build | Open. Same as RB-01 |
 | Full monorepo regression suite | Open. Focused suites are not a full `pnpm test` |
 | Concurrent production-like load testing | Open. Not run |
-| Refresh endpoint rate-limit policy | Open. No new threshold was added |
+| Refresh endpoint rate-limit policy | Closed. `POST /api/auth/refresh` allows 30 requests per minute per IP by default (`REFRESH_RATE_LIMIT_MAX`, `REFRESH_RATE_LIMIT_WINDOW_MS`). Unit recovery and disposable rotation passed |
 | Final integrated screenshot evidence | Open. Phase 3A frames include misnamed and emulation artifacts. See `phase-3/screenshots/final-acceptance/README.md` |
 | Final live duplicate-form verification | Open. The 409 contract test is not a live form submission |
 | Responsive browser verification | Open. Phase 3B device-metrics override did not shrink the embedded canvas |

@@ -1,6 +1,7 @@
 import type { Context, Next } from "hono";
 import { getCookie } from "hono/cookie";
 import { AUTH_COOKIE_NAME } from "../lib/authCookie.js";
+import { env } from "../lib/env.js";
 import { incrementRateLimit } from "../lib/rateLimitStore.js";
 import { jsonError } from "../lib/response.js";
 import { type AuthUser, resolveAccessToken } from "../middleware/auth.js";
@@ -129,7 +130,8 @@ export function createIpRateLimiter(options: {
 /**
  * 100 requests/minute per IP until the access token is verified.
  * A cookie or bearer value that does not verify still uses this limit.
- * Login, refresh, and webhook paths keep their existing exclusions.
+ * Login and webhook paths keep their own limiters.
+ * Refresh is excluded here and uses refreshRateLimit instead.
  */
 export async function publicIpRateLimitMiddleware(c: Context, next: Next) {
   if (shouldSkipRateLimit(c)) {
@@ -191,6 +193,14 @@ export const writeRateLimit = createUserRateLimiter({
   limit: 300,
   windowMs: ONE_MINUTE_MS,
   bucket: "write",
+});
+
+/** Dedicated POST /api/auth/refresh limit. Defaults to 30 requests per minute per IP. */
+export const refreshRateLimit = createIpRateLimiter({
+  limit: env.REFRESH_RATE_LIMIT_MAX,
+  windowMs: env.REFRESH_RATE_LIMIT_WINDOW_MS,
+  bucket: "auth:refresh",
+  methods: "all",
 });
 
 export const metaWebhookRateLimit = createIpRateLimiter({
