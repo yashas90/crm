@@ -25,7 +25,7 @@ describe.skipIf(!sql)("phase 7 booking database", () => {
     await sql?.end();
   });
 
-  it("is the isolated phase 7 database and has no sales booking table yet", async () => {
+  it("is the isolated phase 7 database and tracks migration 0077", async () => {
     const [identity] = await sql!`
       select current_user, current_database() as database, inet_server_port() as port,
         (select rolsuper from pg_roles where rolname = current_user) as rolsuper
@@ -38,6 +38,6 @@ describe.skipIf(!sql)("phase 7 booking database", () => {
     const [table] = await sql!`
       select to_regclass('public.sales_bookings') as name
     `;
-    expect(table?.name).toBeNull();
+    expect(table?.name).toBe("sales_bookings");
   });
 });

@@ -20,6 +20,7 @@ import {
   resolveEmployeeTargets,
   saveTargetRevision,
 } from "../services/individualTargetService.js";
+import { confirmedBookingCount } from "../services/salesBookingService.js";
 
 export const agentTargetsRoutes = new Hono();
 
@@ -63,11 +64,18 @@ agentTargetsRoutes.get("/current", validate("query", userQuery), async (c) => {
   const authUser = actor(c);
   const query = c.req.valid("query");
   await assertTargetActor(c.get("db"), authUser, query.userId, "read");
-  const resolved = await resolveEmployeeTargets(
+  const date = query.date ?? istToday();
+  const resolved = await resolveEmployeeTargets(c.get("db"), query.userId, date);
+  const month = date.slice(0, 7);
+  const [year, monthNumber] = date.split("-").map(Number);
+  const monthEnd = new Date(Date.UTC(year ?? 1970, monthNumber ?? 1, 1)).toISOString().slice(0, 10);
+  const bookingCounts = await confirmedBookingCount(
     c.get("db"),
-    query.userId,
-    query.date ?? istToday(),
+    [query.userId],
+    `${month}-01`,
+    monthEnd,
   );
+  const bookingActual = bookingCounts?.get(query.userId) ?? null;
   return c.json({
     ok: true,
     data: {
@@ -79,7 +87,7 @@ agentTargetsRoutes.get("/current", validate("query", userQuery), async (c) => {
         dailyVisits: presentMetric(resolved.dailyVisits, null),
         monthlyCalls: presentMetric(resolved.calls, null),
         monthlyVisits: presentMetric(resolved.siteVisits, null),
-        monthlyBookings: presentMetric(resolved.bookings, null, true),
+        monthlyBookings: presentMetric(resolved.bookings, bookingActual, bookingActual == null),
         monthlyRevenue: presentMetric(resolved.revenue, null),
       },
     },

@@ -1,58 +1,37 @@
 # Phase 7 implementation report
 
-**Classification:** PHASE 7 — MINIMAL SCHEMA OR BUSINESS APPROVAL REQUIRED
+**Classification:** PHASE 7 — ACCEPTED FOR LOCAL MVP INTEGRATION
 
 **Branch:** `phase-7-bookings-sales`  
-**Baseline:** `26ce17e0eb5d0c6b9700d41c19218061a89f1eae`  
-**Implementation commit:** `22e6c7c992c8f56724b09741669303d30d69ec71`  
-**Schema change executed:** none. Migrations `0000` through `0076` were not edited.
+**Baseline:** `32fc0a99d05f7a1781c3e2f00c0baac60d2613d7`  
+**Database:** `propninja_phase7_test` on `127.0.0.1:5434`, role `propninja_test_runner`, not superuser.
 
-## Reused
+## Migration
 
-Unit reserve, book, and release stay on `project_units`. Booking PDFs, `booking_documents`, and the existing PDF route stay in place. Booking a unit still follows the existing lead-won update. Transaction closures, TCF shares, and incentive formulas were not changed. Monthly booking achievement still comes from the Phase 4A resolver and stays `unavailable`. The optional preset of 4 confirmed bookings is not assigned.
+Approved file `docs/crm-development/phase-7/0077_sales_bookings.sql` was copied unchanged into `packages/db/migrations/0077_sales_bookings.sql`.
 
-## What is blocked
+SHA-256 `26b13b9546ad0f239fb118ddacaec85576a4d6c9c62d7910345229f8bbabd4bd`.
 
-No current column is an immutable booking-time sales owner. `booking_documents.agent_id` is the PDF preparer. `unit_booked` stores the actor. `leads.assigned_to` can change later. Closure shares are financial attribution. Counting any of those would invent achievement.
+Journal entry idx 77, tag `0077_sales_bookings`, `when` `1780632546765`. Drizzle tracking on the isolated database stores that same hash and timestamp. Migrations `0000` through `0076` were not edited. The cancellation check is in the exported Drizzle table. Triggers stay in SQL.
 
-The proposed table is `docs/crm-development/phase-7/0077_sales_bookings.sql`. SHA-256 `26b13b9546ad0f239fb118ddacaec85576a4d6c9c62d7910345229f8bbabd4bd`. D-P7-01 and D-P7-02 are approved. The file is not journaled and was not applied. The earlier hash `5227e19c48e87bd3b3284b65779f510a3053bd7db60eb5f4044c448e27777d19` is withdrawn. `propninja_phase7_test` has no `sales_bookings` table. Details and the Drizzle shape are in `phase-7/EXACT_BOOKING_SCHEMA_APPROVAL.md`.
+Empty rollback, nonempty rollback refusal, and later-migration refusal were run on disposable `propninja_phase7_rollback_test`, then that database was dropped. The applied Phase 7 database was not rolled back.
 
-The counting rules are implemented and tested in `apps/api/src/lib/bookingAttribution.ts`, and they are not connected to the live resolver:
+## Booking API
 
-- The sales owner is the lead assignee at the booking commit. The creator is stored separately.
-- A missing assignee is `unavailable` and is not given to another employee.
-- Lead reassignment does not change the snapshot.
-- Cancelled rows stay stored and are removed from confirmed counts, including the booking month. Sale value on those rows is not treated as revenue.
-- A repeated submission key is rejected.
-- A won lead with no booking row does not count.
+`/api/sales-bookings` creates, lists, reads, marks sold, and cancels. `/api/bookings` remains the PDF list. The owner is the locked lead assignee. The creator is the signed-in user. Unassigned leads are rejected on a new booking. An authorized retry returns the original row after the lead is reassigned or unassigned. A different payload for the same submission key is a conflict. A caller who cannot read the original row gets no booking body.
 
-## Decisions
+## Legacy units
 
-D-P7-01 and D-P7-02 are approved. Exact SQL approval is still required before `0077` is applied. D-SALE-01 remains visit-credit evidence and is not the booking owner.
+A unit booking locks the lead, then the project, then the unit, and writes the sales row in the same transaction. An unassigned lead rolls the unit status back. The unit submission key includes a generation number, so cancellation does not block the next booking of that unit. Confirmed achievement counts `sales_bookings` only.
 
-D-SALE-03, D-SALE-04, D-FIN-01, and D-FIN-03 stay open. No commission policy was added.
+## Targets and money
 
-## What shipped without the table
+Booked and sold rows count for the immutable owner in the original booking month. Cancellation removes that month's count. Months before the first attributable booking stay unavailable. The preset of 4 is not assigned. Property sale value is summed as text. Recognized revenue, TCF, incentives, closures, appraisal, and ESOP were not changed.
 
-Web and mobile booking lists say these rows are booking PDFs and that sales-owner achievement is unavailable. The web column is "PDF prepared by". Existing project, date, and search filters remain. Executives still see only their PDF or current-lead scope from the existing booking list. That scope is not sales attribution.
+## Clients
 
-## Database
+Web `/bookings` and the mobile bookings screen create and list sales bookings, with my, team, and all scopes, cancellation, and the monthly summary. Inventory PDFs stay available and are not the achievement source.
 
-Isolated cluster `127.0.0.1:5434`. Database `propninja_phase7_test`, owner `propninja_test_runner`, `rolsuper` false. Migrations through `0076` applied. Synthetic seed loaded. Earlier phase databases were not modified.
+## Release blockers
 
-## Tests
-
-- Booking attribution 4 passed. Booking PDF routes 4 passed. Booking PDF helpers 2 passed.
-- Phase 7 identity test passed: runner, `propninja_phase7_test`, port `5434`, `sales_bookings` absent.
-- API, web, and mobile `tsc --noEmit` passed.
-- Browser at desktop and 390px: admin, manager, and executive opened Bookings and saw that the PDF preparer is not the sales owner. Isolated API `3012` and web `3010` were stopped afterward. PostgreSQL on `5434` was left running.
-
-## Carried release blockers
-
-- Windows standalone symlink `EPERM`.
-- Physical Android validation.
-- Phase 9 financial formulas are not implemented.
-
-## Not done
-
-No production or staging access, no push, no merge, and no Phase 8 or Phase 9 work.
+Physical Android acceptance was not run. The Windows standalone symlink EPERM check was not run. No production or staging access, push, merge, or deployment.

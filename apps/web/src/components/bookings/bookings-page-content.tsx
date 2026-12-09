@@ -1,213 +1,379 @@
 "use client";
 
-import { currentMonthIsoRange, openBookingPdf, useBookings } from "@/hooks/use-bookings";
+import {
+  useBookings,
+  useSalesBookingActions,
+  useSalesBookingReport,
+  useSalesBookings,
+} from "@/hooks/use-bookings";
+import { useLeads } from "@/hooks/use-leads";
 import { usePermissions } from "@/hooks/use-permissions";
+import { useProjects } from "@/hooks/use-projects";
 import { formatINR } from "@propninja/types/money";
 import { Button } from "@propninja/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@propninja/ui/card";
 import { Input } from "@propninja/ui/input";
-import { Download, Search } from "lucide-react";
-import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
-const STATUS_STYLES: Record<string, string> = {
-  available: "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300",
-  reserved: "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300",
-  booked: "bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300",
-  sold: "bg-muted text-muted-foreground",
-};
+function monthKey(date = new Date()) {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+  }).formatToParts(date);
+  const year = parts.find((part) => part.type === "year")?.value ?? "1970";
+  const month = parts.find((part) => part.type === "month")?.value ?? "01";
+  return `${year}-${month}`;
+}
 
-function formatPrice(value: number) {
-  return formatINR(value);
+function money(value: number | null) {
+  return value == null ? "—" : formatINR(value);
 }
 
 export function BookingsPageContent() {
-  const { isAdmin, isManager } = usePermissions();
-  const canFilterAgents = isAdmin || isManager;
-  const defaultRange = useMemo(() => currentMonthIsoRange(), []);
-
+  const { isAdmin, isManager, ready } = usePermissions();
+  const [scope, setScope] = useState<"mine" | "team" | "all">("mine");
+  useEffect(() => {
+    if (!ready) return;
+    setScope(isAdmin ? "all" : isManager ? "team" : "mine");
+  }, [ready, isAdmin, isManager]);
   const [search, setSearch] = useState("");
+  const [status, setStatus] = useState("");
   const [page, setPage] = useState(1);
-  const [dateFrom, setDateFrom] = useState(defaultRange.dateFrom.slice(0, 10));
-  const [dateTo, setDateTo] = useState(defaultRange.dateTo.slice(0, 10));
-
-  const bookings = useBookings({
-    page,
-    pageSize: 25,
-    search: search.trim() || undefined,
-    dateFrom: dateFrom ? new Date(dateFrom).toISOString() : undefined,
-    dateTo: dateTo ? new Date(`${dateTo}T23:59:59.999Z`).toISOString() : undefined,
+  const [month, setMonth] = useState(monthKey());
+  const [selected, setSelected] = useState<string | null>(null);
+  const [reason, setReason] = useState("");
+  const [form, setForm] = useState({
+    leadId: "",
+    projectId: "",
+    unitReference: "",
+    configuration: "",
+    bookingDate: new Date().toISOString().slice(0, 10),
+    saleValueRs: "",
+    bookingAmountRs: "",
+    remarks: "",
   });
 
-  const items = bookings.data?.items ?? [];
-  const total = bookings.data?.total ?? 0;
-  const totalPages = Math.max(1, Math.ceil(total / (bookings.data?.pageSize ?? 25)));
+  const bookings = useSalesBookings({
+    page,
+    pageSize: 20,
+    scope,
+    search: search.trim() || undefined,
+    status: status || undefined,
+  });
+  const report = useSalesBookingReport(month, scope);
+  const actions = useSalesBookingActions();
+  const leads = useLeads({ page: "1", pageSize: "20", search: "" });
+  const projects = useProjects({ availability: true });
+  const pdfs = useBookings({ page: 1, pageSize: 5 });
+  const selectedRow = useMemo(
+    () => bookings.data?.items.find((item) => item.id === selected) ?? null,
+    [bookings.data?.items, selected],
+  );
+
+  const scopes = [
+    { id: "mine" as const, label: "My bookings" },
+    ...(isManager ? [{ id: "team" as const, label: "Team bookings" }] : []),
+    ...(isAdmin ? [{ id: "all" as const, label: "All bookings" }] : []),
+  ];
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Bookings</h1>
-        <p className="text-sm text-muted-foreground">
-          These rows are booking PDFs for inventory units. The PDF preparer is not the sales owner.
-          Confirmed-booking achievement stays unavailable until the booking-time owner snapshot is
-          approved. Unit price is the property sale value, not PropNinja revenue.
-        </p>
+    <div className="space-y-4 p-4 md:p-6">
+      <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
+        <div>
+          <h1 className="text-2xl font-semibold">Bookings</h1>
+          <p className="text-sm text-muted-foreground">
+            Confirmed sales use the lead assignee at booking time. Property sale value is not
+            company revenue.
+          </p>
+        </div>
+        <Input
+          className="w-full md:w-40"
+          type="month"
+          value={month}
+          onChange={(event) => setMonth(event.target.value)}
+        />
+      </div>
+
+      <div className="grid gap-3 sm:grid-cols-3">
+        <Card>
+          <CardHeader>
+            <CardTitle>Confirmed</CardTitle>
+          </CardHeader>
+          <CardContent>
+            {report.data?.attribution === "unavailable"
+              ? "Historical attribution unavailable"
+              : (report.data?.confirmed ?? "—")}
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle>Cancelled</CardTitle>
+          </CardHeader>
+          <CardContent>
+            {report.data?.attribution === "unavailable" ? "—" : (report.data?.cancelled ?? "—")}
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle>Property sale value</CardTitle>
+          </CardHeader>
+          <CardContent className="break-all">
+            {report.data?.attribution === "unavailable"
+              ? "—"
+              : (report.data?.propertySaleValueRs ?? "0")}
+          </CardContent>
+        </Card>
       </div>
 
       <Card>
-        <CardHeader className="pb-3">
-          <CardTitle className="text-base font-medium">Filters</CardTitle>
+        <CardHeader>
+          <CardTitle>Create booking</CardTitle>
         </CardHeader>
-        <CardContent className="flex flex-wrap gap-3">
-          <div className="relative min-w-[200px] flex-1">
-            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              className="pl-9"
-              placeholder="Search ref, project, unit, lead…"
-              value={search}
-              onChange={(e) => {
-                setSearch(e.target.value);
-                setPage(1);
-              }}
-            />
-          </div>
+        <CardContent className="grid gap-3 md:grid-cols-2">
+          <select
+            className="h-10 rounded-md border bg-background px-3"
+            value={form.leadId}
+            onChange={(event) => setForm({ ...form, leadId: event.target.value })}
+          >
+            <option value="">Linked lead</option>
+            {(leads.data?.items ?? []).map((lead) => (
+              <option key={lead.id} value={lead.id}>
+                {lead.firstName} {lead.lastName}
+                {lead.assignedUser?.name ? ` · ${lead.assignedUser.name}` : " · unassigned"}
+              </option>
+            ))}
+          </select>
+          <select
+            className="h-10 rounded-md border bg-background px-3"
+            value={form.projectId}
+            onChange={(event) => setForm({ ...form, projectId: event.target.value })}
+          >
+            <option value="">Developer and project</option>
+            {(projects.data ?? []).map((project) => (
+              <option key={project.id} value={project.id}>
+                {project.builderName ? `${project.builderName} · ` : ""}
+                {project.name}
+              </option>
+            ))}
+          </select>
           <Input
-            type="date"
-            className="w-auto"
-            value={dateFrom}
-            onChange={(e) => {
-              setDateFrom(e.target.value);
-              setPage(1);
-            }}
+            placeholder="Unit reference, optional"
+            value={form.unitReference}
+            onChange={(event) => setForm({ ...form, unitReference: event.target.value })}
+          />
+          <Input
+            placeholder="Configuration, optional"
+            value={form.configuration}
+            onChange={(event) => setForm({ ...form, configuration: event.target.value })}
           />
           <Input
             type="date"
-            className="w-auto"
-            value={dateTo}
-            onChange={(e) => {
-              setDateTo(e.target.value);
-              setPage(1);
-            }}
+            value={form.bookingDate}
+            onChange={(event) => setForm({ ...form, bookingDate: event.target.value })}
           />
+          <Input
+            inputMode="numeric"
+            placeholder="Property sale value"
+            value={form.saleValueRs}
+            onChange={(event) => setForm({ ...form, saleValueRs: event.target.value })}
+          />
+          <Input
+            inputMode="numeric"
+            placeholder="Booking amount, optional"
+            value={form.bookingAmountRs}
+            onChange={(event) => setForm({ ...form, bookingAmountRs: event.target.value })}
+          />
+          <Input
+            placeholder="Remarks"
+            value={form.remarks}
+            onChange={(event) => setForm({ ...form, remarks: event.target.value })}
+          />
+          <Button
+            className="md:col-span-2"
+            disabled={actions.create.isPending}
+            onClick={() => {
+              const saleValueRs = Number(form.saleValueRs);
+              if (!form.leadId || !form.projectId || !Number.isSafeInteger(saleValueRs)) return;
+              actions.create.mutate({
+                leadId: form.leadId,
+                projectId: form.projectId,
+                unitReference: form.unitReference || null,
+                configuration: form.configuration || null,
+                bookingDate: form.bookingDate,
+                saleValueRs,
+                bookingAmountRs: form.bookingAmountRs ? Number(form.bookingAmountRs) : null,
+                remarks: form.remarks || null,
+                submissionKey: crypto.randomUUID(),
+              });
+            }}
+          >
+            Save booking
+          </Button>
+          {actions.create.isError ? (
+            <p className="text-sm text-destructive md:col-span-2">
+              {(actions.create.error as Error).message}
+            </p>
+          ) : null}
         </CardContent>
       </Card>
 
-      <Card>
-        <CardHeader className="flex flex-row items-center justify-between pb-3">
-          <CardTitle className="text-lg">
-            {total} booking{total === 1 ? "" : "s"}
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          {bookings.isLoading ? (
-            <p className="text-sm text-muted-foreground">Loading bookings…</p>
-          ) : items.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No bookings match these filters.</p>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b text-left text-muted-foreground">
-                    <th className="pb-2 pr-4 font-medium">Reference</th>
-                    <th className="pb-2 pr-4 font-medium">Project / Unit</th>
-                    <th className="pb-2 pr-4 font-medium">Lead</th>
-                    {canFilterAgents ? (
-                      <th className="pb-2 pr-4 font-medium">PDF prepared by</th>
-                    ) : null}
-                    <th className="pb-2 pr-4 font-medium">Price</th>
-                    <th className="pb-2 pr-4 font-medium">Status</th>
-                    <th className="pb-2 pr-4 font-medium">Booked</th>
-                    <th className="pb-2 font-medium">PDF</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {items.map((row) => (
-                    <tr key={row.id} className="border-b border-border/40">
-                      <td className="py-2 pr-4 font-mono text-xs">{row.bookingRef}</td>
-                      <td className="py-2 pr-4">
-                        <Link
-                          href={`/projects/${row.projectId}?step=inventory&status=${row.status}`}
-                          className="font-medium text-primary hover:underline"
-                        >
-                          {row.projectName}
-                        </Link>
-                        <div className="text-xs text-muted-foreground">
-                          {row.unitNumber} · F{row.floor} · {row.bedrooms}BHK
-                        </div>
-                      </td>
-                      <td className="py-2 pr-4">
-                        {row.leadId ? (
-                          <Link
-                            href={`/leads/${row.leadId}`}
-                            className="text-primary hover:underline"
-                          >
-                            {row.leadName}
-                          </Link>
-                        ) : (
-                          "—"
-                        )}
-                      </td>
-                      {canFilterAgents ? (
-                        <td className="py-2 pr-4 text-muted-foreground">{row.agentName}</td>
-                      ) : null}
-                      <td className="py-2 pr-4">
-                        {row.priceFinalRs != null
-                          ? formatPrice(row.priceFinalRs)
-                          : formatPrice(row.priceListedRs)}
-                      </td>
-                      <td className="py-2 pr-4">
-                        <span
-                          className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium capitalize ${STATUS_STYLES[row.status] ?? ""}`}
-                        >
-                          {row.status}
-                        </span>
-                      </td>
-                      <td className="py-2 pr-4">
-                        {new Date(row.generatedAt).toLocaleDateString("en-IN")}
-                      </td>
-                      <td className="py-2">
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon"
-                          aria-label="Download booking PDF"
-                          onClick={() => void openBookingPdf(row.projectId, row.unitId)}
-                        >
-                          <Download className="h-4 w-4" />
-                        </Button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
+      <div className="flex flex-col gap-2 md:flex-row">
+        {scopes.map((item) => (
+          <Button
+            key={item.id}
+            variant={scope === item.id ? "default" : "outline"}
+            onClick={() => {
+              setScope(item.id);
+              setPage(1);
+            }}
+          >
+            {item.label}
+          </Button>
+        ))}
+        <Input
+          className="md:max-w-xs"
+          placeholder="Search customer, project, unit, owner"
+          value={search}
+          onChange={(event) => {
+            setSearch(event.target.value);
+            setPage(1);
+          }}
+        />
+        <select
+          className="h-10 rounded-md border bg-background px-3"
+          value={status}
+          onChange={(event) => {
+            setStatus(event.target.value);
+            setPage(1);
+          }}
+        >
+          <option value="">All statuses</option>
+          <option value="booked">Booked</option>
+          <option value="sold">Sold</option>
+          <option value="cancelled">Cancelled</option>
+        </select>
+      </div>
 
-          {totalPages > 1 ? (
-            <div className="mt-4 flex items-center justify-between">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={page <= 1}
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-              >
-                Previous
-              </Button>
-              <span className="text-sm text-muted-foreground">
-                Page {page} of {totalPages}
-              </span>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={page >= totalPages}
-                onClick={() => setPage((p) => p + 1)}
-              >
-                Next
-              </Button>
-            </div>
+      <Card>
+        <CardContent className="overflow-x-auto p-0">
+          <table className="w-full min-w-[720px] text-sm">
+            <thead>
+              <tr className="border-b text-left">
+                <th className="p-3">Customer</th>
+                <th className="p-3">Developer / project</th>
+                <th className="p-3">Unit</th>
+                <th className="p-3">Date</th>
+                <th className="p-3">Sale value</th>
+                <th className="p-3">Owner</th>
+                <th className="p-3">Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {(bookings.data?.items ?? []).map((item) => (
+                <tr key={item.id} className="border-b">
+                  <td className="p-3">{item.customerName ?? "Lead"}</td>
+                  <td className="p-3">
+                    {item.developerName ? `${item.developerName} · ` : ""}
+                    {item.projectName}
+                  </td>
+                  <td className="p-3">
+                    {item.unitReference ?? "—"}
+                    {item.configuration ? ` · ${item.configuration}` : ""}
+                  </td>
+                  <td className="p-3">{item.bookingDate}</td>
+                  <td className="p-3">{money(item.saleValueRs)}</td>
+                  <td className="p-3">{item.salesOwnerName}</td>
+                  <td className="p-3">
+                    {item.status}{" "}
+                    <Button variant="outline" onClick={() => setSelected(item.id)}>
+                      Details
+                    </Button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {bookings.data?.items.length === 0 ? (
+            <p className="p-4 text-sm text-muted-foreground">No bookings in this view.</p>
           ) : null}
+        </CardContent>
+      </Card>
+
+      <div className="flex items-center justify-between">
+        <Button variant="outline" disabled={page <= 1} onClick={() => setPage(page - 1)}>
+          Previous
+        </Button>
+        <span className="text-sm text-muted-foreground">
+          Page {page} · {bookings.data?.total ?? 0} bookings
+        </span>
+        <Button
+          variant="outline"
+          disabled={page * 20 >= (bookings.data?.total ?? 0)}
+          onClick={() => setPage(page + 1)}
+        >
+          Next
+        </Button>
+      </div>
+
+      {selectedRow ? (
+        <Card>
+          <CardHeader>
+            <CardTitle>Booking details</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-3 text-sm">
+            <p>
+              {selectedRow.customerName} · {selectedRow.projectName} · {selectedRow.bookingDate}
+            </p>
+            <p>Sales owner: {selectedRow.salesOwnerName}</p>
+            <p>Booking amount: {money(selectedRow.bookingAmountRs)}</p>
+            <p>Remarks: {selectedRow.remarks ?? "—"}</p>
+            <p>Cancellation: {selectedRow.cancellationReason ?? "—"}</p>
+            {selectedRow.status !== "cancelled" ? (
+              <div className="flex flex-col gap-2 md:flex-row">
+                {selectedRow.status === "booked" ? (
+                  <Button
+                    onClick={() => actions.progress.mutate({ id: selectedRow.id, status: "sold" })}
+                  >
+                    Mark sold
+                  </Button>
+                ) : null}
+                <Input
+                  placeholder="Cancellation reason"
+                  value={reason}
+                  onChange={(event) => setReason(event.target.value)}
+                />
+                <Button
+                  variant="outline"
+                  onClick={() =>
+                    actions.progress.mutate({
+                      id: selectedRow.id,
+                      status: "cancelled",
+                      reason,
+                    })
+                  }
+                >
+                  Cancel booking
+                </Button>
+              </div>
+            ) : null}
+            {actions.progress.isError ? (
+              <p className="text-destructive">{(actions.progress.error as Error).message}</p>
+            ) : null}
+          </CardContent>
+        </Card>
+      ) : null}
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Inventory booking PDFs</CardTitle>
+        </CardHeader>
+        <CardContent className="text-sm text-muted-foreground">
+          {pdfs.isError
+            ? "Booking PDFs stay available from the booked unit."
+            : `${pdfs.data?.total ?? pdfs.data?.items.length ?? 0} inventory PDF${
+                (pdfs.data?.total ?? 0) === 1 ? "" : "s"
+              } on file. The PDF preparer is not the sales owner.`}
         </CardContent>
       </Card>
     </div>

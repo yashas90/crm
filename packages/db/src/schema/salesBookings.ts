@@ -78,6 +78,29 @@ export const salesBookings = pgTable(
       sql`${table.bookingAmountRs} is null
         or (${table.bookingAmountRs} >= 0 and ${table.bookingAmountRs} <= 9007199254740991)`,
     ),
+    check(
+      "sales_bookings_cancel_check",
+      sql`(
+        ${table.status} is not null
+        and ${table.status} <> 'cancelled'
+        and ${table.cancelledAt} is null
+        and ${table.cancelledByUserId} is null
+        and ${table.cancelledByName} is null
+        and ${table.cancellationReason} is null
+      ) or (
+        ${table.status} = 'cancelled'
+        and ${table.createdAt} is not null
+        and ${table.cancelledAt} is not null
+        and ${table.cancelledAt} >= ${table.createdAt}
+        and ${table.cancelledByUserId} is not null
+        and ${table.cancelledByName} is not null
+        and ${table.cancelledByName} = regexp_replace(${table.cancelledByName}, '^[[:space:]]+|[[:space:]]+$', '', 'g')
+        and char_length(${table.cancelledByName}) > 0
+        and ${table.cancellationReason} is not null
+        and ${table.cancellationReason} = regexp_replace(${table.cancellationReason}, '^[[:space:]]+|[[:space:]]+$', '', 'g')
+        and char_length(${table.cancellationReason}) > 0
+      )`,
+    ),
     uniqueIndex("sales_bookings_submission_key_uidx").on(table.orgId, table.submissionKey),
     uniqueIndex("sales_bookings_active_unit_uidx")
       .on(table.unitId)

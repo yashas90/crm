@@ -326,21 +326,31 @@ export async function getSalesWorkspace(db: Database, user: AuthUser, query: Wor
           eq(siteVisits.status, "completed"),
         ),
       ),
-    db
-      .select({
-        count: sql<number>`count(*)::int`,
-        value: sql<string>`coalesce(sum(${leads.estimatedValue}), 0)`,
-      })
-      .from(leads)
-      .where(
-        and(
-          eq(leads.orgId, SINGLE_TENANT_ORG_ID),
-          inArray(leads.assignedTo, ids),
-          eq(leads.leadStatus, "won"),
-          gte(leads.updatedAt, monthStart),
-          lte(leads.updatedAt, monthEnd),
-        ),
-      ),
+    db.execute(sql`
+      select
+        case when to_regclass('public.sales_bookings') is null then 0
+        else (
+          select count(*)::int
+          from sales_bookings
+          where org_id = ${SINGLE_TENANT_ORG_ID}::uuid
+            and status in ('booked', 'sold')
+            and sales_owner_user_id = any(${uuidArray(ids)})
+            and booking_date >= (${month} || '-01')::date
+            and booking_date < ((${month} || '-01')::date + interval '1 month')
+        )
+        end as count,
+        case when to_regclass('public.sales_bookings') is null then '0'
+        else (
+          select coalesce(sum(sale_value_rs), 0)::text
+          from sales_bookings
+          where org_id = ${SINGLE_TENANT_ORG_ID}::uuid
+            and status in ('booked', 'sold')
+            and sales_owner_user_id = any(${uuidArray(ids)})
+            and booking_date >= (${month} || '-01')::date
+            and booking_date < ((${month} || '-01')::date + interval '1 month')
+        )
+        end as value
+    `),
     db.execute(sql`
       select
         sv.id,
@@ -533,14 +543,17 @@ export async function getSalesWorkspace(db: Database, user: AuthUser, query: Wor
       callsLoggedToday: num(callToday[0]?.logged),
       eligibleAnsweredToday: num(callToday[0]?.answered),
       eligibleTalkSecondsToday: num(callToday[0]?.talkSeconds),
-      bookingsThisMonth: num(bookingActual[0]?.count),
-      salesValueThisMonth: num(bookingActual[0]?.value),
+      bookingsThisMonth: num(sqlRows(bookingActual)[0]?.count),
+      salesValueThisMonth: num(sqlRows(bookingActual)[0]?.value),
     },
     targets: await loadWorkspaceTargets(db, ids, day.dateKey),
     legacyMonthly: {
       monthlyCalls: progress(configured ? targetCalls : null, num(callActual[0]?.count)),
       monthlySiteVisits: progress(configured ? targetVisits : null, num(visitActual[0]?.count)),
-      monthlyBookings: progress(configured ? targetBookings : null, num(bookingActual[0]?.count)),
+      monthlyBookings: progress(
+        configured ? targetBookings : null,
+        num(sqlRows(bookingActual)[0]?.count),
+      ),
       monthlyRevenue: {
         configured,
         target: configured ? targetRevenue : null,

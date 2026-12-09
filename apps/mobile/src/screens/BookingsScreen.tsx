@@ -1,5 +1,11 @@
 import { ErrorState } from "@/components/ui/ErrorState";
-import { type BookingListItem, currentMonthIsoRange, useBookingsList } from "@/hooks/use-projects";
+import {
+  type SalesBookingRow,
+  useCancelSalesBooking,
+  useSalesBookingReport,
+  useSalesBookingsList,
+} from "@/hooks/use-projects";
+import { useIsAdmin, useIsManager } from "@/hooks/use-role";
 import { useRefreshOnFocus } from "@/hooks/useRefreshOnFocus";
 import { FLAT_LIST_PERF } from "@/lib/flatList";
 import type { ProfileStackParamList } from "@/navigation/types";
@@ -26,18 +32,34 @@ function formatPrice(value: number) {
   return formatINR(value);
 }
 
-export function BookingsScreen({ navigation }: Props) {
-  const defaultRange = useMemo(() => currentMonthIsoRange(), []);
-  const [search, setSearch] = useState("");
-  const insets = useSafeAreaInsets();
+function monthKey() {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+  }).formatToParts(new Date());
+  const year = parts.find((part) => part.type === "year")?.value ?? "1970";
+  const month = parts.find((part) => part.type === "month")?.value ?? "01";
+  return `${year}-${month}`;
+}
 
-  const { data, isLoading, isError, refetch, isRefetching } = useBookingsList({
+export function BookingsScreen(_props: Props) {
+  const isAdmin = useIsAdmin();
+  const isManager = useIsManager();
+  const scope = isAdmin ? "all" : isManager ? "team" : "mine";
+  const [search, setSearch] = useState("");
+  const [reason, setReason] = useState("");
+  const [selected, setSelected] = useState<string | null>(null);
+  const insets = useSafeAreaInsets();
+  const month = useMemo(() => monthKey(), []);
+
+  const { data, isLoading, isError, refetch, isRefetching } = useSalesBookingsList({
     page: 1,
-    pageSize: 50,
-    dateFrom: defaultRange.dateFrom,
-    dateTo: defaultRange.dateTo,
+    scope,
     search: search.trim() || undefined,
   });
+  const report = useSalesBookingReport(month, scope);
+  const cancel = useCancelSalesBooking();
 
   useRefreshOnFocus(refetch);
 
@@ -72,8 +94,17 @@ export function BookingsScreen({ navigation }: Props) {
       ListHeaderComponent={
         <View style={styles.searchWrap}>
           <Text style={styles.notice}>
-            Booking PDFs are listed here. Sales-owner achievement stays unavailable until the
-            booking-time snapshot is approved.
+            {report.data?.attribution === "unavailable"
+              ? "Historical booking attribution is unavailable for this month."
+              : `Confirmed ${report.data?.confirmed ?? 0} · Cancelled ${report.data?.cancelled ?? 0}`}
+          </Text>
+          <Text style={styles.notice}>
+            Sales owner is the lead assignee at booking. Sale value is not company revenue.
+            {scope === "all"
+              ? " All bookings."
+              : scope === "team"
+                ? " Team bookings."
+                : " My bookings."}
           </Text>
           <TextInput
             style={styles.search}
@@ -88,13 +119,11 @@ export function BookingsScreen({ navigation }: Props) {
       renderItem={({ item }) => (
         <BookingRow
           item={item}
-          onPress={() =>
-            navigation.navigate("ProjectUnitScreen", {
-              projectId: item.projectId,
-              unitId: item.unitId,
-              unitNumber: item.unitNumber,
-            })
-          }
+          selected={selected === item.id}
+          reason={reason}
+          onReason={setReason}
+          onPress={() => setSelected(item.id)}
+          onCancel={() => cancel.mutate({ id: item.id, reason })}
         />
       )}
     />
@@ -103,32 +132,55 @@ export function BookingsScreen({ navigation }: Props) {
 
 const BookingRow = memo(function BookingRow({
   item,
+  selected,
+  reason,
+  onReason,
   onPress,
-}: { item: BookingListItem; onPress: () => void }) {
+  onCancel,
+}: {
+  item: SalesBookingRow;
+  selected: boolean;
+  reason: string;
+  onReason: (value: string) => void;
+  onPress: () => void;
+  onCancel: () => void;
+}) {
   return (
     <Pressable
       style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}
       onPress={onPress}
     >
       <View style={styles.cardHeader}>
-        <Text style={styles.ref}>{item.bookingRef}</Text>
-        <Text style={styles.date}>
-          {new Date(item.generatedAt).toLocaleDateString("en-IN", {
-            day: "numeric",
-            month: "short",
-          })}
-        </Text>
+        <Text style={styles.ref}>{item.status}</Text>
+        <Text style={styles.date}>{item.bookingDate}</Text>
       </View>
-      <Text style={styles.project}>{item.projectName}</Text>
+      <Text style={styles.project}>
+        {item.developerName ? `${item.developerName} · ` : ""}
+        {item.projectName}
+      </Text>
       <Text style={styles.meta}>
-        Unit {item.unitNumber} · F{item.floor} · {item.bedrooms} BHK
+        {item.unitReference ?? "No unit"}
+        {item.configuration ? ` · ${item.configuration}` : ""}
       </Text>
-      <Text style={styles.lead}>{item.leadName}</Text>
-      <Text style={styles.price}>
-        {item.priceFinalRs != null
-          ? formatPrice(item.priceFinalRs)
-          : formatPrice(item.priceListedRs)}
+      <Text style={styles.lead}>
+        {item.customerName ?? "Lead"} · {item.salesOwnerName}
       </Text>
+      <Text style={styles.price}>{formatPrice(item.saleValueRs)}</Text>
+      {selected && item.status !== "cancelled" ? (
+        <View>
+          <TextInput
+            style={styles.search}
+            placeholder="Cancellation reason"
+            placeholderTextColor={colors.textMuted}
+            value={reason}
+            onChangeText={onReason}
+          />
+          <Pressable onPress={onCancel}>
+            <Text style={styles.ref}>Cancel booking</Text>
+          </Pressable>
+        </View>
+      ) : null}
+      {item.cancellationReason ? <Text style={styles.meta}>{item.cancellationReason}</Text> : null}
     </Pressable>
   );
 });

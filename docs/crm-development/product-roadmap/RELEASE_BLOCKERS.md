@@ -5,7 +5,7 @@ Production deployment is not authorized. These items stay open until evidence ex
 | ID | Blocker | Evidence still required |
 |----|---------|-------------------------|
 | RB-01 | Linux Next.js standalone build | `verify-engineering.yml` run on Ubuntu, standalone directory present. Local Windows EPERM (KI-10) is not a pass |
-| RB-02 | Native mobile verification | Emulator or device pass. Jest isolation tests are not a native pass |
+| RB-02 | Native mobile verification | Emulator or device pass. Jest isolation tests are not a native pass. Phase 7 physical Android acceptance was not run |
 | RB-03 | Broader browser E2E | Playwright coverage of the flows a batch changes. Phase 1C did not re-run full browser E2E |
 | RB-04 | Multi-worker scheduler runtime | Two workers against disposable Postgres and Redis. Unit locks passed in Phase 2.1; integration lock test needs `PHASE1C_DATABASE_URL` |
 | RB-05 | Durable outbox | D-PLAT-01 not approved. Locks are not at-most-once external sends (`phase-1c/06`) |

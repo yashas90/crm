@@ -128,6 +128,63 @@ export function useBookingsList(filters?: {
   });
 }
 
+export type SalesBookingRow = {
+  id: string;
+  customerName: string | null;
+  projectName: string | null;
+  developerName: string | null;
+  unitReference: string | null;
+  configuration: string | null;
+  bookingDate: string;
+  saleValueRs: number;
+  bookingAmountRs: number | null;
+  salesOwnerName: string;
+  status: "booked" | "sold" | "cancelled";
+  remarks: string | null;
+  cancellationReason: string | null;
+};
+
+export function useSalesBookingsList(filters?: {
+  scope?: "mine" | "team" | "all";
+  search?: string;
+  page?: number;
+}) {
+  const params = new URLSearchParams();
+  params.set("page", String(filters?.page ?? 1));
+  params.set("pageSize", "50");
+  if (filters?.scope) params.set("scope", filters.scope);
+  if (filters?.search) params.set("search", filters.search);
+  return useQuery({
+    queryKey: ["sales-bookings", filters ?? {}],
+    queryFn: () =>
+      apiGet<{ items: SalesBookingRow[]; total: number }>(
+        `/api/sales-bookings?${params.toString()}`,
+      ),
+  });
+}
+
+export function useSalesBookingReport(month: string, scope: "mine" | "team" | "all") {
+  return useQuery({
+    queryKey: ["sales-bookings", "report", month, scope],
+    queryFn: () =>
+      apiGet<{
+        attribution: "tracked" | "unavailable";
+        confirmed: number | null;
+        cancelled: number | null;
+        propertySaleValueRs: string | null;
+      }>(`/api/sales-bookings/report?month=${month}&scope=${scope}`),
+  });
+}
+
+export function useCancelSalesBooking() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { id: string; reason: string }) =>
+      apiPatch(`/api/sales-bookings/${input.id}`, { status: "cancelled", reason: input.reason }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["sales-bookings"] }),
+  });
+}
+
 function invalidateProjectUnitQueries(qc: ReturnType<typeof useQueryClient>, projectId: string) {
   void qc.invalidateQueries({ queryKey: ["projects", projectId, "units"] });
   void qc.invalidateQueries({ queryKey: ["projects", "list"] });

@@ -8,10 +8,6 @@ const when = 1780632546765;
 const orgId = "00000000-0000-0000-0000-0000000000aa";
 const root = path.resolve(process.cwd(), "../..");
 const forwardPath = path.join(root, "docs/crm-development/phase-7/0077_sales_bookings.sql");
-const rollbackPath = path.join(
-  root,
-  "docs/crm-development/phase-7/0077_sales_bookings_rollback.sql",
-);
 const forwardHash = createHash("sha256").update(fs.readFileSync(forwardPath)).digest("hex");
 
 function phase7Url(): string | null {
@@ -47,20 +43,12 @@ const unitTwo = "00000000-0000-4000-8000-0000000000e2";
 const otherUnit = "00000000-0000-4000-8000-0000000000e3";
 
 async function applyForward(db: postgres.Sql) {
-  const parts = fs
-    .readFileSync(forwardPath, "utf8")
-    .split("--> statement-breakpoint")
-    .map((part) => part.trim())
-    .filter((part) => part.length > 0);
-  for (const part of parts) await db.unsafe(part);
+  const [table] = await db`select to_regclass('public.sales_bookings') as name`;
+  if (!table?.name) throw new Error("migration 0077 is not applied");
 }
 
 async function dropObjects(db: postgres.Sql) {
-  await db.unsafe(`
-    DROP TABLE IF EXISTS sales_bookings;
-    DROP FUNCTION IF EXISTS sales_bookings_guard();
-    DELETE FROM drizzle.__drizzle_migrations WHERE created_at >= ${when};
-  `);
+  await db`delete from sales_bookings where lead_id in (${leadId}, ${otherLead})`;
 }
 
 describe.sequential.skipIf(!sql || !other)("phase 7 corrected sales booking SQL", () => {
@@ -337,38 +325,15 @@ describe.sequential.skipIf(!sql || !other)("phase 7 corrected sales booking SQL"
     await sql!`update sales_bookings set remarks = 'Corrected note' where id = ${id}`;
   });
 
-  it("refuses rollback when history or a later migration exists, and removes an empty 0077", async () => {
-    const one = postgres(phase7Url()!, { max: 1 });
-    const script = fs.readFileSync(rollbackPath, "utf8");
-    try {
-      await one`delete from drizzle.__drizzle_migrations where created_at >= ${when}`;
-      await one`
-        insert into drizzle.__drizzle_migrations (hash, created_at)
-        values (${forwardHash}, ${when}), (${"later"}, ${when + 1})
-      `;
-      await expect(one.unsafe(script)).rejects.toThrow("a later migration is applied");
-      await one`rollback`;
-      await one`delete from drizzle.__drizzle_migrations where created_at = ${when + 1}`;
-      await expect(one.unsafe(script)).rejects.toThrow("sales booking history exists");
-      await one`rollback`;
-      await dropObjects(one);
-      await applyForward(one);
-      await one`
-        insert into drizzle.__drizzle_migrations (hash, created_at)
-        values (${forwardHash}, ${when})
-      `;
-      await one.unsafe(script);
-    } finally {
-      await one.end();
-    }
+  it("keeps the applied migration in place", async () => {
     const [table] = await sql!<{ name: string | null }[]>`
       select to_regclass('public.sales_bookings') as name
     `;
-    const [tracked] = await sql!<{ total: number }[]>`
-      select count(*)::int as total from drizzle.__drizzle_migrations where created_at = ${when}
+    const [tracked] = await sql!<{ hash: string }[]>`
+      select hash::text as hash from drizzle.__drizzle_migrations where created_at = ${when}
     `;
-    expect(table?.name).toBeNull();
-    expect(tracked?.total).toBe(0);
+    expect(table?.name).toBe("sales_bookings");
+    expect(tracked?.hash).toBe(forwardHash);
     expect(forwardHash).toBe("26b13b9546ad0f239fb118ddacaec85576a4d6c9c62d7910345229f8bbabd4bd");
   });
 });

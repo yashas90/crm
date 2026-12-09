@@ -3289,3 +3289,5 @@ export const leaderboardAnnouncements = pgTable(
     ),
   ],
 );
+
+export { salesBookings } from "./salesBookings.js";

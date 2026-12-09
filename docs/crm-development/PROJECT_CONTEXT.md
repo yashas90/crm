@@ -8,7 +8,7 @@ Single-tenant channel-partner CRM for real-estate sales ops: leads, calling, sit
 
 Out of scope here: full HRMS, property marketplace platform, Exotel/WATI unless separately approved.
 
-Phase 4A individual targets have conditional local acceptance on migration 0076. Operational targets stay separate from Phase 9 incentive eligibility. Confirmed-booking achievement remains deferred to Phase 7. Phase 5 uses the existing `projects.builder_name` field for developer name and project lists. No developer table was added. Phase 6 site visits keep the existing status check and use `confirmed_by_client` for manual confirmation. Only completed visits count toward the existing individual visit targets. Phase 7 confirmed-booking achievement stays unavailable until the unapplied `sales_bookings` snapshot in `phase-7/0077_sales_bookings.sql` is approved.
+Phase 4A individual targets have conditional local acceptance on migration 0076. Operational targets stay separate from Phase 9 incentive eligibility. Confirmed-booking achievement remains deferred to Phase 7. Phase 5 uses the existing `projects.builder_name` field for developer name and project lists. No developer table was added. Phase 6 site visits keep the existing status check and use `confirmed_by_client` for manual confirmation. Only completed visits count toward the existing individual visit targets. Phase 7 confirmed-booking achievement counts booked and sold `sales_bookings` rows by the immutable booking-time owner and original booking month. Migration 0077 is applied on the isolated Phase 7 test database.
 
 ## Stack (verified)
 

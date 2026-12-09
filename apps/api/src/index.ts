@@ -65,6 +65,7 @@ import { projectComparisonRoutes } from "./routes/projectComparison.js";
 import { projectsRoutes } from "./routes/projects.js";
 import { publicSiteVisitsRoutes } from "./routes/publicSiteVisits.js";
 import { reportsRoutes } from "./routes/reports.js";
+import { salesBookingsRoutes } from "./routes/salesBookings.js";
 import { securityRoutes } from "./routes/security.js";
 import { siteVisitsRoutes } from "./routes/siteVisits.js";
 import { slaRoutes } from "./routes/sla.js";
@@ -130,6 +131,7 @@ app.use("/api/*", authenticatedUserRateLimit);
 app.use("/api/*", sentryUserMiddleware);
 
 app.route("/api/bookings", bookingsRoutes);
+app.route("/api/sales-bookings", salesBookingsRoutes);
 app.route("/api/auth", authRoutes);
 app.route("/api/leads", leadsRoute);
 app.route("/api/locations", locationRoutes);

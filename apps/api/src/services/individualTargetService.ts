@@ -23,6 +23,7 @@ import {
 } from "../lib/targetCalendar.js";
 import type { AuthUser } from "../middleware/auth.js";
 import { listDashboardTeamUserIds } from "./adminDashboardService.js";
+import { confirmedBookingCount } from "./salesBookingService.js";
 
 type Scope = "daily" | "monthly";
 
@@ -387,6 +388,32 @@ async function recognizedRevenue(db: Database, userIds: string[], month: string)
   return new Map(rowsOf(result).map((row) => [String(row.user_id), num(row.amount)]));
 }
 
+async function bookingAchievement(
+  db: Database,
+  userIds: string[],
+  date: string,
+  resolved: Awaited<ReturnType<typeof resolveEmployeeTargets>>[],
+) {
+  const month = date.slice(0, 7);
+  const [year, monthNumber] = date.split("-").map(Number);
+  const monthEnd = new Date(Date.UTC(year ?? 1970, monthNumber ?? 1, 1)).toISOString().slice(0, 10);
+  const counts = await confirmedBookingCount(db, userIds, `${month}-01`, monthEnd);
+  const configured = resolved.filter((row) => row.bookings != null);
+  const target = configured.reduce((total, row) => total + (row.bookings ?? 0), 0);
+  if (!counts) {
+    return {
+      target: configured.length > 0 ? target : null,
+      actual: null,
+      actualState: "unavailable" as const,
+      remaining: null,
+      percent: null,
+      state: "unavailable" as const,
+    };
+  }
+  const actual = userIds.reduce((total, id) => total + (counts.get(id) ?? 0), 0);
+  return presentMetric(configured.length > 0 ? target : null, actual);
+}
+
 export async function loadWorkspaceTargets(db: Database, userIds: string[], date: string) {
   const month = date.slice(0, 7);
   const [attempts, talk, activity, monthlyVisits, revenue] = await Promise.all([
@@ -438,14 +465,7 @@ export async function loadWorkspaceTargets(db: Database, userIds: string[], date
     dailyVisits: sum((row) => row.dailyVisits, activity.visits),
     monthlyCalls: sum((row) => row.calls, monthlyCallActual),
     monthlyVisits: sum((row) => row.siteVisits, monthlyVisits.visits),
-    monthlyBookings: {
-      ...sum((row) => row.bookings, new Map()),
-      actual: null,
-      actualState: "unavailable" as const,
-      remaining: null,
-      percent: null,
-      state: "unavailable" as const,
-    },
+    monthlyBookings: await bookingAchievement(db, userIds, date, resolved),
     monthlyRevenue: sum((row) => row.revenue, revenue),
   };
 }

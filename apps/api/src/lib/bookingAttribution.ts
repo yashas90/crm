@@ -174,8 +174,8 @@ export function resolveSubmissionRetry(input: {
   return { code: "REPLAY" as const, booking: input.existing };
 }
 
-export function unitBookingSubmissionKey(unitId: string) {
-  return `unit:${unitId}`;
+export function unitBookingSubmissionKey(unitId: string, sequence: number) {
+  return `unit:${unitId}:${sequence}`;
 }
 
 export function confirmedAchievementCount(salesBookingCount: number) {

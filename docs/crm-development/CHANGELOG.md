@@ -1,5 +1,18 @@
 # CRM Development Changelog
 
+## 2026-12-09 — Phase 7 local MVP acceptance
+
+Branch: `phase-7-bookings-sales`.
+
+### Recorded
+
+- Migration 0077 is applied on `propninja_phase7_test` with hash `26b13b9546ad0f239fb118ddacaec85576a4d6c9c62d7910345229f8bbabd4bd`.
+- Sales bookings are the confirmed-achievement source. Property sale value is not company revenue.
+
+### Not done
+
+- No production deploy, no remote push, no Phase 8, and no Phase 9 work. Physical Android acceptance remains open.
+
 ## 2026-12-08 — Phase 7 booking snapshot proposal
 
 Branch: `phase-7-bookings-sales`.

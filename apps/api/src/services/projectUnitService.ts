@@ -276,16 +276,21 @@ export function createProjectUnitService(db: Database) {
       unitId: string,
       payload: UpdateProjectUnitInput,
       options?: { actorUserId?: string; inTransaction?: boolean },
-    ) {
+    ): Promise<ReturnType<typeof mapUnitRow> & { transitionedToBooked: boolean }> {
       if (
         !options?.inTransaction &&
         typeof (db as { transaction?: unknown }).transaction === "function"
       ) {
         return db.transaction((tx) =>
-          createProjectUnitService(tx as Database).updateUnit(projectId, unitId, payload, {
-            ...options,
-            inTransaction: true,
-          }),
+          createProjectUnitService(tx as unknown as Database).updateUnit(
+            projectId,
+            unitId,
+            payload,
+            {
+              ...options,
+              inTransaction: true,
+            },
+          ),
         );
       }
       await assertProjectExists(db, projectId);
@@ -303,6 +308,23 @@ export function createProjectUnitService(db: Database) {
       const nextStatus = (payload.status ?? existing.status) as UnitStatus;
       if (payload.status) {
         assertValidStatusTransition(existing.status as UnitStatus, payload.status);
+      }
+
+      const saleLeadId =
+        payload.assignedLeadId !== undefined ? payload.assignedLeadId : existing.assignedLeadId;
+      const becomingBooked = existing.status !== "booked" && nextStatus === "booked";
+      let confirmedSale: { ownerUserId: string; saleValueRs: number } | null = null;
+      if (becomingBooked && saleLeadId && typeof db.execute === "function") {
+        const ownerUserId = await lockLeadAssignee(db, saleLeadId);
+        await db.execute(sql`select id from projects where id = ${projectId} for update`);
+        if (await salesBookingsReady(db)) {
+          if (!ownerUserId || !options?.actorUserId) {
+            throw badRequest("Lead has no assigned sales executive", undefined, "LEAD_UNASSIGNED");
+          }
+          const saleValueRs =
+            payload.priceFinalRs ?? existing.priceFinalRs ?? existing.priceListedRs;
+          confirmedSale = { ownerUserId, saleValueRs };
+        }
       }
 
       const update: Partial<typeof projectUnits.$inferInsert> = { updatedAt: new Date() };
@@ -354,22 +376,6 @@ export function createProjectUnitService(db: Database) {
           undefined,
           "LEAD_REQUIRED",
         );
-      }
-
-      const saleLeadId =
-        payload.assignedLeadId !== undefined ? payload.assignedLeadId : existing.assignedLeadId;
-      const becomingBooked = existing.status !== "booked" && nextStatus === "booked";
-      let confirmedSale: { ownerUserId: string; saleValueRs: number } | null = null;
-      if (becomingBooked && saleLeadId) {
-        const ownerUserId = await lockLeadAssignee(db, saleLeadId);
-        if (await salesBookingsReady(db)) {
-          if (!ownerUserId || !options?.actorUserId) {
-            throw badRequest("Lead has no assigned sales executive", undefined, "LEAD_UNASSIGNED");
-          }
-          const saleValueRs =
-            payload.priceFinalRs ?? existing.priceFinalRs ?? existing.priceListedRs;
-          confirmedSale = { ownerUserId, saleValueRs };
-        }
       }
 
       const [row] = await db

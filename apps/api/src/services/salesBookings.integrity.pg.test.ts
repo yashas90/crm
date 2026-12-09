@@ -1,5 +1,3 @@
-import fs from "node:fs";
-import path from "node:path";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -14,8 +12,6 @@ const unitTwo = "00000000-0000-4000-8000-0000000000e2";
 const fuzzyA = "00000000-0000-4000-8000-0000000000e4";
 const fuzzyB = "00000000-0000-4000-8000-0000000000e5";
 const legacyUnit = "00000000-0000-4000-8000-0000000000e6";
-const root = path.resolve(process.cwd(), "../..");
-const forwardPath = path.join(root, "docs/crm-development/phase-7/0077_sales_bookings.sql");
 
 function phase7Url(): string | null {
   const raw = process.env.PHASE7_DATABASE_URL?.trim();
@@ -38,20 +34,12 @@ const sql = url ? postgres(url, { max: 1 }) : null;
 const other = url ? postgres(url, { max: 1 }) : null;
 
 async function applyForward(db: postgres.Sql) {
-  const parts = fs
-    .readFileSync(forwardPath, "utf8")
-    .split("--> statement-breakpoint")
-    .map((part) => part.trim())
-    .filter((part) => part.length > 0);
-  for (const part of parts) await db.unsafe(part);
+  const [table] = await db`select to_regclass('public.sales_bookings') as name`;
+  if (!table?.name) throw new Error("migration 0077 is not applied");
 }
 
 async function dropObjects(db: postgres.Sql) {
-  await db.unsafe(`
-    DROP TABLE IF EXISTS sales_bookings;
-    DROP FUNCTION IF EXISTS sales_bookings_guard();
-    DELETE FROM drizzle.__drizzle_migrations WHERE created_at >= 1780632546765;
-  `);
+  await db`delete from sales_bookings where lead_id = ${leadId}`;
 }
 
 describe.sequential.skipIf(!sql || !other)("phase 7 booking integrity", () => {
