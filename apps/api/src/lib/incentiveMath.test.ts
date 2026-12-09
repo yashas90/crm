@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   type IncentiveDeal,
+  allocateInstallment,
   collectionRelease,
+  collectionTiming,
+  planAdjustment,
+  proratedGross,
   slabIncentive,
   splitEsop,
   summarizeAgentIncentive,
@@ -74,7 +78,7 @@ describe("slabIncentive", () => {
     expect(result.aboveIncentive).toBe(0);
   });
 
-  it("does not calculate a month that mixes regular and convertible revenue", () => {
+  it("splits one threshold across regular and convertible revenue", () => {
     const result = slabIncentive({
       achievedNr: 700_000,
       convertibleNr: 100_000,
@@ -83,8 +87,12 @@ describe("slabIncentive", () => {
       tillRate: 0.05,
       aboveRate: 0.15,
     });
-    expect(result.unresolved).toBe("mixed_revenue");
-    expect(result.incentive).toBe(0);
+    expect(result.unresolved).toBeNull();
+    expect(result.eligibilityTarget).toBe(500_000);
+    expect(result.tillIncentive + result.aboveIncentive).toBe(result.incentive);
+    expect(result.tillIncentive).toBe(26_428.56);
+    expect(result.aboveIncentive).toBe(25_714.28);
+    expect(result.incentive).toBe(52_142.84);
   });
 });
 
@@ -233,10 +241,12 @@ describe("summarizeAgentIncentive", () => {
       team: [{ userId: "member", monthlyBasic: 100_000, deals: memberDeal(600_001) }],
     });
     expect(above.confirmTeamNr).toBe(600_001);
-    expect(above.mentorBonusStatus).toBe("calculated_collection_pending");
+    expect(above.mentorBonusStatus).toBe("payable");
     expect(above.n1TeamKicker).toBe(2_500);
-    expect(above.earned).toBe(0);
-    expect(above.esop).toBe(0);
+    expect(above.grossIncentive).toBe(0);
+    expect(above.earned).toBe(2_500);
+    expect(above.cash).toBe(2_000);
+    expect(above.esop).toBe(500);
   });
 
   it("scales collected net revenue and ignores a repeated collection key", () => {
@@ -273,5 +283,100 @@ describe("summarizeAgentIncentive", () => {
     expect(first.release).toBe(40_000);
     expect(second.accepted).toBe(false);
     expect(second.release).toBe(0);
+  });
+
+  it("keeps N3 at zero on the threshold and pays above it", () => {
+    const at = slabIncentive({
+      achievedNr: 300_000,
+      monthlyBasic: 100_000,
+      multiplier: 3,
+      tillRate: 0.015,
+      aboveRate: 0.05,
+    });
+    expect(at.incentive).toBe(0);
+    const above = slabIncentive({
+      achievedNr: 400_000,
+      monthlyBasic: 100_000,
+      multiplier: 3,
+      tillRate: 0.015,
+      aboveRate: 0.05,
+    });
+    expect(above.tillIncentive).toBe(4_500);
+    expect(above.aboveIncentive).toBe(5_000);
+    expect(above.incentive).toBe(9_500);
+  });
+});
+
+describe("approved collection and adjustment rules", () => {
+  it("keeps the earning month when collection falls in a later quarter", () => {
+    expect(collectionTiming("2026-01", "2026-05-12")).toEqual({
+      earningMonth: "2026-01",
+      collectedOn: "2026-05-12",
+      collectionQuarter: "2026-AMJ",
+    });
+  });
+
+  it("prorates a mid-month salary by calendar days and rejects a gap", () => {
+    const march = proratedGross(31, [
+      { days: 10, monthlyGross: 100_000 },
+      { days: 21, monthlyGross: 130_000 },
+    ]);
+    expect(march.pending).toBe(false);
+    expect(march.gross).toBe(120_322.58);
+    expect(proratedGross(31, [{ days: 10, monthlyGross: 100_000 }]).pending).toBe(true);
+  });
+
+  it("allocates an installment by share and rejects a duplicate or an overcollection", () => {
+    const first = allocateInstallment({
+      amount: 100,
+      eligibleNet: 100,
+      shares: [
+        { userId: "a", sharePercent: 50 },
+        { userId: "b", sharePercent: 50 },
+      ],
+      already: [],
+      idempotencyKey: "inst-1",
+      seenKeys: [],
+    });
+    expect(first.accepted).toBe(true);
+    expect(first.allocations.map((row) => row.amount)).toEqual([50, 50]);
+    const duplicate = allocateInstallment({
+      amount: 100,
+      eligibleNet: 100,
+      shares: [{ userId: "a", sharePercent: 100 }],
+      already: [],
+      idempotencyKey: "inst-1",
+      seenKeys: ["inst-1"],
+    });
+    expect(duplicate.accepted).toBe(false);
+    const over = allocateInstallment({
+      amount: 40,
+      eligibleNet: 100,
+      shares: [{ userId: "a", sharePercent: 100 }],
+      already: [{ userId: "a", amount: 70 }],
+      idempotencyKey: "inst-2",
+      seenKeys: [],
+    });
+    expect(over.reason).toBe("overcollection");
+  });
+
+  it("records an adjustment without rewriting history or deducting salary", () => {
+    const planned = planAdjustment({
+      sourceId: "closure-1",
+      amount: -500,
+      reason: "Developer refund",
+      actorId: "admin",
+      at: "2026-05-01",
+    });
+    expect(planned.ok).toBe(true);
+    if (planned.ok) {
+      expect(planned.entry.rewritesHistory).toBe(false);
+      expect(planned.entry.deductsSalary).toBe(false);
+      expect(planned.entry.status).toBe("pending_approval");
+    }
+    expect(
+      planAdjustment({ sourceId: "", amount: 10, reason: "", actorId: "admin", at: "2026-05-01" })
+        .ok,
+    ).toBe(false);
   });
 });

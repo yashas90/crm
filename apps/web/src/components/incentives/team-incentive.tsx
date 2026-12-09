@@ -17,9 +17,9 @@ export function TeamIncentive() {
         <p className="max-w-3xl text-sm text-slate-500">
           N2 and N3 use team net revenue and a threshold of team gross salary, including the leader.
           N1 individual incentive uses unshared self business. The mentor bonus is 10% of the
-          team&apos;s base-slab incentives after that team is above 6 times its gross salary,
-          excluding the N1. That bonus is not a payable until collection and ESOP treatment are
-          approved. Another employee&apos;s salary is not shown here.
+          team&apos;s base-slab incentives after collected team revenue is above 6 times its gross
+          salary, excluding the N1. The bonus uses the 80/20 split and is not added again as
+          ordinary incentive. Another employee&apos;s salary is not shown here.
         </p>
       </div>
       <QuarterSwitcher quarter={quarter} onChange={setQuarter} />

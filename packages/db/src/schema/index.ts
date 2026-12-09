@@ -3291,3 +3291,9 @@ export const leaderboardAnnouncements = pgTable(
 );
 
 export { salesBookings } from "./salesBookings.js";
+export {
+  commissionCollections,
+  employeeFinancePeriods,
+  financialAdjustments,
+  teamMembershipPeriods,
+} from "./phase9Finance.js";

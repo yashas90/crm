@@ -1,5 +1,18 @@
 # CRM Development Changelog
 
+## 2026-12-09 — Phase 9 policies approved
+
+Branch: `phase-9-finance-incentives-gold-sheet`.
+
+### Recorded
+
+- D-P9-FIN-14 through D-P9-FIN-19, D-P9-APP-07 through D-P9-APP-11, D-FIN-01, and D-FIN-03 are approved.
+- Migration 0078 remains unapplied. SHA-256 `f0f4879e88232caf5f54847648d06e5919b82c032164210b2ccc146b86ab740d`.
+
+### Not done
+
+- No production deploy and no remote push. Phase 11 has not started.
+
 ## 2026-12-09 — Phase 9 local finance MVP
 
 Branch: `phase-9-finance-incentives-gold-sheet`.

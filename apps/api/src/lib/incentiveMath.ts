@@ -6,16 +6,16 @@
  * Once eligible, the base slab applies to the whole target (retroactive) and the
  * excess slab applies only to the amount above the target.
  *
- * A month that mixes regular and convertible net revenue is not calculated.
- * That split is not approved. A pure convertible month uses the base slab on
- * both the target and the excess, and still uses the same eligibility target.
+ * Mixed regular and convertible revenue uses one combined threshold. The base
+ * and excess amounts are split by each type's share of that revenue. Regular
+ * excess uses the excess slab. Convertible revenue uses the base slab.
  *
  * N2 and N3 use combined team gross salary, including the leader.
  * N1 individual incentive uses unshared self business only.
  * The N1 mentor bonus is 10% of eligible members' base-slab incentives, and
- * only when that team is strictly above 6x combined gross excluding the N1.
- * Collection treatment and the ESOP split for that bonus are not approved, so
- * the bonus is recorded and is not added to cash, ESOP, or due.
+ * only when collected team revenue is strictly above 6x combined gross
+ * excluding the N1. It is paid with the same collection rule and 80/20 split,
+ * and it is not added again as ordinary incentive.
  *
  * 80% cash and 20% ESOP apply to the calculated individual or team incentive.
  * ESOP is a record, not an issuance. Disbursement is quarterly and requires
@@ -69,14 +69,53 @@ export type SlabIncentive = {
   aboveIncentive: number;
   tillRate: number;
   aboveRate: number;
-  /** Set when regular and convertible revenue are both present. Payable stays zero. */
-  unresolved: "mixed_revenue" | null;
+  unresolved: null;
 };
 
+function paise(value: number) {
+  if (!Number.isFinite(value) || value <= 0) return 0n;
+  return BigInt(Math.round(value * 100));
+}
+
+function rupees(value: bigint) {
+  return Number(value) / 100;
+}
+
+function ratePaise(amount: bigint, rate: number) {
+  const bps = BigInt(Math.round(rate * 10000));
+  return (amount * bps) / 10000n;
+}
+
+/** Split an integer total by weights. The parts sum to the total. */
+export function allocatePaise(total: bigint, weights: bigint[]) {
+  const sum = weights.reduce((totalWeight, weight) => totalWeight + weight, 0n);
+  if (total <= 0n || sum <= 0n) return weights.map(() => 0n);
+  const parts = weights.map((weight) => (total * (weight > 0n ? weight : 0n)) / sum);
+  let left = total - parts.reduce((totalParts, part) => totalParts + part, 0n);
+  const order = weights
+    .map((weight, index) => ({
+      index,
+      remainder: total * (weight > 0n ? weight : 0n) - parts[index]! * sum,
+    }))
+    .sort((leftPart, rightPart) =>
+      leftPart.remainder === rightPart.remainder
+        ? leftPart.index - rightPart.index
+        : leftPart.remainder > rightPart.remainder
+          ? -1
+          : 1,
+    );
+  let cursor = 0;
+  while (left > 0n) {
+    parts[order[cursor % order.length]!.index]! += 1n;
+    left -= 1n;
+    cursor += 1;
+  }
+  return parts;
+}
+
 /**
- * Zero at or below the target. Above it, base = target * base slab and
- * excess = (achieved - target) * excess slab. Pure convertible revenue uses
- * the base slab for both parts. Mixed revenue is left unresolved.
+ * Zero at or below the target. Above it, one threshold covers regular and
+ * convertible revenue. Base and excess are split by revenue share.
  */
 export function slabIncentive(input: {
   achievedNr: number;
@@ -86,35 +125,38 @@ export function slabIncentive(input: {
   aboveRate: number;
   convertibleNr?: number;
 }): SlabIncentive {
-  const eligibilityTarget = MONEY(Math.max(0, input.monthlyBasic) * input.multiplier);
-  const achievedNr = Math.max(0, input.achievedNr);
-  const convertibleNr = Math.min(Math.max(0, input.convertibleNr ?? 0), achievedNr);
-  const standardNr = MONEY(achievedNr - convertibleNr);
-  const empty = {
-    eligibilityTarget,
-    incentive: 0,
-    tillIncentive: 0,
-    aboveIncentive: 0,
-    tillRate: input.tillRate,
-    aboveRate: input.aboveRate,
-  };
-  if (standardNr > 0 && convertibleNr > 0) {
-    return { ...empty, unresolved: "mixed_revenue" };
-  }
+  const eligibilityTarget = paise(Math.max(0, input.monthlyBasic)) * BigInt(input.multiplier);
+  const achievedNr = paise(input.achievedNr);
+  const convertibleNr =
+    paise(input.convertibleNr ?? 0) > achievedNr ? achievedNr : paise(input.convertibleNr ?? 0);
+  const standardNr = achievedNr - convertibleNr;
+  const rates = { tillRate: input.tillRate, aboveRate: input.aboveRate, unresolved: null as null };
   if (achievedNr <= eligibilityTarget) {
-    return { ...empty, unresolved: null };
+    return {
+      eligibilityTarget: rupees(eligibilityTarget),
+      incentive: 0,
+      tillIncentive: 0,
+      aboveIncentive: 0,
+      ...rates,
+    };
   }
-  const excessRate = convertibleNr > 0 ? input.tillRate : input.aboveRate;
-  const tillIncentive = MONEY(eligibilityTarget * input.tillRate);
-  const aboveIncentive = MONEY((achievedNr - eligibilityTarget) * excessRate);
+  const excess = achievedNr - eligibilityTarget;
+  const [regularBase, convertibleBase] = allocatePaise(eligibilityTarget, [
+    standardNr,
+    convertibleNr,
+  ]);
+  const [regularExcess, convertibleExcess] = allocatePaise(excess, [standardNr, convertibleNr]);
+  const tillIncentive =
+    ratePaise(regularBase!, input.tillRate) +
+    ratePaise(convertibleBase!, input.tillRate) +
+    ratePaise(convertibleExcess!, input.tillRate);
+  const aboveIncentive = ratePaise(regularExcess!, input.aboveRate);
   return {
-    eligibilityTarget,
-    incentive: MONEY(tillIncentive + aboveIncentive),
-    tillIncentive: convertibleNr > 0 ? MONEY(tillIncentive + aboveIncentive) : tillIncentive,
-    aboveIncentive: convertibleNr > 0 ? 0 : aboveIncentive,
-    tillRate: input.tillRate,
-    aboveRate: input.aboveRate,
-    unresolved: null,
+    eligibilityTarget: rupees(eligibilityTarget),
+    incentive: rupees(tillIncentive + aboveIncentive),
+    tillIncentive: rupees(tillIncentive),
+    aboveIncentive: rupees(aboveIncentive),
+    ...rates,
   };
 }
 
@@ -214,11 +256,7 @@ export type AgentPayout = {
   payAdv: number;
   due: number;
   n1TeamKicker: number;
-  mentorBonusStatus:
-    | "not_applicable"
-    | "below_threshold"
-    | "calculated_collection_pending"
-    | "pending_mixed_revenue";
+  mentorBonusStatus: "not_applicable" | "below_threshold" | "payable";
   teamGrossSalary: number | null;
   mixedRevenuePending: boolean;
   collectionEligible: number;
@@ -263,7 +301,7 @@ export function summarizeAgentIncentive(input: {
   let teamConfirmStandard = 0;
   let teamConfirmConvertible = 0;
   let memberBase = 0;
-  let mentorMixed = false;
+  let countedMemberBase = 0;
   const members = (input.team ?? []).filter((member) => member.userId !== input.agentId);
 
   for (const member of members) {
@@ -284,8 +322,16 @@ export function summarizeAgentIncentive(input: {
       aboveRate: INCENTIVE_BANDS.N1.aboveRate,
       convertibleNr: memberConfirm.convertible,
     });
-    if (base.unresolved) mentorMixed = true;
-    else memberBase += base.tillIncentive;
+    memberBase += base.tillIncentive;
+    const countedBase = slabIncentive({
+      achievedNr: memberCounted.total,
+      monthlyBasic: member.monthlyBasic,
+      multiplier: INCENTIVE_BANDS.N1.multiplier,
+      tillRate: INCENTIVE_BANDS.N1.tillRate,
+      aboveRate: INCENTIVE_BANDS.N1.aboveRate,
+      convertibleNr: memberCounted.convertible,
+    });
+    countedMemberBase += countedBase.tillIncentive;
   }
 
   const teamSalaryExcludingLeader = MONEY(
@@ -293,15 +339,15 @@ export function summarizeAgentIncentive(input: {
   );
   const teamGross = MONEY(Math.max(0, input.monthlyBasic) + teamSalaryExcludingLeader);
   let n1TeamKicker = 0;
+  let countedMentor = 0;
   let mentorBonusStatus: AgentPayout["mentorBonusStatus"] = "not_applicable";
   if (input.band === "N1") {
     const gate = MONEY(teamSalaryExcludingLeader * N1_TEAM_MEMBER_MULTIPLE);
-    if (confirmTeam <= gate) mentorBonusStatus = "below_threshold";
-    else if (mentorMixed) mentorBonusStatus = "pending_mixed_revenue";
-    else {
+    if (confirmTeam > gate) {
       n1TeamKicker = MONEY(memberBase * N1_TEAM_KICKER_RATE);
-      mentorBonusStatus = "calculated_collection_pending";
-    }
+      mentorBonusStatus = "payable";
+    } else mentorBonusStatus = "below_threshold";
+    if (countedTeam > gate) countedMentor = MONEY(countedMemberBase * N1_TEAM_KICKER_RATE);
   }
 
   const teamBand = input.band === "N2" || input.band === "N3";
@@ -352,11 +398,12 @@ export function summarizeAgentIncentive(input: {
       })
     : { ...blank, eligibilityTarget: countedCalc.eligibilityTarget };
 
-  const mixedRevenuePending = Boolean(countedCalc.unresolved || earnedCalc.unresolved);
-  const earned = mixedRevenuePending ? 0 : MONEY(earnedCalc.incentive);
-  const countedIncentive = mixedRevenuePending ? 0 : MONEY(countedCalc.incentive);
+  const mixedRevenuePending = false;
+  const slabEarned = MONEY(earnedCalc.incentive);
+  const earned = MONEY(slabEarned + n1TeamKicker);
+  const countedIncentive = MONEY(countedCalc.incentive + countedMentor);
   const provisional = MONEY(Math.max(0, countedIncentive - earned));
-  const grossIncentive = earned;
+  const grossIncentive = slabEarned;
   const achievedNr = MONEY(personalConfirmNr.standard + personalConfirmNr.convertible);
   const achievementPercent =
     earnedCalc.eligibilityTarget > 0
@@ -388,8 +435,8 @@ export function summarizeAgentIncentive(input: {
     eligibilityTarget: countedCalc.eligibilityTarget,
     tillRate: rates.tillRate,
     aboveRate: rates.aboveRate,
-    tillIncentive: mixedRevenuePending ? 0 : earnedCalc.tillIncentive,
-    aboveIncentive: mixedRevenuePending ? 0 : earnedCalc.aboveIncentive,
+    tillIncentive: earnedCalc.tillIncentive,
+    aboveIncentive: earnedCalc.aboveIncentive,
     grossIncentive,
     achievedNr,
     achievementPercent,
@@ -401,5 +448,95 @@ export function summarizeAgentIncentive(input: {
       exclusive: isExclusiveSelfDeal(deal, input.agentId),
       invoiceStatus: deal.invoiceStatus,
     })),
+  };
+}
+
+export function proratedGross(
+  daysInMonth: number,
+  segments: { days: number; monthlyGross: number }[],
+) {
+  const covered = segments.reduce((sum, segment) => sum + segment.days, 0);
+  if (!Number.isInteger(daysInMonth) || daysInMonth < 28 || covered !== daysInMonth) {
+    return { gross: 0, pending: true as const };
+  }
+  let numerator = 0n;
+  for (const segment of segments) {
+    numerator += paise(segment.monthlyGross) * BigInt(segment.days);
+  }
+  return { gross: rupees(numerator / BigInt(daysInMonth)), pending: false as const };
+}
+
+export function collectionTiming(earningMonth: string, collectedOn: string | null) {
+  if (!collectedOn) {
+    return { earningMonth, collectedOn: null, collectionQuarter: null as string | null };
+  }
+  const month = Number(collectedOn.slice(5, 7));
+  const year = collectedOn.slice(0, 4);
+  const code = month <= 3 ? "JFM" : month <= 6 ? "AMJ" : month <= 9 ? "JAS" : "OND";
+  return { earningMonth, collectedOn, collectionQuarter: `${year}-${code}` };
+}
+
+export function allocateInstallment(input: {
+  amount: number;
+  eligibleNet: number;
+  shares: { userId: string; sharePercent: number }[];
+  already: { userId: string; amount: number }[];
+  idempotencyKey: string;
+  seenKeys: string[];
+}) {
+  if (input.seenKeys.includes(input.idempotencyKey)) {
+    return { accepted: false as const, reason: "duplicate" as const, allocations: [] };
+  }
+  const amount = paise(input.amount);
+  const cap = paise(input.eligibleNet);
+  const alreadyTotal = input.already.reduce((sum, row) => sum + paise(row.amount), 0n);
+  if (amount <= 0n || alreadyTotal + amount > cap) {
+    return { accepted: false as const, reason: "overcollection" as const, allocations: [] };
+  }
+  const weights = input.shares.map((share) => paise(share.sharePercent));
+  const parts = allocatePaise(amount, weights);
+  const ceilings = allocatePaise(cap, weights);
+  const prior = new Map(input.already.map((row) => [row.userId, paise(row.amount)]));
+  const allocations = input.shares.map((share, index) => {
+    const next = (prior.get(share.userId) ?? 0n) + parts[index]!;
+    return {
+      userId: share.userId,
+      amount: rupees(parts[index]!),
+      next: rupees(next),
+      ceiling: ceilings[index]!,
+    };
+  });
+  if (allocations.some((row, index) => paise(row.next) > ceilings[index]!)) {
+    return { accepted: false as const, reason: "overcollection" as const, allocations: [] };
+  }
+  return { accepted: true as const, reason: "ok" as const, allocations };
+}
+
+export function planAdjustment(input: {
+  sourceId: string;
+  amount: number;
+  reason: string;
+  actorId: string;
+  at: string;
+}) {
+  if (
+    !input.sourceId ||
+    !input.actorId ||
+    !input.at ||
+    input.reason.trim().length === 0 ||
+    !Number.isFinite(input.amount) ||
+    input.amount === 0
+  ) {
+    return { ok: false as const, reason: "incomplete" as const };
+  }
+  return {
+    ok: true as const,
+    entry: {
+      ...input,
+      reason: input.reason.trim(),
+      status: "pending_approval" as const,
+      rewritesHistory: false,
+      deductsSalary: false,
+    },
   };
 }

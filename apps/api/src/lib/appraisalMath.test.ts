@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { APPRAISAL_POLICY, appraisalContribution, appraisalResult } from "./appraisalMath.js";
+import {
+  APPRAISAL_POLICY,
+  appraisalContribution,
+  appraisalEffectiveDate,
+  appraisalResult,
+} from "./appraisalMath.js";
 
 const agent = "agent";
 const leader = "leader";
@@ -9,6 +14,7 @@ describe("appraisalResult", () => {
     const result = appraisalResult({
       agentId: agent,
       designation: "Real Estate Consultant",
+      openingDesignation: "Real Estate Consultant",
       monthlyBasic: 50_000,
       deals: [
         {
@@ -16,6 +22,7 @@ describe("appraisalResult", () => {
           status: "approved",
           invoiceStatus: "collected",
           sharePercent: 100,
+          bookingOwnerId: agent,
         },
       ],
     });
@@ -31,10 +38,12 @@ describe("appraisalResult", () => {
       status: "approved" as const,
       invoiceStatus: "collected" as const,
       sharePercent: 100,
+      bookingOwnerId: agent,
     }));
     const result = appraisalResult({
       agentId: agent,
       designation: "Real Estate Consultant",
+      openingDesignation: "Real Estate Consultant",
       monthlyBasic: 40_000,
       deals,
     });
@@ -53,9 +62,22 @@ describe("appraisalResult", () => {
           status: "pending_approval",
           invoiceStatus: "collected",
           sharePercent: 100,
+          bookingOwnerId: agent,
         },
-        { agentId: agent, status: "approved", invoiceStatus: "raised", sharePercent: 100 },
-        { agentId: agent, status: "approved", invoiceStatus: "not_raised", sharePercent: 100 },
+        {
+          agentId: agent,
+          status: "approved",
+          invoiceStatus: "raised",
+          sharePercent: 100,
+          bookingOwnerId: agent,
+        },
+        {
+          agentId: agent,
+          status: "approved",
+          invoiceStatus: "not_raised",
+          sharePercent: 100,
+          bookingOwnerId: agent,
+        },
       ],
       agent,
     );
@@ -70,18 +92,21 @@ describe("appraisalResult", () => {
         status: "approved" as const,
         invoiceStatus: "collected" as const,
         sharePercent: 50,
+        bookingOwnerId: null,
       },
       {
         agentId: leader,
         status: "approved" as const,
         invoiceStatus: "collected" as const,
         sharePercent: 100,
+        bookingOwnerId: leader,
       },
     ];
     const agentCount = appraisalContribution(deals, agent);
     const leaderResult = appraisalResult({
       agentId: leader,
       designation: "Sales Manager",
+      openingDesignation: "Sales Manager",
       monthlyBasic: 80_000,
       deals,
     });
@@ -111,16 +136,19 @@ describe("appraisalResult", () => {
       status: "approved" as const,
       invoiceStatus: "collected" as const,
       sharePercent: 100,
+      bookingOwnerId: agent,
     }));
     const first = appraisalResult({
       agentId: agent,
       designation: "Senior Sales Manager",
+      openingDesignation: "Senior Sales Manager",
       monthlyBasic: 100_000,
       deals,
     });
     const second = appraisalResult({
       agentId: agent,
       designation: "Senior Sales Manager",
+      openingDesignation: "Senior Sales Manager",
       monthlyBasic: 100_000,
       deals,
     });
@@ -128,13 +156,28 @@ describe("appraisalResult", () => {
     expect(second.eligible).toBe(true);
     expect(first.hikeAmount).toBe(10_000);
     expect(first.payrollChanged).toBe(false);
-    expect(first.collectionThreshold).toBe("pending");
+    expect(first.collectionThreshold).toBe("full_collection");
+  });
+
+  it("uses the first day of the month after approval and ignores a missing opening designation", () => {
+    expect(appraisalEffectiveDate("2026-03-15")).toBe("2026-04-01");
+    expect(appraisalEffectiveDate("2026-12-02")).toBe("2027-01-01");
+    const result = appraisalResult({
+      agentId: agent,
+      designation: "Sales Manager",
+      openingDesignation: null,
+      monthlyBasic: 80_000,
+      deals: [],
+    });
+    expect(result.eligible).toBe(false);
+    expect(result.payrollChanged).toBe(false);
   });
 
   it("does not map an unknown designation", () => {
     const result = appraisalResult({
       agentId: agent,
       designation: "Intern",
+      openingDesignation: "Intern",
       monthlyBasic: 20_000,
       deals: [],
     });

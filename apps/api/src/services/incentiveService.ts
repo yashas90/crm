@@ -170,6 +170,7 @@ export function createIncentiveService(db: Database) {
         const result = appraisalResult({
           agentId: person.userId,
           designation: person.designation,
+          openingDesignation: null,
           monthlyBasic: person.monthlyBasic,
           deals: ownDeals,
         });

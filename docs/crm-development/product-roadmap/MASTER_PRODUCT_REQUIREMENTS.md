@@ -46,7 +46,7 @@ Feature IDs stay in `docs/crm-audit/29_FEATURE_REGISTRY.md`.
 
 ## Finance and appraisal
 
-The 2026-12-08 incentive and Gold Sheet rules, `D-P9-FIN-01` through `D-P9-FIN-13` and `D-P9-APP-01` through `D-P9-APP-06`, are approved and are not buildable until Phase 9. Operational daily and monthly targets stay a separate system. Their recognized-revenue target does not replace a salary-linked threshold.
+The incentive and Gold Sheet rules through `D-P9-FIN-19` and `D-P9-APP-11` are approved, as are `D-FIN-01` and `D-FIN-03`. Operational daily and monthly targets stay a separate system. Their recognized-revenue target does not replace a salary-linked threshold. Property sale value is not company revenue.
 
 Phase 9 must reuse the current TCF, incentive, commission, and attribution services where they still match the approved policy, inspect the formulas already in code, and leave stored historical results unchanged. It needs effective-dated gross salary, grade and designation mapping, historical reporting lines, versioned policies, individual and N2/N3 team calculations, the N1 mentoring bonus, net-revenue reconciliation, an invoice and collection ledger, proportionate release, separate cash and ESOP entitlements, quarterly disbursement, reversal handling, Gold Sheet eligibility, recommendation history, authorized approvals, a financial audit, employee self-service, manager team performance, finance reconciliation, and CEO reporting. It does not pay banks, issue shares, revise salary, or turn a grade into a permission.
 

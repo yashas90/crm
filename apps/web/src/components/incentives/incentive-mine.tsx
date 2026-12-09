@@ -28,9 +28,9 @@ export function IncentiveMine() {
         <p className="max-w-3xl text-sm text-slate-500">
           Incentive is zero unless collected net revenue is strictly above the salary threshold.
           After that, the base slab applies to the whole threshold and the excess slab applies above
-          it. A pure convertible month uses the base slab. A mixed month stays pending. Eighty
-          percent is a cash record and twenty percent is an ESOP record. Nothing is marked paid
-          without an admin disbursement. Property sale value is not company revenue.
+          it. A mixed month uses one threshold and splits the base and excess by revenue share.
+          Eighty percent is a cash record and twenty percent is an ESOP record. Nothing is marked
+          paid without an admin disbursement. Property sale value is not company revenue.
         </p>
       </div>
       <QuarterSwitcher quarter={quarter} onChange={setQuarter} />

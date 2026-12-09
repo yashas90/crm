@@ -31,9 +31,10 @@ export function AppraisalPageContent() {
           Gold sheet appraisal · Location: Bangalore · Department: Sales
         </p>
         <p className="max-w-3xl text-sm text-slate-500">
-          A calendar quarter can recommend a 10% hike when that employee&apos;s own unit target is
-          met on invoiced and collected closures. A shared sale stays pending. A booking is not an
-          appraisal sale. Approval does not change salary, and a later quarter can qualify again.
+          A unit counts for the booking owner only after the invoice is raised and the commission is
+          fully collected. The target uses the designation at the start of the quarter. Until that
+          opening designation is on record, the quarter stays pending. Approval recommends a 10%
+          hike from the first day of the next month and does not change salary.
         </p>
       </div>
       <QuarterSwitcher quarter={quarter} onChange={setQuarter} />

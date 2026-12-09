@@ -1,7 +1,7 @@
 # Module Implementation Tracker
 
 **Baseline for new work:** `phase-2.1-consolidated-baseline` @ `4e6acdc`  
-**Next step:** Phase 9 is implemented locally with unresolved finance cases still pending. Do not start Phase 11 until Phase 9 is accepted. Phase 7 remains conditionally accepted. Phase 6, Phase 5, Phase 4A, Phase 3B, and Phase 3C.1R keep their recorded local acceptance. D-3C-01 through D-3C-13 are approved. The migration review is `phase-3c/60_EXACT_PERSONAL_SIM_SCHEMA_APPROVAL_CANDIDATE.md`. Do not start Phase 3C.2A until that SQL is approved. Do not attach a legacy call log to a session merely because one session is open.
+**Next step:** Phase 9 policies are approved. Migration 0078 awaits technical approval and is not applied. Do not start Phase 11 until Phase 9 is accepted. Phase 7 remains conditionally accepted. Phase 6, Phase 5, Phase 4A, Phase 3B, and Phase 3C.1R keep their recorded local acceptance. D-3C-01 through D-3C-13 are approved. The migration review is `phase-3c/60_EXACT_PERSONAL_SIM_SCHEMA_APPROVAL_CANDIDATE.md`. Do not start Phase 3C.2A until that SQL is approved. Do not attach a legacy call log to a session merely because one session is open.
 
 Lead Management has a local implementation branch. Do not start another module from `main`.
 
@@ -13,7 +13,7 @@ Lead Management has a local implementation branch. Do not start another module f
 | Site Visit Management | PHASE 6 CONDITIONAL LOCAL ACCEPTANCE | `phase-6-site-visit-management` | D-VISIT-02 GPS rules stay as they are. D-SALE-01 stays open. Confirmation is `confirmed_by_client`, not a new status | Evidence: `phase-6/IMPLEMENTATION_REPORT.md` |
 | Bookings and Sales | PHASE 7 ACCEPTED FOR LOCAL MVP INTEGRATION | `phase-7-bookings-sales` | D-P7-01 and D-P7-02 are approved. D-SALE-03 and D-SALE-04 stay open | Migration 0077 applied on `propninja_phase7_test` only |
 | Marketing Intelligence | NOT STARTED | — | D-MKT-01, D-MKT-02 | No live ad accounts |
-| Finance and Incentives | PHASE 9 LOCAL MVP — UNRESOLVED CASES PENDING | phase-9-finance-incentives-gold-sheet | Retroactive slabs, team salary, mentor bonus record, and Gold Sheet recommendations are in the existing incentive services. Collection installments are proposed as unapplied 0078. Phase 2 D-FIN-01 and D-FIN-03 stay open | Do not start Phase 11 until this phase is accepted |
+| Finance and Incentives | PHASE 9 — ALL BUSINESS POLICIES APPROVED — FINAL MIGRATION READY FOR TECHNICAL APPROVAL | phase-9-finance-incentives-gold-sheet | D-P9-FIN-14 through D-P9-FIN-19, D-P9-APP-07 through D-P9-APP-11, D-FIN-01, and D-FIN-03 are approved. Migration 0078 is not applied | Do not start Phase 11 until Phase 9 is accepted |
 | WhatsApp and Automation | NOT STARTED | — | D-COMM-01, D-COMM-03. D-PLAT-01 outbox before scale-up. D-AI-02 no autonomous send | Do not send live messages |
 | CEO Command Centre | NOT STARTED | — | Metric sources must reuse report APIs | No second calculation layer |
 | AI Intelligence | NOT STARTED | — | D-AI-02. Recordings/Exotel excluded | Human approval required for any customer text |

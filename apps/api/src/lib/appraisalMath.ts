@@ -88,7 +88,17 @@ export type AppraisalDeal = {
   status: "draft" | "pending_approval" | "approved" | "rejected";
   invoiceStatus: "not_raised" | "raised" | "collected";
   sharePercent: number;
+  /** Immutable booking owner. Missing means attribution is not verified. */
+  bookingOwnerId?: string | null;
 };
+
+export function appraisalEffectiveDate(approvedOn: string) {
+  const year = Number(approvedOn.slice(0, 4));
+  const month = Number(approvedOn.slice(5, 7));
+  const nextYear = month === 12 ? year + 1 : year;
+  const nextMonth = month === 12 ? 1 : month + 1;
+  return `${nextYear}-${String(nextMonth).padStart(2, "0")}-01`;
+}
 
 export function policyForDesignation(designation: string | null | undefined) {
   const name = designation?.trim().toLowerCase();
@@ -102,11 +112,12 @@ export function appraisalContribution(deals: AppraisalDeal[], agentId: string) {
   let sharedPending = 0;
   for (const deal of deals) {
     if (deal.agentId !== agentId) continue;
-    if (deal.status !== "approved" || deal.invoiceStatus !== "collected") continue;
-    if (deal.sharePercent !== 100) {
+    if (!deal.bookingOwnerId) {
       sharedPending += 1;
       continue;
     }
+    if (deal.bookingOwnerId !== agentId) continue;
+    if (deal.status !== "approved" || deal.invoiceStatus !== "collected") continue;
     countedSales += 1;
     countedUnits += 1;
   }
@@ -118,8 +129,9 @@ export function appraisalResult(input: {
   designation: string | null;
   monthlyBasic: number;
   deals: AppraisalDeal[];
+  openingDesignation?: string | null;
 }) {
-  const policy = policyForDesignation(input.designation);
+  const policy = policyForDesignation(input.openingDesignation ?? null);
   const contribution = appraisalContribution(input.deals, input.agentId);
   const basic = Math.max(0, input.monthlyBasic);
   if (!policy) {
@@ -134,7 +146,7 @@ export function appraisalResult(input: {
       hikeAmount: 0,
       recommendedBasic: basic,
       payrollChanged: false,
-      collectionThreshold: "pending" as const,
+      collectionThreshold: "full_collection" as const,
     };
   }
   const eligible =
@@ -151,6 +163,6 @@ export function appraisalResult(input: {
     hikeAmount,
     recommendedBasic: Math.round((basic + hikeAmount) * 100) / 100,
     payrollChanged: false,
-    collectionThreshold: "pending" as const,
+    collectionThreshold: "full_collection" as const,
   };
 }
