@@ -6,6 +6,8 @@ import { drizzle } from "drizzle-orm/postgres-js";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { SINGLE_TENANT_ORG_ID } from "../lib/constants.js";
+import { createApprovalService } from "./approvalService.js";
 import { recordCollection } from "./commissionCollectionService.js";
 
 const when = 1780632546766;
@@ -99,8 +101,8 @@ describe.sequential.skipIf(!runnerUrl || !adminUrl)("phase 9 financial integrity
       from drizzle.__drizzle_migrations
     `;
     await phase9.end();
-    expect(identity?.collections).toBeNull();
-    expect(identity?.latest).toBe("1780632546765");
+    expect(identity?.collections).toBe("commission_collections");
+    expect(identity?.latest).toBe("1780632546766");
   }, 60000);
 
   it("applies the candidate atomically and rolls an empty database back", async () => {
@@ -115,21 +117,13 @@ describe.sequential.skipIf(!runnerUrl || !adminUrl)("phase 9 financial integrity
     expect(identity?.super).toBe(false);
     expect(Number(identity?.port)).toBe(5434);
 
-    await sql.unsafe(`BEGIN;\n${forwardSql}\nROLLBACK;`);
-    const [rolled] = await sql<{ rel: string | null }[]>`
-      select to_regclass('public.commission_collections')::text as rel
+    const [applied] = await sql<{ rel: string | null; hash: string | null }[]>`
+      select to_regclass('public.commission_collections')::text as rel,
+        (select hash from drizzle.__drizzle_migrations where created_at = ${when}) as hash
     `;
-    expect(rolled?.rel).toBeNull();
+    expect(applied?.rel).toBe("commission_collections");
+    expect(applied?.hash).toBe(forwardHash);
 
-    await sql.unsafe(forwardSql);
-    const [applied] = await sql<{ rel: string | null }[]>`
-      select to_regclass('public.commission_collections')::text as rel
-    `;
-    expect(applied?.rel).not.toBeNull();
-    await sql`
-      insert into drizzle.__drizzle_migrations (hash, created_at)
-      values (${forwardHash}, ${when})
-    `;
     await sql.unsafe(rollbackSql);
     const [empty] = await sql<{ rel: string | null; tracked: number }[]>`
       select to_regclass('public.commission_collections')::text as rel,
@@ -689,5 +683,50 @@ describe.sequential.skipIf(!runnerUrl || !adminUrl)("phase 9 financial integrity
       select count(*)::int as total from transaction_closures
     `;
     expect(closures?.total).toBeGreaterThan(0);
+  });
+
+  it("leaves a missing salary off the incentive sheet", async () => {
+    const pendingUser = "00000000-0000-4000-8000-0000000009c2";
+    const coveredUser = "00000000-0000-4000-8000-0000000009c3";
+    const sheetAdmin = "00000000-0000-4000-8000-0000000009c1";
+    await sql`
+      insert into organizations (id, name, slug)
+      values (${SINGLE_TENANT_ORG_ID}, 'PropNinja', 'propninja')
+      on conflict (id) do nothing
+    `;
+    await sql`
+      insert into users (id, org_id, username, email, name, role) values
+        (${sheetAdmin}, ${SINGLE_TENANT_ORG_ID}, 'p9-sheet-admin', 'p9-sheet-admin@example.com', 'Sheet Admin', 'admin'),
+        (${pendingUser}, ${SINGLE_TENANT_ORG_ID}, 'p9-sheet-pending', 'p9-sheet-pending@example.com', 'Pending Salary', 'agent'),
+        (${coveredUser}, ${SINGLE_TENANT_ORG_ID}, 'p9-sheet-covered', 'p9-sheet-covered@example.com', 'Covered Salary', 'agent')
+    `;
+    await sql`
+      insert into employee_finance_periods (
+        org_id, user_id, effective_from, monthly_gross, designation, created_by
+      ) values (
+        ${SINGLE_TENANT_ORG_ID}, ${coveredUser}, '2026-12-01', 45000, 'Real Estate Consultant', ${sheetAdmin}
+      )
+    `;
+    const db = createDb(runnerUrl!);
+    const result = await createApprovalService(db).calculateIncentives(
+      {
+        id: sheetAdmin,
+        role: "admin",
+        email: "p9-sheet-admin@example.com",
+        name: "Sheet Admin",
+        orgId: SINGLE_TENANT_ORG_ID,
+        isFirstLogin: false,
+      },
+      "2026-11",
+    );
+    const rows = await sql<{ user_id: string; total_payable: string }[]>`
+      select user_id, total_payable::text
+      from incentive_approvals
+      where month_key = '2026-11'
+        and user_id in (${pendingUser}, ${coveredUser}, ${sheetAdmin})
+    `;
+    expect(result.eligibleEmployees).toBe(0);
+    expect(rows.map((row) => row.user_id)).toEqual([coveredUser]);
+    expect(rows[0]?.total_payable).toBe("0.00");
   });
 });

@@ -3,10 +3,12 @@ import { and, eq } from "drizzle-orm";
 import { APPRAISAL_POLICY, appraisalResult } from "../lib/appraisalMath.js";
 import { SINGLE_TENANT_ORG_ID } from "../lib/constants.js";
 import type { Database } from "../lib/db.js";
-import { forbidden } from "../lib/errors.js";
+import { badRequest, forbidden } from "../lib/errors.js";
 import {
   type IncentivePerson,
+  appraisalInputDeal,
   dealsFor,
+  loadAppraisalCreditOwners,
   loadIncentiveDeals,
   loadIncentivePeople,
   loadOpeningDesignation,
@@ -21,6 +23,7 @@ import {
 import { parseQuarterKey, quarterKey, quarterStart } from "../lib/quarters.js";
 import type { AuthUser } from "../middleware/auth.js";
 import { createApprovalService } from "./approvalService.js";
+import { financeTablesReady, openEmployeeFinancePeriod } from "./financeWorkflowService.js";
 
 function teamIds(actor: AuthUser, profiles: IncentivePerson[]) {
   if (actor.role === "admin") return null;
@@ -160,6 +163,7 @@ export function createIncentiveService(db: Database) {
       const quarter = parseQuarterKey(quarterValue);
       const profiles = await loadIncentivePeople(db);
       const deals = await loadIncentiveDeals(db);
+      const creditOwners = await loadAppraisalCreditOwners(db);
       const allowed = teamIds(user, profiles);
       const subjects =
         user.role === "admin" && everyone
@@ -172,13 +176,9 @@ export function createIncentiveService(db: Database) {
           person.userId,
           quarterStart(quarter),
         );
-        const ownDeals = dealsFor(deals, person.userId, quarter).map((deal) => ({
-          agentId: person.userId,
-          status: deal.status,
-          invoiceStatus: deal.invoiceStatus,
-          sharePercent:
-            deal.shares.find((share) => share.userId === person.userId)?.sharePercent ?? 0,
-        }));
+        const ownDeals = dealsFor(deals, person.userId, quarter).map((deal) =>
+          appraisalInputDeal(deal, person.userId, creditOwners),
+        );
         const result = appraisalResult({
           agentId: person.userId,
           designation: openingDesignation,
@@ -209,9 +209,17 @@ export function createIncentiveService(db: Database) {
         band?: IncentiveBand | null;
         designation?: string | null;
         monthlyBasic?: number;
+        effectiveFrom?: string;
       },
     ) {
       if (actor.role !== "admin") throw forbidden("Only an admin can edit incentive profiles");
+      if (
+        input.monthlyBasic !== undefined &&
+        (await financeTablesReady(db)) &&
+        !input.effectiveFrom
+      ) {
+        throw badRequest("Effective date is required");
+      }
       const [current] = await db
         .select()
         .from(incentiveProfiles)
@@ -228,6 +236,18 @@ export function createIncentiveService(db: Database) {
       const monthlyBasic = Math.round(
         input.monthlyBasic === undefined ? num(current?.monthlyBasic) : input.monthlyBasic,
       );
+      if (
+        input.monthlyBasic !== undefined &&
+        input.effectiveFrom &&
+        (await financeTablesReady(db))
+      ) {
+        await openEmployeeFinancePeriod(db, actor, {
+          userId: input.userId,
+          effectiveFrom: input.effectiveFrom,
+          monthlyGross: monthlyBasic,
+          designation,
+        });
+      }
       await db
         .insert(incentiveProfiles)
         .values({

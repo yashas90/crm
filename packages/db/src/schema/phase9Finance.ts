@@ -14,12 +14,10 @@ import { organizations, transactionClosures } from "./index.js";
 import { salesBookings } from "./salesBookings.js";
 
 /**
- * Proposed by unapplied migration 0078. Not queried until that migration is approved.
- * Triggers in that SQL file enforce ledger, adjustment, period, and appraisal rules.
- * effective_to is exclusive. A null effective_to means the period is still open.
- * transaction_closures.collection_reconciled_at and booking_id are created by that
- * SQL only. They are not on the live closure model until the migration is applied,
- * because a select of the current model would otherwise ask for a missing column.
+ * Migration 0078. Triggers in that SQL file enforce ledger, adjustment, period,
+ * and appraisal rules. effective_to is exclusive. A null effective_to means the
+ * period is still open. transaction_closures.booking_id and
+ * collection_reconciled_at live on the closure model.
  */
 
 export const commissionCollections = pgTable(

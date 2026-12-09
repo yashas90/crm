@@ -9,7 +9,12 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import { SINGLE_TENANT_ORG_ID } from "./constants.js";
 import { sqlRows } from "./contactPool/sql.js";
 import type { Database } from "./db.js";
-import { type IncentiveBand, type IncentiveDeal, isIncentiveBand } from "./incentiveMath.js";
+import {
+  type IncentiveBand,
+  type IncentiveDeal,
+  isIncentiveBand,
+  shareOf,
+} from "./incentiveMath.js";
 import { type QuarterRef, dateInQuarter } from "./quarters.js";
 
 export function num(value: string | number | null | undefined) {
@@ -111,6 +116,31 @@ export async function loadIncentivePeople(db: Database): Promise<IncentivePerson
   return mapped;
 }
 
+export async function loadAppraisalCreditOwners(db: Database) {
+  const owners = new Map<string, string>();
+  if (!(await relationExists(db, "appraisal_sale_credits"))) return owners;
+  const rows = sqlRows(
+    await db.execute(sql`select booking_id, user_id from appraisal_sale_credits`),
+  );
+  for (const row of rows) owners.set(String(row.booking_id), String(row.user_id));
+  return owners;
+}
+
+export function appraisalInputDeal(
+  deal: IncentiveDeal,
+  agentId: string,
+  owners: Map<string, string>,
+) {
+  const owner = deal.bookingId ? owners.get(deal.bookingId) : undefined;
+  return {
+    agentId,
+    status: deal.status,
+    invoiceStatus: deal.invoiceStatus,
+    sharePercent: shareOf(deal, agentId),
+    ...(owner ? { bookingOwnerId: owner, credited: true as const } : {}),
+  };
+}
+
 export async function loadOpeningDesignation(db: Database, userId: string, day: string) {
   if (!(await relationExists(db, "employee_finance_periods"))) return null;
   const rows = sqlRows(
@@ -168,6 +198,7 @@ export async function loadIncentiveDeals(db: Database): Promise<IncentiveDeal[]>
         paid != null && paid > 0 && netRevenue > 0 ? Math.min(1, paid / netRevenue) : undefined,
       releaseBlocked: legacyCollected,
       convertible: row.convertible,
+      bookingId: row.bookingId,
       closedOn: row.dealClosureDate,
       productName: row.productName,
       shares: shares

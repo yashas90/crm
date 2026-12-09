@@ -19,6 +19,9 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
+import { salesBookings } from "./salesBookings.js";
+
+export { salesBookings };
 
 export const organizations = pgTable("organizations", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -2988,6 +2991,8 @@ export const transactionClosures = pgTable(
     invoiceStatus: text("invoice_status").notNull().default("not_raised"),
     netRevenue: numeric("net_revenue", { precision: 14, scale: 2 }).notNull().default("0"),
     convertible: boolean("convertible").notNull().default(false),
+    bookingId: uuid("booking_id").references(() => salesBookings.id, { onDelete: "restrict" }),
+    collectionReconciledAt: timestamp("collection_reconciled_at", { withTimezone: true }),
     primaryApplicant: text("primary_applicant"),
     clientMobile: text("client_mobile"),
     form: jsonb("form").$type<Record<string, unknown>>().notNull().default({}),
@@ -3010,6 +3015,10 @@ export const transactionClosures = pgTable(
       "transaction_closures_invoice_status_check",
       sql`${table.invoiceStatus} in ('not_raised', 'raised', 'collected')`,
     ),
+    check(
+      "transaction_closures_net_revenue_finite_check",
+      sql`${table.netRevenue} <> 'NaN'::numeric`,
+    ),
   ],
 );
 
@@ -3027,6 +3036,10 @@ export const transactionClosureShares = pgTable(
   (table) => [
     index("transaction_closure_shares_tcf_idx").on(table.tcfId),
     index("transaction_closure_shares_user_idx").on(table.userId),
+    check(
+      "transaction_closure_shares_percent_finite_check",
+      sql`${table.sharePercent} <> 'NaN'::numeric`,
+    ),
   ],
 );
 
@@ -3292,7 +3305,6 @@ export const leaderboardAnnouncements = pgTable(
   ],
 );
 
-export { salesBookings } from "./salesBookings.js";
 export {
   appraisalSaleCredits,
   commissionCollections,

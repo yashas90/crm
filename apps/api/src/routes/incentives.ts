@@ -2,11 +2,19 @@ import { Hono } from "hono";
 import { jsonOk } from "../lib/response.js";
 import { validate } from "../lib/validate.js";
 import {
+  adjustmentSchema,
+  appraisalCreditSchema,
   disburseSchema,
   incentiveProfileSchema,
   quarterQuerySchema,
+  teamPeriodSchema,
 } from "../lib/validators/transactionClosures.js";
 import type { AuthUser } from "../middleware/auth.js";
+import {
+  openTeamMembershipPeriod,
+  recordAppraisalCredit,
+  recordFinancialAdjustment,
+} from "../services/financeWorkflowService.js";
 import { createIncentiveService } from "../services/incentiveService.js";
 
 export const incentiveRoutes = new Hono();
@@ -43,6 +51,18 @@ incentiveRoutes.post("/disbursements", validate("json", disburseSchema), async (
   return jsonOk(c, data);
 });
 
+incentiveRoutes.post("/team-periods", validate("json", teamPeriodSchema), async (c) => {
+  const user = c.get("authUser") as AuthUser;
+  const data = await openTeamMembershipPeriod(c.get("db"), user, c.req.valid("json"));
+  return jsonOk(c, data, undefined, 201);
+});
+
+incentiveRoutes.post("/adjustments", validate("json", adjustmentSchema), async (c) => {
+  const user = c.get("authUser") as AuthUser;
+  const data = await recordFinancialAdjustment(c.get("db"), user, c.req.valid("json"));
+  return jsonOk(c, data, undefined, 201);
+});
+
 incentiveRoutes.put("/profiles", validate("json", incentiveProfileSchema), async (c) => {
   const user = c.get("authUser") as AuthUser;
   const data = await createIncentiveService(c.get("db")).saveProfile(user, c.req.valid("json"));
@@ -50,6 +70,12 @@ incentiveRoutes.put("/profiles", validate("json", incentiveProfileSchema), async
 });
 
 export const appraisalRoutes = new Hono();
+
+appraisalRoutes.post("/credits", validate("json", appraisalCreditSchema), async (c) => {
+  const user = c.get("authUser") as AuthUser;
+  const data = await recordAppraisalCredit(c.get("db"), user, c.req.valid("json"));
+  return jsonOk(c, data, undefined, 201);
+});
 
 appraisalRoutes.get("/policy", async (c) => {
   const user = c.get("authUser") as AuthUser;

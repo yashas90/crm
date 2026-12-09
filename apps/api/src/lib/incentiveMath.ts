@@ -59,6 +59,7 @@ export type IncentiveDeal = {
   /** Legacy collected rows stay recognized and unpaid until a proven installment exists. */
   releaseBlocked?: boolean;
   convertible: boolean;
+  bookingId?: string | null;
   closedOn?: string | null;
   productName?: string | null;
   shares: IncentiveShare[];
@@ -316,6 +317,7 @@ export type AgentPayout = {
     confirmNr: number;
     exclusive: boolean;
     invoiceStatus: InvoiceStatus;
+    releaseBlocked: boolean;
   }[];
 };
 
@@ -529,6 +531,7 @@ export function summarizeAgentIncentive(input: {
       confirmNr: MONEY(attributedNr(deal, input.agentId) * collectionFraction(deal)),
       exclusive: isExclusiveSelfDeal(deal, input.agentId),
       invoiceStatus: deal.invoiceStatus,
+      releaseBlocked: deal.releaseBlocked === true,
     })),
   };
 }

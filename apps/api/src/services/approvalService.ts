@@ -41,8 +41,10 @@ import { badRequest, conflict, forbidden } from "../lib/errors.js";
 import { excelWorkbook } from "../lib/excelSheet.js";
 import {
   type IncentivePerson,
+  appraisalInputDeal,
   dealsFor,
   dealsInMonth,
+  loadAppraisalCreditOwners,
   loadIncentiveDeals,
   loadIncentivePeople,
   loadOpeningDesignation,
@@ -287,6 +289,7 @@ export function createApprovalService(db: Database) {
     let totalPayout = 0;
     for (const person of people) {
       if (locked.has(person.userId)) continue;
+      if (payoutFor(person, people, monthDeals).salaryHistoryPending) continue;
       const values = incentiveValues(person, people, monthDeals);
       const payable = num(values.totalPayable);
       if (payable > 0) {
@@ -336,6 +339,7 @@ export function createApprovalService(db: Database) {
     const key = quarterKey(quarter);
     const people = await loadIncentivePeople(db);
     const deals = await loadIncentiveDeals(db);
+    const creditOwners = await loadAppraisalCreditOwners(db);
     const existing = await db
       .select({ userId: appraisalApprovals.userId, status: appraisalApprovals.status })
       .from(appraisalApprovals)
@@ -352,17 +356,13 @@ export function createApprovalService(db: Database) {
         person.userId,
         quarterStart(quarter),
       );
+      if (person.salaryPending || openingDesignation == null) continue;
       const result = appraisalResult({
         agentId: person.userId,
         designation: openingDesignation,
         openingDesignation,
         monthlyBasic: person.salaryPending ? 0 : person.monthlyBasic,
-        deals: own.map((deal) => ({
-          agentId: person.userId,
-          status: deal.status,
-          invoiceStatus: deal.invoiceStatus,
-          sharePercent: shareOf(deal, person.userId),
-        })),
+        deals: own.map((deal) => appraisalInputDeal(deal, person.userId, creditOwners)),
       });
       if (result.eligible) eligible += 1;
       const counted = own.filter(

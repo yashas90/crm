@@ -5,9 +5,11 @@ import { QuarterSwitcher } from "@/components/incentives/quarter-switcher";
 import {
   type AppraisalResult,
   useAppraisal,
+  useOpenTeamPeriod,
   useSaveIncentiveProfile,
 } from "@/hooks/use-incentives";
 import { useSession } from "@/hooks/use-session";
+import { useUsers } from "@/hooks/use-users";
 import { getErrorMessage } from "@/lib/errors";
 import { DESIGNATIONS, INCENTIVE_BANDS, currentQuarterKey, inr } from "@/lib/tcf-form";
 import { toast } from "@/lib/toast";
@@ -45,6 +47,7 @@ export function AppraisalPageContent() {
       {!canSeeAll && mine ? (
         <AgentResult result={mine} quarterName={query.data?.quarter.name ?? ""} />
       ) : null}
+      {isAdmin ? <TeamPeriodForm /> : null}
       {canSeeAll ? (
         <div className="overflow-x-auto rounded-lg border">
           <table className="min-w-full text-left text-sm">
@@ -54,6 +57,7 @@ export function AppraisalPageContent() {
                 <th className="px-3 py-2">Designation</th>
                 <th className="px-3 py-2">Band</th>
                 <th className="px-3 py-2">Monthly basic</th>
+                <th className="px-3 py-2">Effective from</th>
                 <th className="px-3 py-2">Sales</th>
                 <th className="px-3 py-2">Units</th>
                 <th className="px-3 py-2">Hike</th>
@@ -74,13 +78,12 @@ export function AppraisalPageContent() {
                     <td className="px-3 py-2">
                       {result.monthlyBasic == null ? "—" : inr(result.monthlyBasic)}
                     </td>
+                    <td className="px-3 py-2">—</td>
                     <td className="px-3 py-2">
-                      {result.countedSales}
-                      {result.minSales != null ? ` / ${result.minSales}` : ""}
+                      {countedLabel(result.countedSales, result.sharedPending, result.minSales)}
                     </td>
                     <td className="px-3 py-2">
-                      {result.countedUnits}
-                      {result.minUnits != null ? ` / ${result.minUnits}` : ""}
+                      {countedLabel(result.countedUnits, result.sharedPending, result.minUnits)}
                     </td>
                     <td className="px-3 py-2">
                       {result.mapped
@@ -151,6 +154,83 @@ function PolicyTable({
   );
 }
 
+function countedLabel(count: number, pending: number | undefined, target: number | null) {
+  const value = pending && count === 0 ? "Pending" : String(count);
+  return `${value}${target != null ? ` / ${target}` : ""}`;
+}
+
+function TeamPeriodForm() {
+  const users = useUsers(undefined, { enabled: true });
+  const save = useOpenTeamPeriod();
+  const [userId, setUserId] = useState("");
+  const [leaderUserId, setLeaderUserId] = useState("");
+  const [effectiveFrom, setEffectiveFrom] = useState("");
+  const people = users.data ?? [];
+  return (
+    <form
+      className="flex flex-wrap items-end gap-2 rounded-lg border p-3"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!userId || !leaderUserId || !effectiveFrom) {
+          toast.error("Choose both people and an effective date");
+          return;
+        }
+        save.mutate(
+          { userId, leaderUserId, effectiveFrom },
+          {
+            onSuccess: () => toast.success("Team membership recorded"),
+            onError: (error) => toast.error(getErrorMessage(error)),
+          },
+        );
+      }}
+    >
+      <label className="text-sm">
+        Employee
+        <select
+          className="mt-1 block h-9 rounded-md border bg-transparent px-2"
+          value={userId}
+          onChange={(event) => setUserId(event.target.value)}
+        >
+          <option value="">Select</option>
+          {people.map((person) => (
+            <option key={person.id} value={person.id}>
+              {person.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="text-sm">
+        Leader
+        <select
+          className="mt-1 block h-9 rounded-md border bg-transparent px-2"
+          value={leaderUserId}
+          onChange={(event) => setLeaderUserId(event.target.value)}
+        >
+          <option value="">Select</option>
+          {people.map((person) => (
+            <option key={person.id} value={person.id}>
+              {person.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="text-sm">
+        Effective from
+        <input
+          type="date"
+          required
+          className="mt-1 block h-9 rounded-md border bg-transparent px-2"
+          value={effectiveFrom}
+          onChange={(event) => setEffectiveFrom(event.target.value)}
+        />
+      </label>
+      <Button type="submit" variant="outline" disabled={save.isPending}>
+        Record membership
+      </Button>
+    </form>
+  );
+}
+
 function AgentResult({ result, quarterName }: { result: AppraisalResult; quarterName: string }) {
   return (
     <div className="grid gap-3 rounded-lg border p-4 md:grid-cols-3">
@@ -176,12 +256,12 @@ function AgentResult({ result, quarterName }: { result: AppraisalResult; quarter
       <p>
         <span className="text-slate-500">Counted sales</span>
         <br />
-        {result.countedSales} / {result.minSales ?? "—"}
+        {countedLabel(result.countedSales, result.sharedPending, result.minSales)}
       </p>
       <p>
         <span className="text-slate-500">Counted units</span>
         <br />
-        {result.countedUnits} / {result.minUnits ?? "—"}
+        {countedLabel(result.countedUnits, result.sharedPending, result.minUnits)}
       </p>
       <p>
         <span className="text-slate-500">10% hike</span>
@@ -205,7 +285,10 @@ function AdminResultRow({ result }: { result: AppraisalResult }) {
   const save = useSaveIncentiveProfile();
   const [designation, setDesignation] = useState(result.designation ?? "");
   const [band, setBand] = useState(result.band ?? "");
-  const [basic, setBasic] = useState<number | null>(result.monthlyBasic);
+  const [basic, setBasic] = useState<number | null>(
+    result.salaryHistoryPending ? null : result.monthlyBasic,
+  );
+  const [effectiveFrom, setEffectiveFrom] = useState("");
 
   return (
     <tr className="border-t">
@@ -242,12 +325,18 @@ function AdminResultRow({ result }: { result: AppraisalResult }) {
         <InrInput className="w-36" value={basic} onChange={setBasic} />
       </td>
       <td className="px-3 py-2">
-        {result.countedSales}
-        {result.minSales != null ? ` / ${result.minSales}` : ""}
+        <input
+          type="date"
+          className="h-9 rounded-md border bg-transparent px-2 text-sm"
+          value={effectiveFrom}
+          onChange={(event) => setEffectiveFrom(event.target.value)}
+        />
       </td>
       <td className="px-3 py-2">
-        {result.countedUnits}
-        {result.minUnits != null ? ` / ${result.minUnits}` : ""}
+        {countedLabel(result.countedSales, result.sharedPending, result.minSales)}
+      </td>
+      <td className="px-3 py-2">
+        {countedLabel(result.countedUnits, result.sharedPending, result.minUnits)}
       </td>
       <td className="px-3 py-2">
         {result.mapped
@@ -264,13 +353,18 @@ function AdminResultRow({ result }: { result: AppraisalResult }) {
             variant="outline"
             disabled={save.isPending}
             onClick={() => {
-              const monthlyBasic = basic ?? 0;
+              if (basic == null || !effectiveFrom) {
+                toast.error("Enter the monthly basic and the date it takes effect");
+                return;
+              }
+              const monthlyBasic = basic;
               save.mutate(
                 {
                   userId: result.userId,
                   designation: designation || null,
                   band: band || null,
                   monthlyBasic,
+                  effectiveFrom,
                 },
                 {
                   onSuccess: () => toast.success("Appraisal profile saved"),

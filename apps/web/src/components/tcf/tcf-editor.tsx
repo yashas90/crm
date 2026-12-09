@@ -74,6 +74,8 @@ export function TcfEditor({ record }: { record?: TcfDetail }) {
   );
   const [reason, setReason] = useState("");
   const [duplicateReason, setDuplicateReason] = useState("");
+  const [collectionAmount, setCollectionAmount] = useState("");
+  const [collectionDate, setCollectionDate] = useState("");
   const locked = record?.status === "pending_approval" || record?.status === "approved";
 
   useEffect(() => {
@@ -732,6 +734,52 @@ export function TcfEditor({ record }: { record?: TcfDetail }) {
             ))}
           </select>
         </Field>
+        {record && isAdmin && record.status === "approved" ? (
+          <div className="flex flex-col gap-2 md:col-span-2">
+            <span className="text-sm text-slate-500">Record installment</span>
+            <div className="flex flex-wrap items-center gap-2">
+              <Input
+                value={collectionAmount}
+                inputMode="decimal"
+                placeholder="Amount"
+                className="w-36"
+                onChange={(event) => setCollectionAmount(event.target.value)}
+              />
+              <Input
+                type="date"
+                value={collectionDate}
+                className="w-44"
+                onChange={(event) => setCollectionDate(event.target.value)}
+              />
+              <Button
+                type="button"
+                variant="outline"
+                disabled={mutations.collect.isPending}
+                onClick={() => {
+                  const amountRs = Number(collectionAmount);
+                  if (!Number.isFinite(amountRs) || amountRs <= 0 || !collectionDate) {
+                    toast.error("Enter an amount and collection date");
+                    return;
+                  }
+                  mutations.collect.mutate(
+                    {
+                      id: record.id,
+                      amountRs,
+                      collectedOn: collectionDate,
+                      idempotencyKey: `tcf-${record.id}-${collectionDate}-${amountRs}`,
+                    },
+                    {
+                      onSuccess: () => toast.success("Collection recorded"),
+                      onError: (error) => toast.error(getErrorMessage(error)),
+                    },
+                  );
+                }}
+              >
+                Record collection
+              </Button>
+            </div>
+          </div>
+        ) : null}
       </Section>
 
       <Section title="TCF share">

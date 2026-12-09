@@ -169,11 +169,39 @@ export const invoicePatchSchema = z.object({
   invoiceStatus: invoiceStatusSchema,
 });
 
+const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+
 export const incentiveProfileSchema = z.object({
   userId: z.string().uuid(),
   band: z.enum(["NE", "N0", "N1", "N2", "N3"]).nullable().optional(),
   designation: z.string().trim().max(120).nullable().optional(),
   monthlyBasic: z.coerce.number().min(0).optional(),
+  effectiveFrom: day.optional(),
+});
+
+export const collectionSchema = z.object({
+  amountRs: z.coerce.number().positive(),
+  collectedOn: day,
+  idempotencyKey: z.string().trim().min(1).max(128),
+});
+
+export const teamPeriodSchema = z.object({
+  userId: z.string().uuid(),
+  leaderUserId: z.string().uuid(),
+  effectiveFrom: day,
+});
+
+export const adjustmentSchema = z.object({
+  sourceTable: z.enum(["transaction_closures", "commission_collections", "incentive_approvals"]),
+  sourceId: z.string().uuid(),
+  amountRs: z.coerce.number().refine((value) => Number.isFinite(value) && value !== 0),
+  reason: z.string().trim().min(1).max(2000),
+  idempotencyKey: z.string().trim().min(1).max(128),
+});
+
+export const appraisalCreditSchema = z.object({
+  bookingId: z.string().uuid(),
+  quarterKey: z.string().regex(/^\d{4}-(JFM|AMJ|JAS|OND)$/),
 });
 
 export const disburseSchema = z.object({

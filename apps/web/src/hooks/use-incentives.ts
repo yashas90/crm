@@ -30,6 +30,7 @@ export type Payout = {
     confirmNr: number;
     exclusive: boolean;
     invoiceStatus: string;
+    releaseBlocked?: boolean;
   }[];
 };
 
@@ -115,6 +116,7 @@ export type AppraisalResult = {
   hikePercent: number;
   countedSales: number;
   countedUnits: number;
+  sharedPending?: number;
   eligible: boolean;
   hikeAmount: number | null;
   recommendedBasic: number | null;
@@ -149,12 +151,26 @@ export function useSaveIncentiveProfile() {
       band?: string | null;
       designation?: string | null;
       monthlyBasic?: number;
+      effectiveFrom?: string;
     }) => apiPut<{ ok: boolean }>("/api/incentives/profiles", body),
     onSuccess: () => {
       void client.invalidateQueries({ queryKey: ["appraisal"] });
       void client.invalidateQueries({ queryKey: ["incentive-me"] });
       void client.invalidateQueries({ queryKey: ["incentive-team"] });
       void client.invalidateQueries({ queryKey: ["incentive-disbursements"] });
+    },
+  });
+}
+
+export function useOpenTeamPeriod() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { userId: string; leaderUserId: string; effectiveFrom: string }) =>
+      apiPost<{ id: string }>("/api/incentives/team-periods", body),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: ["appraisal"] });
+      void client.invalidateQueries({ queryKey: ["incentive-me"] });
+      void client.invalidateQueries({ queryKey: ["incentive-team"] });
     },
   });
 }

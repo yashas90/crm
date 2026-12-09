@@ -433,7 +433,10 @@ describe("approved collection and adjustment rules", () => {
         }),
       ],
     });
+    expect(legacy.countedSelfNr).toBe(600_000);
+    expect(legacy.confirmSelfNr).toBe(0);
     expect(legacy.earned).toBe(0);
     expect(legacy.collectionEligible).toBe(0);
+    expect(legacy.deals[0]?.releaseBlocked).toBe(true);
   });
 });

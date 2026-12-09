@@ -75,6 +75,25 @@ export function useTcfMutations() {
         apiPost<TcfDetail>(`/api/transaction-closures/${id}/reject`, { reason }),
       onSuccess: (_data, vars) => refresh(vars.id),
     }),
+    collect: useMutation({
+      mutationFn: ({
+        id,
+        amountRs,
+        collectedOn,
+        idempotencyKey,
+      }: {
+        id: string;
+        amountRs: number;
+        collectedOn: string;
+        idempotencyKey: string;
+      }) =>
+        apiPost<{ id: string; replay: boolean }>(`/api/transaction-closures/${id}/collections`, {
+          amountRs,
+          collectedOn,
+          idempotencyKey,
+        }),
+      onSuccess: (_data, vars) => refresh(vars.id),
+    }),
     invoice: useMutation({
       mutationFn: ({ id, invoiceStatus }: { id: string; invoiceStatus: string }) =>
         apiPatch<TcfDetail>(`/api/transaction-closures/${id}/invoice`, { invoiceStatus }),

@@ -2,11 +2,13 @@ import { Hono } from "hono";
 import { jsonOk } from "../lib/response.js";
 import { validate } from "../lib/validate.js";
 import {
+  collectionSchema,
   invoicePatchSchema,
   listTcfQuerySchema,
   rejectTcfSchema,
 } from "../lib/validators/transactionClosures.js";
 import type { AuthUser } from "../middleware/auth.js";
+import { recordCollection } from "../services/commissionCollectionService.js";
 import { createTransactionClosureService } from "../services/transactionClosureService.js";
 
 export const transactionClosureRoutes = new Hono();
@@ -66,6 +68,18 @@ transactionClosureRoutes.post("/:id/reject", validate("json", rejectTcfSchema), 
     c.req.valid("json").reason,
   );
   return jsonOk(c, data);
+});
+
+transactionClosureRoutes.post("/:id/collections", validate("json", collectionSchema), async (c) => {
+  const user = c.get("authUser") as AuthUser;
+  const body = c.req.valid("json");
+  const data = await recordCollection(c.get("db"), user, {
+    tcfId: c.req.param("id"),
+    amountRs: body.amountRs,
+    collectedOn: body.collectedOn,
+    idempotencyKey: body.idempotencyKey,
+  });
+  return jsonOk(c, data, undefined, data.replay ? 200 : 201);
 });
 
 transactionClosureRoutes.patch("/:id/invoice", validate("json", invoicePatchSchema), async (c) => {

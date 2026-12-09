@@ -547,6 +547,13 @@
       "when": 1780632546765,
       "tag": "0077_sales_bookings",
       "breakpoints": true
+    },
+    {
+      "idx": 78,
+      "version": "7",
+      "when": 1780632546766,
+      "tag": "0078_commission_collections",
+      "breakpoints": true
     }
   ]
 }

@@ -132,7 +132,11 @@ export function IncentiveMine() {
                     <td className="px-3 py-2">{inr(deal.countedNr)}</td>
                     <td className="px-3 py-2">{inr(deal.confirmNr)}</td>
                     <td className="px-3 py-2">INR</td>
-                    <td className="px-3 py-2">{deal.invoiceStatus.replaceAll("_", " ")}</td>
+                    <td className="px-3 py-2">
+                      {deal.releaseBlocked
+                        ? "Historical recognition · new payout closed"
+                        : deal.invoiceStatus.replaceAll("_", " ")}
+                    </td>
                     <td className="px-3 py-2">{deal.exclusive ? "Exclusive" : "Shared"}</td>
                   </tr>
                 ))}
