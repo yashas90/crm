@@ -1,5 +1,11 @@
 -- Proposed migration 0077. Not journaled and not applied.
+-- D-P7-01 and D-P7-02 are approved. Exact SQL approval is still required.
 -- No historical booking is copied. Existing unit rows and booking PDFs stay unchanged.
+-- Zero sale value and zero booking amount are permitted. That matches nonnegative unit prices.
+-- Those amounts are property sale value, not recognized revenue.
+-- A unit_reference that equals project_units.unit_number is bound to that unit.
+-- Any other reference stays free text and is not treated as a unique physical unit.
+-- Lock order inside the guard: leads, projects, project_units, users by id, then sales_bookings.
 
 CREATE TABLE sales_bookings (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -15,41 +21,58 @@ CREATE TABLE sales_bookings (
   status text NOT NULL DEFAULT 'booked',
   remarks text,
   submission_key text NOT NULL,
-  created_by_user_id uuid,
+  created_by_user_id uuid NOT NULL,
   created_by_name text NOT NULL,
-  sales_owner_user_id uuid,
-  sales_owner_name text,
-  owner_state text NOT NULL,
+  sales_owner_user_id uuid NOT NULL,
+  sales_owner_name text NOT NULL,
   cancelled_at timestamptz,
   cancelled_by_user_id uuid,
   cancelled_by_name text,
   cancellation_reason text,
-  created_at timestamptz NOT NULL DEFAULT now(),
-  CONSTRAINT sales_bookings_status_check CHECK (status IN ('booked', 'sold', 'cancelled')),
-  CONSTRAINT sales_bookings_owner_state_check CHECK (owner_state IN ('snapshot', 'unavailable')),
-  CONSTRAINT sales_bookings_sale_value_check CHECK (sale_value_rs >= 0),
+  created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+  CONSTRAINT sales_bookings_status_check CHECK (
+    status IS NOT NULL AND status IN ('booked', 'sold', 'cancelled')
+  ),
+  CONSTRAINT sales_bookings_submission_key_check CHECK (
+    submission_key IS NOT NULL
+    AND btrim(submission_key) = submission_key
+    AND char_length(submission_key) BETWEEN 1 AND 128
+  ),
+  CONSTRAINT sales_bookings_names_check CHECK (
+    created_by_name IS NOT NULL
+    AND sales_owner_name IS NOT NULL
+    AND btrim(created_by_name) = created_by_name
+    AND btrim(sales_owner_name) = sales_owner_name
+    AND char_length(created_by_name) > 0
+    AND char_length(sales_owner_name) > 0
+  ),
+  CONSTRAINT sales_bookings_sale_value_check CHECK (
+    sale_value_rs IS NOT NULL AND sale_value_rs >= 0
+  ),
   CONSTRAINT sales_bookings_booking_amount_check CHECK (
     booking_amount_rs IS NULL OR booking_amount_rs >= 0
   ),
-  CONSTRAINT sales_bookings_owner_snapshot_check CHECK (
-    (
-      owner_state = 'snapshot'
-      AND sales_owner_user_id IS NOT NULL
-      AND sales_owner_name IS NOT NULL
-    )
-    OR (owner_state = 'unavailable' AND sales_owner_user_id IS NULL)
-  ),
   CONSTRAINT sales_bookings_cancel_check CHECK (
     (
-      status <> 'cancelled'
+      status IS NOT NULL
+      AND status <> 'cancelled'
       AND cancelled_at IS NULL
+      AND cancelled_by_user_id IS NULL
+      AND cancelled_by_name IS NULL
       AND cancellation_reason IS NULL
     )
     OR (
       status = 'cancelled'
+      AND created_at IS NOT NULL
       AND cancelled_at IS NOT NULL
+      AND cancelled_at >= created_at
+      AND cancelled_by_user_id IS NOT NULL
+      AND cancelled_by_name IS NOT NULL
+      AND btrim(cancelled_by_name) = cancelled_by_name
+      AND char_length(cancelled_by_name) > 0
       AND cancellation_reason IS NOT NULL
-      AND length(btrim(cancellation_reason)) > 0
+      AND btrim(cancellation_reason) = cancellation_reason
+      AND char_length(cancellation_reason) > 0
     )
   )
 );
@@ -61,20 +84,164 @@ CREATE UNIQUE INDEX sales_bookings_active_unit_uidx
   ON sales_bookings (unit_id)
   WHERE unit_id IS NOT NULL AND status IN ('booked', 'sold');
 --> statement-breakpoint
-CREATE UNIQUE INDEX sales_bookings_active_reference_uidx
-  ON sales_bookings (org_id, lead_id, project_id, unit_reference)
-  WHERE status IN ('booked', 'sold') AND unit_reference IS NOT NULL;
---> statement-breakpoint
 CREATE INDEX sales_bookings_owner_month_idx
   ON sales_bookings (org_id, sales_owner_user_id, booking_date)
-  WHERE status IN ('booked', 'sold') AND owner_state = 'snapshot';
+  WHERE status IN ('booked', 'sold');
 --> statement-breakpoint
 CREATE FUNCTION sales_bookings_guard() RETURNS trigger
 LANGUAGE plpgsql AS $$
+DECLARE
+  lead_org uuid;
+  lead_assignee uuid;
+  lead_deleted timestamptz;
+  project_org uuid;
+  project_deleted timestamptz;
+  matched_unit uuid;
+  unit_project uuid;
+  found_unit_number text;
+  owner_org uuid;
+  owner_name text;
+  creator_org uuid;
+  creator_name text;
+  actor_org uuid;
+  actor_name text;
+  first_user uuid;
+  second_user uuid;
+  existing sales_bookings%ROWTYPE;
 BEGIN
-  IF TG_OP = 'DELETE' THEN
+  IF TG_OP = 'DELETE' OR TG_OP = 'TRUNCATE' THEN
     RAISE EXCEPTION 'sales booking history cannot be deleted';
   END IF;
+
+  IF TG_OP = 'INSERT' THEN
+    IF NEW.status IS DISTINCT FROM 'booked' THEN
+      RAISE EXCEPTION 'cancelled sales booking cannot be inserted';
+    END IF;
+    NEW.unit_reference := nullif(btrim(NEW.unit_reference), '');
+    NEW.configuration := nullif(btrim(NEW.configuration), '');
+
+    SELECT org_id, assigned_to, deleted_at
+      INTO lead_org, lead_assignee, lead_deleted
+      FROM leads
+      WHERE id = NEW.lead_id
+      FOR UPDATE;
+    IF NOT FOUND THEN
+      RAISE EXCEPTION 'lead not found';
+    END IF;
+    IF lead_deleted IS NOT NULL OR lead_org IS DISTINCT FROM NEW.org_id THEN
+      RAISE EXCEPTION 'lead is outside this organization';
+    END IF;
+    IF lead_assignee IS NULL THEN
+      RAISE EXCEPTION 'lead has no assigned sales executive';
+    END IF;
+    IF NEW.sales_owner_user_id IS DISTINCT FROM lead_assignee THEN
+      RAISE EXCEPTION 'sales owner must be the lead assignee';
+    END IF;
+
+    SELECT org_id, deleted_at
+      INTO project_org, project_deleted
+      FROM projects
+      WHERE id = NEW.project_id
+      FOR UPDATE;
+    IF NOT FOUND OR project_deleted IS NOT NULL OR project_org IS DISTINCT FROM NEW.org_id THEN
+      RAISE EXCEPTION 'project is outside this organization';
+    END IF;
+
+    IF NEW.unit_reference IS NOT NULL THEN
+      SELECT project_units.id INTO matched_unit
+        FROM project_units
+        WHERE project_units.project_id = NEW.project_id
+          AND project_units.unit_number = NEW.unit_reference
+        FOR UPDATE;
+      IF FOUND THEN
+        IF NEW.unit_id IS NOT NULL AND NEW.unit_id IS DISTINCT FROM matched_unit THEN
+          RAISE EXCEPTION 'unit reference does not match the selected unit';
+        END IF;
+        NEW.unit_id := matched_unit;
+      END IF;
+    END IF;
+
+    IF NEW.unit_id IS NOT NULL THEN
+      SELECT project_units.project_id, project_units.unit_number
+        INTO unit_project, found_unit_number
+        FROM project_units
+        WHERE project_units.id = NEW.unit_id
+        FOR UPDATE;
+      IF NOT FOUND OR unit_project IS DISTINCT FROM NEW.project_id THEN
+        RAISE EXCEPTION 'unit is outside this project';
+      END IF;
+      IF NEW.unit_reference IS NOT NULL AND NEW.unit_reference IS DISTINCT FROM found_unit_number THEN
+        RAISE EXCEPTION 'unit reference does not match the selected unit';
+      END IF;
+    END IF;
+
+    IF NEW.created_by_user_id = NEW.sales_owner_user_id THEN
+      first_user := NEW.sales_owner_user_id;
+      second_user := NULL;
+    ELSIF NEW.created_by_user_id < NEW.sales_owner_user_id THEN
+      first_user := NEW.created_by_user_id;
+      second_user := NEW.sales_owner_user_id;
+    ELSE
+      first_user := NEW.sales_owner_user_id;
+      second_user := NEW.created_by_user_id;
+    END IF;
+
+    SELECT org_id, name INTO owner_org, owner_name
+      FROM users WHERE id = first_user FOR UPDATE;
+    IF second_user IS NOT NULL THEN
+      IF second_user = NEW.sales_owner_user_id THEN
+        SELECT org_id, name INTO owner_org, owner_name
+          FROM users WHERE id = second_user FOR UPDATE;
+        SELECT org_id, name INTO creator_org, creator_name
+          FROM users WHERE id = first_user;
+      ELSE
+        SELECT org_id, name INTO creator_org, creator_name
+          FROM users WHERE id = second_user FOR UPDATE;
+        SELECT org_id, name INTO owner_org, owner_name
+          FROM users WHERE id = first_user;
+      END IF;
+    ELSE
+      creator_org := owner_org;
+      creator_name := owner_name;
+    END IF;
+
+    IF owner_org IS DISTINCT FROM NEW.org_id
+      OR owner_name IS NULL
+      OR char_length(btrim(owner_name)) = 0 THEN
+      RAISE EXCEPTION 'sales owner is not an employee of this organization';
+    END IF;
+    IF creator_org IS DISTINCT FROM NEW.org_id
+      OR creator_name IS NULL
+      OR char_length(btrim(creator_name)) = 0 THEN
+      RAISE EXCEPTION 'creator is not an employee of this organization';
+    END IF;
+    NEW.sales_owner_name := btrim(owner_name);
+    NEW.created_by_name := btrim(creator_name);
+    NEW.created_at := clock_timestamp();
+
+    SELECT * INTO existing
+      FROM sales_bookings
+      WHERE org_id = NEW.org_id AND submission_key = NEW.submission_key
+      FOR UPDATE;
+    IF FOUND THEN
+      IF existing.lead_id = NEW.lead_id
+        AND existing.project_id = NEW.project_id
+        AND existing.unit_id IS NOT DISTINCT FROM NEW.unit_id
+        AND existing.unit_reference IS NOT DISTINCT FROM NEW.unit_reference
+        AND existing.configuration IS NOT DISTINCT FROM NEW.configuration
+        AND existing.booking_date = NEW.booking_date
+        AND existing.sale_value_rs = NEW.sale_value_rs
+        AND existing.booking_amount_rs IS NOT DISTINCT FROM NEW.booking_amount_rs
+        AND existing.sales_owner_user_id = NEW.sales_owner_user_id
+        AND existing.created_by_user_id = NEW.created_by_user_id
+      THEN
+        RAISE EXCEPTION 'sales booking submission replay';
+      END IF;
+      RAISE EXCEPTION 'sales booking submission conflict';
+    END IF;
+    RETURN NEW;
+  END IF;
+
   IF NEW.org_id IS DISTINCT FROM OLD.org_id
     OR NEW.lead_id IS DISTINCT FROM OLD.lead_id
     OR NEW.project_id IS DISTINCT FROM OLD.project_id
@@ -89,18 +256,41 @@ BEGIN
     OR NEW.created_by_name IS DISTINCT FROM OLD.created_by_name
     OR NEW.sales_owner_user_id IS DISTINCT FROM OLD.sales_owner_user_id
     OR NEW.sales_owner_name IS DISTINCT FROM OLD.sales_owner_name
-    OR NEW.owner_state IS DISTINCT FROM OLD.owner_state
     OR NEW.created_at IS DISTINCT FROM OLD.created_at
     OR NEW.id IS DISTINCT FROM OLD.id
   THEN
     RAISE EXCEPTION 'sales booking attribution is immutable';
   END IF;
-  IF OLD.status = 'cancelled' AND NEW.status IS DISTINCT FROM OLD.status THEN
-    RAISE EXCEPTION 'cancelled sales booking cannot be reopened';
-  END IF;
-  IF OLD.status = 'sold' AND NEW.status = 'booked' THEN
+
+  IF NEW.status IS DISTINCT FROM OLD.status AND NOT (
+    (OLD.status = 'booked' AND NEW.status IN ('sold', 'cancelled'))
+    OR (OLD.status = 'sold' AND NEW.status = 'cancelled')
+  ) THEN
+    IF OLD.status = 'cancelled' THEN
+      RAISE EXCEPTION 'cancelled sales booking cannot be reopened';
+    END IF;
     RAISE EXCEPTION 'sold sales booking cannot return to booked';
   END IF;
+
+  IF NEW.status = 'cancelled' AND OLD.status <> 'cancelled' THEN
+    IF NEW.cancellation_reason IS NULL OR char_length(btrim(NEW.cancellation_reason)) = 0 THEN
+      RAISE EXCEPTION 'cancellation reason is required';
+    END IF;
+    IF NEW.cancelled_by_user_id IS NULL THEN
+      RAISE EXCEPTION 'cancellation actor is required';
+    END IF;
+    SELECT org_id, name INTO actor_org, actor_name
+      FROM users WHERE id = NEW.cancelled_by_user_id FOR UPDATE;
+    IF actor_org IS DISTINCT FROM NEW.org_id
+      OR actor_name IS NULL
+      OR char_length(btrim(actor_name)) = 0 THEN
+      RAISE EXCEPTION 'cancellation actor is outside this organization';
+    END IF;
+    NEW.cancellation_reason := btrim(NEW.cancellation_reason);
+    NEW.cancelled_by_name := btrim(actor_name);
+    NEW.cancelled_at := clock_timestamp();
+  END IF;
+
   IF OLD.status = 'cancelled' AND (
     NEW.cancelled_at IS DISTINCT FROM OLD.cancelled_at
     OR NEW.cancelled_by_user_id IS DISTINCT FROM OLD.cancelled_by_user_id
@@ -114,5 +304,9 @@ END;
 $$;
 --> statement-breakpoint
 CREATE TRIGGER sales_bookings_guard
-  BEFORE UPDATE OR DELETE ON sales_bookings
+  BEFORE INSERT OR UPDATE OR DELETE ON sales_bookings
   FOR EACH ROW EXECUTE FUNCTION sales_bookings_guard();
+--> statement-breakpoint
+CREATE TRIGGER sales_bookings_truncate
+  BEFORE TRUNCATE ON sales_bookings
+  FOR EACH STATEMENT EXECUTE FUNCTION sales_bookings_guard();

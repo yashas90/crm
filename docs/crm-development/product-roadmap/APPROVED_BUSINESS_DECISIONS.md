@@ -94,3 +94,12 @@ Unresolved, and not given a rule here: mixed regular and convertible allocation 
 Management cancelled the comprehensive project-management expansion. Phase 5 keeps developer name and project name on the existing `projects` table. One developer name can appear on many projects. Create and edit stay limited to admin and manager. Sales executives can view the permitted list. Active and inactive stay the existing availability flag.
 
 The simple create form sends the existing residential project type because that column is required and has no database default. Status stays the existing default, `new`, until someone changes it in the retained project details. No developer profile, contact book, phase, tower, inventory, pricing, payment plan, offer, document, comparison, or analytics work is part of this phase. Existing project rows, ids, lead links, visits, bookings, and commission agreements stay in place. Renaming a developer does not merge two existing names.
+
+## Phase 7 booking attribution
+
+Approved on 2026-12-09. The SQL file is not approved to run.
+
+| ID | Approved rule |
+|----|----------------|
+| D-P7-01 | The sales owner is the lead assignee at the authorized booking commit. That identity is immutable. An unassigned lead must be assigned by an authorized user before the booking can be confirmed. Reassignment and employee deletion do not change the stored owner. The user id has no foreign key, and the owner name is stored with it |
+| D-P7-02 | Cancellation removes the booking from confirmed achievement in its original booking month. The booking row stays. Cancellation does not reverse TCF, incentive, or collected-revenue records |
