@@ -6,7 +6,7 @@ import { useOpenTaskCount } from "@/hooks/use-tasks";
 import { apiGet } from "@/lib/apiClient";
 import { CALLING_QUEUE_QUERY } from "@/lib/callingQueueList";
 import { LeadsStack } from "@/navigation/LeadsStack";
-import { ScrollableTabBar } from "@/navigation/ScrollableTabBar";
+import { PrimaryTabBar } from "@/navigation/PrimaryTabBar";
 import { ScreenSuspense, lazyNamed } from "@/navigation/lazyScreen";
 import type { MainTabParamList } from "@/navigation/types";
 import { HomeScreen } from "@/screens/HomeScreen";
@@ -104,10 +104,11 @@ export function MainTabs({ onLogout }: MainTabsProps) {
         initialRouteName="HomeTab"
         // React Navigation calls `tabBar` inside SafeAreaInsetsContext.Consumer.
         // Passing the component function directly runs its hooks outside a component.
-        tabBar={(props) => <ScrollableTabBar {...props} />}
+        tabBar={(props) => <PrimaryTabBar {...props} />}
         screenOptions={{
           headerShown: false,
           lazy: true,
+          tabBarHideOnKeyboard: true,
         }}
       >
         <Tab.Screen

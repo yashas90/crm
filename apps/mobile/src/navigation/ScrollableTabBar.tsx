@@ -21,8 +21,8 @@ import {
  * Inactive labels on the dark bar. Active tabs use a filled primary chip
  * because raw primary on #1e293b is too dim to read.
  */
-const TAB_INACTIVE = "#cbd5e1";
-const TAB_ACTIVE = "#ffffff";
+const TAB_INACTIVE = "#5C6B7A";
+const TAB_ACTIVE = "#FFFFFF";
 const ICON_SIZE = 26;
 
 /**

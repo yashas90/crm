@@ -49,7 +49,10 @@ if (!contents.includes('entryFile = new File(projectRoot, "index.js")')) {
 
 const envHook = `
 // --- PropNinja monorepo: Expo bundle env for local Gradle builds ---
-def expoApiUrl = findProperty("EXPO_PUBLIC_API_URL") ?: "https://crm-production-e81d.up.railway.app"
+def expoApiUrl = findProperty("EXPO_PUBLIC_API_URL")
+if (!expoApiUrl) {
+    throw new GradleException("EXPO_PUBLIC_API_URL must be set explicitly. Refusing to embed the production API.")
+}
 tasks.withType(Exec).configureEach { task ->
     if (task.name.contains("createBundle")) {
         task.workingDir = file(projectRoot)
@@ -108,7 +111,6 @@ const gradleProps = path.join(root, "android", "gradle.properties");
 let props = fs.readFileSync(gradleProps, "utf8");
 
 const required = {
-  EXPO_PUBLIC_API_URL: "https://crm-production-e81d.up.railway.app",
   EXPO_NO_METRO_WORKSPACE_ROOT: "1",
 };
 

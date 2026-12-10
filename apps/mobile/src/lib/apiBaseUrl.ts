@@ -83,36 +83,23 @@ function isLocalDevHost(): boolean {
   return Constants.isDevice === false;
 }
 
+const EXPLICIT_API_URL_REQUIRED =
+  "EXPO_PUBLIC_API_URL must be set explicitly. Refusing implicit production API fallback.";
+
 /**
- * Dev base URL when no EXPO_PUBLIC_API_URL is set:
- * - Expo Go / emulator → localhost bridge
- * - Physical sideloaded APK → production API
+ * Dev base URL when no EXPO_PUBLIC_API_URL is set.
+ * Expo Go and emulators may use the local bridge. Every other build must name its API.
  */
-function resolveDevApiBaseUrl(): string {
-  const explicit = configuredApiUrl();
-  if (explicit) return explicit;
-
-  // Standalone / bare installs (including debug APKs shared with agents) always
-  // talk to production unless EXPO_PUBLIC_API_URL was baked in at bundle time.
-  if (!isLocalDevHost()) {
-    return PRODUCTION_API_URL;
-  }
-
+function resolveLocalDevApiBaseUrl(): string {
   if (Platform.OS === "android") {
     return `http://10.0.2.2:${DEV_API_PORT}`;
   }
-
   return `http://localhost:${DEV_API_PORT}`;
-}
-
-function resolveReleaseApiBaseUrl(): string {
-  return configuredApiUrl() ?? PRODUCTION_API_URL;
 }
 
 /**
  * Resolved API origin for the current build.
- * - Prefer EXPO_PUBLIC_API_URL / expo.extra.apiUrl when present (baked into APKs)
- * - Never use emulator localhost for sideloaded physical-device APKs
+ * An explicit EXPO_PUBLIC_API_URL or expo.extra.apiUrl is required outside Expo Go and emulators.
  */
 export function getApiBaseUrl(): string {
   const explicit = configuredApiUrl();
@@ -121,11 +108,9 @@ export function getApiBaseUrl(): string {
     return explicit;
   }
 
-  if (__DEV__) {
-    const resolved = resolveDevApiBaseUrl();
-    assertDevApiIsolation(resolved);
-    return resolved;
+  if (__DEV__ && isLocalDevHost()) {
+    return resolveLocalDevApiBaseUrl();
   }
 
-  return resolveReleaseApiBaseUrl();
+  throw new Error(EXPLICIT_API_URL_REQUIRED);
 }

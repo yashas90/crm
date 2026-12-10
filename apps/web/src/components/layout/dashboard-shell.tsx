@@ -30,6 +30,21 @@ function DashboardErrorFallback({ error, resetErrorBoundary }: FallbackProps) {
 export function DashboardShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+
+  useEffect(() => {
+    if (window.localStorage.getItem("propninja.sidebar.collapsed") === "1") {
+      setSidebarCollapsed(true);
+    }
+  }, []);
+
+  function toggleSidebarCollapsed() {
+    setSidebarCollapsed((current) => {
+      const next = !current;
+      window.localStorage.setItem("propninja.sidebar.collapsed", next ? "1" : "0");
+      return next;
+    });
+  }
   useNotificationSound();
 
   useEffect(() => {
@@ -41,17 +56,17 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
   }, [router]);
 
   return (
-    <div className="relative min-h-screen bg-[#F4F7FB] text-slate-900 transition-all duration-300 dark:bg-[#0f172a] dark:text-slate-100">
-      <div className="absolute inset-0 z-0 hidden dark:block pointer-events-none">
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_left,_rgba(99,102,241,0.08)_0%,_transparent_60%)]" />
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_bottom_right,_rgba(139,92,246,0.06)_0%,_transparent_60%)]" />
-      </div>
-
+    <div className="relative min-h-screen bg-background text-foreground transition-all duration-300">
       <div className="relative z-10">
         <FirstLoginModal />
         <CommandPalette />
-        <Sidebar mobileOpen={sidebarOpen} onMobileClose={() => setSidebarOpen(false)} />
-        <div className="md:pl-64">
+        <Sidebar
+          mobileOpen={sidebarOpen}
+          onMobileClose={() => setSidebarOpen(false)}
+          collapsed={sidebarCollapsed}
+          onToggleCollapsed={toggleSidebarCollapsed}
+        />
+        <div className={sidebarCollapsed ? "md:pl-[72px]" : "md:pl-64"}>
           <Topbar onMenuClick={() => setSidebarOpen(true)} />
           <StaleDataBanner />
           <main className="p-4 md:p-6 lg:p-8">

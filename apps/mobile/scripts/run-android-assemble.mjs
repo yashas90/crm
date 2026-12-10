@@ -12,12 +12,19 @@ const androidRoot = path.join(mobileRoot, "android");
 const isWin = process.platform === "win32";
 const gradlew = path.join(androidRoot, isWin ? "gradlew.bat" : "gradlew");
 
+const explicitApiUrl = process.env.EXPO_PUBLIC_API_URL?.trim();
+if (!explicitApiUrl) {
+  console.error(
+    "EXPO_PUBLIC_API_URL must be set explicitly. Refusing to embed the production API.",
+  );
+  process.exit(1);
+}
+
 const env = {
   ...process.env,
   EXPO_NO_METRO_WORKSPACE_ROOT: "1",
   NODE_ENV: "production",
-  EXPO_PUBLIC_API_URL:
-    process.env.EXPO_PUBLIC_API_URL ?? "https://crm-production-e81d.up.railway.app",
+  EXPO_PUBLIC_API_URL: explicitApiUrl,
   NODE_OPTIONS: process.env.NODE_OPTIONS ?? "--max-old-space-size=8192",
   // Keep Metro lean while Gradle is also running (avoids JS heap OOM on 16GB machines).
   METRO_MAX_WORKERS: process.env.METRO_MAX_WORKERS ?? "1",

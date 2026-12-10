@@ -3,9 +3,6 @@ import type { ConfigContext, ExpoConfig } from "expo/config";
 const BUNDLE_ID = "com.propninja.crm";
 const EAS_PROJECT_ID = "fe2ff218-2069-40bb-ab90-e694a50777e2";
 const EXPO_OWNER = "propninjacrm";
-/** Production API — also set in eas.json preview/production env for release builds. */
-const PRODUCTION_API_URL = "https://crm-production-e81d.up.railway.app";
-
 export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
   name: "PropNinja",
@@ -104,7 +101,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     eas: {
       projectId: process.env.EAS_PROJECT_ID ?? EAS_PROJECT_ID,
     },
-    apiUrl: process.env.EXPO_PUBLIC_API_URL ?? PRODUCTION_API_URL,
+    apiUrl: process.env.EXPO_PUBLIC_API_URL?.trim().replace(/\/$/, "") || undefined,
     privacyPolicyUrl:
       process.env.EXPO_PUBLIC_PRIVACY_POLICY_URL ?? "https://www.ninjamarketing.in/privacy",
   },

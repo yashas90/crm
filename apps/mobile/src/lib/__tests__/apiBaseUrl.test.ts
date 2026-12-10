@@ -48,6 +48,7 @@ describe("getApiBaseUrl", () => {
     for (const key of ENV_KEYS) {
       savedEnv[key] = process.env[key];
     }
+    Reflect.deleteProperty(process.env, "EXPO_PUBLIC_API_URL");
   });
 
   afterEach(() => {
@@ -70,10 +71,26 @@ describe("getApiBaseUrl", () => {
     expect(() => getApiBaseUrl()).toThrow(/automated tests/);
   });
 
+  it("requires an explicit API URL outside Expo Go and emulators", () => {
+    setDev(false);
+    Reflect.deleteProperty(process.env, "EXPO_PUBLIC_API_URL");
+    const constants = jest.requireMock("expo-constants").default as {
+      expoConfig: { extra: { apiUrl?: string } };
+    };
+    constants.expoConfig.extra.apiUrl = "";
+    expect(() => getApiBaseUrl()).toThrow(/explicit/i);
+    constants.expoConfig.extra.apiUrl = "https://crm-production-e81d.up.railway.app";
+  });
+
   it("allows isolated non-production API URLs in tests", () => {
     setDev(false);
-    process.env.EXPO_PUBLIC_API_URL = "http://10.0.2.2:3001";
+    const constants = jest.requireMock("expo-constants").default as {
+      expoConfig: { extra: { apiUrl?: string } };
+    };
+    const previous = constants.expoConfig.extra.apiUrl;
+    constants.expoConfig.extra.apiUrl = "http://10.0.2.2:3001";
     expect(getApiBaseUrl()).toBe("http://10.0.2.2:3001");
+    constants.expoConfig.extra.apiUrl = previous;
   });
 });
 
@@ -84,6 +101,7 @@ describe("isProductionApiUrl / assertDevApiIsolation", () => {
     for (const key of ENV_KEYS) {
       savedEnv[key] = process.env[key];
     }
+    Reflect.deleteProperty(process.env, "EXPO_PUBLIC_API_URL");
   });
 
   afterEach(() => {

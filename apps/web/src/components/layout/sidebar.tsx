@@ -25,6 +25,7 @@ import {
   MapPin,
   Megaphone,
   MessageCircle,
+  PanelLeft,
   Phone,
   Radio,
   Settings,
@@ -213,6 +214,70 @@ function isNavItemActive(pathname: string, href: string, items: NavItem[]): bool
   return !longerMatch;
 }
 
+const NAV_GROUPS: { label: string; hrefs: string[] }[] = [
+  {
+    label: "Work",
+    hrefs: ["/", "/workspace", "/leads", "/pipeline", "/tasks", "/sla"],
+  },
+  {
+    label: "Field",
+    hrefs: ["/site-visits", "/projects", "/developers", "/bookings", "/documents"],
+  },
+  {
+    label: "Calling",
+    hrefs: [
+      "/calling-data",
+      "/reports/calls",
+      "/locations",
+      "/locations/health",
+      "/locations/alerts",
+      "/settings/escalations",
+    ],
+  },
+  {
+    label: "Finance",
+    hrefs: [
+      "/tcf",
+      "/incentives",
+      "/incentives/team",
+      "/approvals",
+      "/incentives/disbursement",
+      "/appraisals",
+    ],
+  },
+  {
+    label: "Performance",
+    hrefs: [
+      "/leaderboard",
+      "/performance",
+      "/analytics",
+      "/command-centre",
+      "/reports",
+      "/reports/revenue",
+      "/reports/sources",
+    ],
+  },
+  { label: "People", hrefs: ["/users", "/whatsapp"] },
+  {
+    label: "System",
+    hrefs: ["/settings/meta", "/settings/meta/live", "/settings/security", "/settings"],
+  },
+];
+
+function groupVisibleItems(items: NavItem[]) {
+  const used = new Set<string>();
+  const groups = NAV_GROUPS.map((group) => {
+    const entries = group.hrefs
+      .map((href) => items.find((item) => item.href === href))
+      .filter((item): item is NavItem => item !== undefined);
+    for (const entry of entries) used.add(entry.href);
+    return { label: group.label, entries };
+  }).filter((group) => group.entries.length > 0);
+  const rest = items.filter((item) => !used.has(item.href));
+  if (rest.length > 0) groups.push({ label: "More", entries: rest });
+  return groups;
+}
+
 const roleColors: Record<string, string> = {
   admin: "bg-rose-100 text-rose-700 dark:bg-rose-500/20 dark:text-rose-400",
   manager: "bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-400",
@@ -224,9 +289,16 @@ const DEFAULT_NAV = navItems.filter((item) => item.roles.includes("agent"));
 type SidebarProps = {
   mobileOpen?: boolean;
   onMobileClose?: () => void;
+  collapsed?: boolean;
+  onToggleCollapsed?: () => void;
 };
 
-export function Sidebar({ mobileOpen = false, onMobileClose }: SidebarProps) {
+export function Sidebar({
+  mobileOpen = false,
+  onMobileClose,
+  collapsed = false,
+  onToggleCollapsed,
+}: SidebarProps) {
   const pathname = usePathname();
   const { session, ready } = useSession();
   const role = roleFromSession(session?.role);
@@ -261,78 +333,115 @@ export function Sidebar({ mobileOpen = false, onMobileClose }: SidebarProps) {
       ) : null}
       <aside
         className={cn(
-          "fixed inset-y-0 left-0 z-50 flex w-64 flex-col border-r border-slate-200/50 bg-white/90 shadow-[1px_0_24px_0_rgba(0,0,0,0.06)] backdrop-blur-xl transition-transform duration-300 dark:border-slate-700/60 dark:bg-[#0f172a] dark:shadow-[1px_0_32px_0_rgba(0,0,0,0.4)]",
+          "fixed inset-y-0 left-0 z-50 flex w-64 flex-col border-r border-white/10 bg-[var(--sidebar)] text-[var(--sidebar-foreground)] shadow-[1px_0_24px_0_rgba(0,0,0,0.18)] transition-all duration-300",
+          collapsed && "md:w-[72px]",
           mobileOpen ? "translate-x-0" : "-translate-x-full",
           "md:translate-x-0",
         )}
       >
-        <div className="border-b border-slate-200/80 px-5 py-5 dark:border-slate-700/60">
-          <AppLogo />
-          <p className="mt-2 text-xs font-medium text-slate-400 dark:text-slate-500">
-            Real estate CRM
-          </p>
+        <div
+          className={cn(
+            "flex items-start justify-between gap-2 border-b border-white/10 px-4 py-4",
+            collapsed && "md:px-3",
+          )}
+        >
+          <div className="min-w-0">
+            <div className={cn(collapsed && "md:[&_span]:hidden")}>
+              <AppLogo tone="inverse" />
+            </div>
+            <p className={cn("mt-2 text-xs font-medium text-white/50", collapsed && "md:hidden")}>
+              Real estate CRM
+            </p>
+          </div>
+          <button
+            type="button"
+            className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-lg text-white/70 hover:bg-white/10 hover:text-white md:flex"
+            aria-label={collapsed ? "Expand navigation" : "Collapse navigation"}
+            aria-pressed={collapsed}
+            onClick={onToggleCollapsed}
+          >
+            <PanelLeft className="h-4 w-4" />
+          </button>
         </div>
 
-        <nav className="flex-1 overflow-y-auto px-3 py-3">
-          <div className="flex flex-col gap-0.5">
-            {visibleItems.map(({ href, label, icon: Icon }) => {
-              const active = isNavItemActive(pathname, href, visibleItems);
-
-              return (
-                <Link
-                  key={href}
-                  href={href}
-                  onClick={onMobileClose}
-                  className={cn(
-                    "group relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-all duration-200",
-                    active
-                      ? "bg-gradient-to-r from-[#204060]/[0.12] via-[#204060]/[0.07] to-transparent text-[#204060] shadow-[inset_0_0_0_1px_rgba(32,64,96,0.1)] dark:from-indigo-500/20 dark:via-indigo-500/10 dark:to-transparent dark:text-indigo-300 dark:shadow-[inset_0_0_0_1px_rgba(99,102,241,0.2)]"
-                      : "text-slate-500 hover:bg-slate-100/70 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-slate-700/50 dark:hover:text-slate-100",
-                  )}
-                >
-                  {active && (
-                    <span className="absolute inset-y-1.5 left-0 w-0.5 rounded-full bg-[#204060] dark:bg-indigo-400" />
-                  )}
-                  <Icon
-                    className={cn(
-                      "h-4 w-4 shrink-0 transition-all duration-200",
-                      active
-                        ? "scale-110 text-[#204060] dark:text-indigo-400"
-                        : "text-slate-400 group-hover:scale-105 group-hover:text-slate-600 dark:group-hover:text-slate-200",
-                    )}
-                  />
-                  <span className="truncate">{label}</span>
-                  {href === "/leaderboard" && rankImproved ? (
-                    <span
-                      className="ml-auto h-2 w-2 rounded-full bg-emerald-500"
-                      title="Rank improved"
-                    />
-                  ) : null}
-                  {href === "/whatsapp" && unreadCount > 0 ? (
-                    <span className="ml-auto rounded-full bg-[#C02020] px-1.5 py-0.5 text-[10px] font-bold text-white">
-                      {unreadCount > 99 ? "99+" : unreadCount}
-                    </span>
-                  ) : null}
-                </Link>
-              );
-            })}
-          </div>
+        <nav className="flex-1 overflow-y-auto px-3 py-3" aria-label="Primary">
+          {groupVisibleItems(visibleItems).map((group) => (
+            <div key={group.label} className="mb-2">
+              <p
+                className={cn(
+                  "px-3 pb-1 pt-3 text-[10px] font-semibold uppercase tracking-[0.14em] text-white/40",
+                  collapsed && "md:sr-only",
+                )}
+              >
+                {group.label}
+              </p>
+              <div className="flex flex-col gap-0.5">
+                {group.entries.map(({ href, label, icon: Icon }) => {
+                  const active = isNavItemActive(pathname, href, visibleItems);
+                  return (
+                    <Link
+                      key={href}
+                      href={href}
+                      title={label}
+                      onClick={onMobileClose}
+                      aria-current={active ? "page" : undefined}
+                      className={cn(
+                        "group relative flex min-h-10 items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium transition-all duration-200",
+                        collapsed && "md:justify-center md:px-0",
+                        active
+                          ? "bg-white/10 text-white"
+                          : "text-white/65 hover:bg-white/5 hover:text-white",
+                      )}
+                    >
+                      {active ? (
+                        <span className="absolute inset-y-1.5 left-0 w-0.5 rounded-full bg-[#1F7A4D]" />
+                      ) : null}
+                      <Icon
+                        className={cn(
+                          "h-4 w-4 shrink-0",
+                          active ? "text-white" : "text-white/45 group-hover:text-white",
+                        )}
+                      />
+                      <span className={cn("truncate", collapsed && "md:sr-only")}>{label}</span>
+                      {href === "/leaderboard" && rankImproved ? (
+                        <span
+                          className={cn(
+                            "ml-auto h-2 w-2 rounded-full bg-[#1F7A4D]",
+                            collapsed && "md:absolute md:right-2 md:top-2 md:ml-0",
+                          )}
+                          title="Rank improved"
+                        />
+                      ) : null}
+                      {href === "/whatsapp" && unreadCount > 0 ? (
+                        <span
+                          className={cn(
+                            "ml-auto rounded-full bg-[#C02020] px-1.5 py-0.5 text-[10px] font-bold text-white",
+                            collapsed && "md:absolute md:right-1 md:top-1 md:ml-0",
+                          )}
+                        >
+                          {unreadCount > 99 ? "99+" : unreadCount}
+                        </span>
+                      ) : null}
+                    </Link>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
         </nav>
 
         {/* User profile card */}
         {ready && session && (
-          <div className="border-t border-slate-200/80 p-3 dark:border-slate-700/60">
+          <div className="border-t border-white/10 p-3">
             <Link
               href="/settings"
-              className="flex items-center gap-3 rounded-lg px-3 py-2.5 transition-colors hover:bg-slate-50 dark:hover:bg-slate-700/50"
+              className="flex items-center gap-3 rounded-lg px-3 py-2.5 transition-colors hover:bg-white/5"
             >
-              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-indigo-500 to-indigo-700 text-xs font-bold text-white shadow-sm dark:from-indigo-500 dark:to-violet-700">
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#1F7A4D] text-xs font-bold text-white">
                 {getInitials(session.name ?? "?")}
               </div>
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-semibold text-slate-800 dark:text-white">
-                  {session.name}
-                </p>
+              <div className={cn("min-w-0 flex-1", collapsed && "md:hidden")}>
+                <p className="truncate text-sm font-semibold text-white">{session.name}</p>
                 <span
                   className={cn(
                     "inline-block rounded-full px-1.5 py-0.5 text-[10px] font-semibold capitalize leading-none",
