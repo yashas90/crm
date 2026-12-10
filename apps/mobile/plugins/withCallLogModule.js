@@ -76,7 +76,10 @@ class CallLogModule(private val reactContext: ReactApplicationContext) :
                 var scanned = 0
                 while (it.moveToNext() && scanned < 80) {
                     scanned += 1
-                    if (it.getInt(typeIdx) != Calls.OUTGOING_TYPE) continue
+                    val callType = it.getInt(typeIdx)
+                    // AOSP outgoing is 2. OnePlus logs a VoWiFi outgoing call as 100.
+                    // 101 is VoWiFi incoming and must not match.
+                    if (callType != Calls.OUTGOING_TYPE && callType != 100) continue
                     val number = it.getString(numberIdx) ?: continue
                     if (!numbersMatch(number, phoneNumber)) continue
                     matches += 1

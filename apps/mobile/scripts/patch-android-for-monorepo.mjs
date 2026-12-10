@@ -89,7 +89,9 @@ const versionNameMatch = appConfigSrc.match(/^\s*version:\s*"(\d+\.\d+\.\d+)"/m)
 const versionCodeMatch = appConfigSrc.match(/^\s*versionCode:\s*(\d+)/m);
 if (versionNameMatch && versionCodeMatch) {
   const versionName = versionNameMatch[1];
-  const versionCode = versionCodeMatch[1];
+  const requestedCode = process.env.PROPNINJA_ANDROID_VERSION_CODE?.trim();
+  const versionCode =
+    requestedCode && /^\d+$/.test(requestedCode) ? requestedCode : versionCodeMatch[1];
   let gradle = fs.readFileSync(buildGradle, "utf8");
   gradle = gradle.replace(/versionCode\s+\d+/, `versionCode ${versionCode}`);
   gradle = gradle.replace(/versionName\s+"[^"]+"/, `versionName "${versionName}"`);

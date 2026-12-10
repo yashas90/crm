@@ -9,6 +9,9 @@ const source = fs.readFileSync(
 describe("call log plugin contract", () => {
   it("matches only Android outgoing rows and rejects other directions in the generated module", () => {
     expect(source).toContain("Calls.OUTGOING_TYPE");
+    expect(source).toContain("callType != 100");
+    expect(source).toContain("101 is VoWiFi incoming");
+    expect(source).not.toContain("callType == 101");
     expect(source).not.toContain("takeLast(10)");
     expect(source).toContain('OutgoingMatch("ambiguous")');
     expect(source).toContain('OutgoingMatch("no_match")');
