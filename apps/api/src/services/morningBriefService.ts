@@ -15,7 +15,6 @@ import {
 } from "@propninja/types/ist";
 import { formatINR } from "@propninja/types/money";
 import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lt, sql } from "drizzle-orm";
-import { appraisalResult } from "../lib/appraisalMath.js";
 import { SINGLE_TENANT_ORG_ID } from "../lib/constants.js";
 import type { Database } from "../lib/db.js";
 import { notFound } from "../lib/errors.js";
@@ -37,9 +36,10 @@ import {
   quoteForIstDate,
   resolveMonthlyTarget,
 } from "../lib/morningBriefMath.js";
-import { dateInQuarter, quarterFromDate } from "../lib/quarters.js";
+import { quarterFromDate, quarterKey } from "../lib/quarters.js";
 import { sqlTimestamptz } from "../lib/sqlTimestamp.js";
 import type { AuthUser } from "../middleware/auth.js";
+import { createIncentiveService } from "./incentiveService.js";
 import { operationalRevenueTarget } from "./individualTargetService.js";
 import { loadLeaderboardFacts } from "./leaderboardService.js";
 
@@ -425,25 +425,10 @@ export async function buildMorningBrief(
   const names = new Map(facts.people.map((person) => [person.userId, person.name]));
   const feedIds = user.role === "admin" ? null : new Set(squadIds(facts.people, viewer));
 
-  const appraisalDeals = facts.deals.flatMap((deal) => {
-    if (!quarter || !dateInQuarter(deal.closedOn, quarter)) return [];
-    const share = deal.shares.find((row) => row.userId === user.id);
-    if (!share) return [];
-    return [
-      {
-        agentId: user.id,
-        status: deal.status,
-        invoiceStatus: deal.invoiceStatus,
-        sharePercent: share.sharePercent,
-      },
-    ];
-  });
-  const appraisal = appraisalResult({
-    agentId: user.id,
-    designation: viewer.designation,
-    monthlyBasic: viewer.monthlyBasic,
-    deals: appraisalDeals,
-  });
+  const sheet = quarter
+    ? await createIncentiveService(db).appraisal(user, quarterKey(quarter), false)
+    : null;
+  const appraisal = sheet?.results.find((row) => row.userId === user.id) ?? null;
 
   return {
     greeting: greetingForIstClock(clock.hour, clock.minute),
@@ -508,15 +493,15 @@ export async function buildMorningBrief(
     appraisal: {
       quarter: quarter?.code ?? "JFM",
       quarterLabel: quarter?.name ?? "This quarter",
-      mapped: appraisal.mapped,
-      sales: appraisal.countedSales,
-      units: appraisal.countedUnits,
-      minSales: appraisal.minSales,
-      minUnits: appraisal.minUnits,
-      hikePercent: appraisal.hikePercent,
-      eligible: appraisal.eligible,
-      hikeAmount: appraisal.hikeAmount,
-      hikeAmountLabel: formatINR(appraisal.hikeAmount),
+      mapped: appraisal?.mapped ?? false,
+      sales: appraisal?.countedSales ?? 0,
+      units: appraisal?.countedUnits ?? 0,
+      minSales: appraisal?.minSales ?? null,
+      minUnits: appraisal?.minUnits ?? null,
+      hikePercent: appraisal?.hikePercent ?? 0,
+      eligible: appraisal?.eligible ?? false,
+      hikeAmount: appraisal?.hikeAmount ?? 0,
+      hikeAmountLabel: formatINR(appraisal?.hikeAmount ?? 0),
     },
   };
 }
