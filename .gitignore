@@ -16,6 +16,9 @@ Thumbs.db
 .vercel
 
 # EAS / store credentials (never commit)
+*.keystore
+*.jks
+*.p12
 apps/mobile/store/google-service-account.json
 apps/mobile/store/*.p8
 apps/mobile/store/submit.env

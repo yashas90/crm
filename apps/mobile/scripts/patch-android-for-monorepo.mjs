@@ -134,4 +134,74 @@ if (!props.includes("org.gradle.jvmargs=-Xmx4096m")) {
 }
 
 fs.writeFileSync(gradleProps, props);
+
+let appGradle = fs.readFileSync(buildGradle, "utf8");
+if (!appGradle.includes("requestedAbis")) {
+  appGradle = appGradle.replace(
+    `        ndk {
+            abiFilters "arm64-v8a"
+        }`,
+    `        ndk {
+            def requestedAbis = (findProperty("reactNativeArchitectures") ?: "arm64-v8a").toString()
+            abiFilters(*requestedAbis.split(","))
+        }`,
+  );
+}
+if (!appGradle.includes("keyPassword 'android'\n        }\n        release {")) {
+  appGradle = appGradle.replace(
+    `            keyPassword 'android'
+        }
+    }`,
+    `            keyPassword 'android'
+        }
+        release {
+        }
+    }`,
+  );
+}
+if (!appGradle.includes("PROPNINJA_CRM_KEYSTORE")) {
+  appGradle = appGradle.replace(
+    `        release {
+            // Caution! In production, you need to generate your own keystore file.
+            // see https://reactnative.dev/docs/signed-apk-android.
+            signingConfig signingConfigs.debug`,
+    `        release {
+            def crmKeystore = System.getenv("PROPNINJA_CRM_KEYSTORE")
+            def crmAlias = System.getenv("PROPNINJA_CRM_KEY_ALIAS")
+            def crmPasswordFile = System.getenv("PROPNINJA_CRM_KEYSTORE_PASSWORD_FILE")
+            if (crmKeystore && crmAlias && crmPasswordFile) {
+                def store = file(crmKeystore)
+                def passwordSource = file(crmPasswordFile)
+                if (!store.isFile() || !passwordSource.isFile()) {
+                    throw new GradleException("CRM release signing files are missing. Refusing the debug keystore.")
+                }
+                signingConfigs.release.storeFile = store
+                def secret = passwordSource.getText("UTF-8").trim()
+                signingConfigs.release.storePassword = secret
+                signingConfigs.release.keyAlias = crmAlias
+                signingConfigs.release.keyPassword = secret
+                signingConfigs.release.enableV1Signing = true
+                signingConfigs.release.enableV2Signing = true
+                signingConfig signingConfigs.release
+            }
+            debuggable false`,
+  );
+}
+if (!appGradle.includes("packageRelease")) {
+  appGradle += `
+tasks.configureEach { task ->
+    if (task.name == "packageRelease" || task.name == "assembleRelease") {
+        task.doFirst {
+            def keystore = System.getenv("PROPNINJA_CRM_KEYSTORE")
+            def alias = System.getenv("PROPNINJA_CRM_KEY_ALIAS")
+            def passwordFile = System.getenv("PROPNINJA_CRM_KEYSTORE_PASSWORD_FILE")
+            if (!keystore || !alias || !passwordFile) {
+                throw new GradleException("Release signing requires PROPNINJA_CRM_KEYSTORE, PROPNINJA_CRM_KEY_ALIAS, and PROPNINJA_CRM_KEYSTORE_PASSWORD_FILE. Debug signing is not used for release.")
+            }
+        }
+    }
+}
+`;
+}
+fs.writeFileSync(buildGradle, appGradle);
 console.log("Patched android project for monorepo local builds.");
