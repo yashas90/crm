@@ -3,7 +3,9 @@ import {
   ACTIVE_QUALIFIED_STATUS,
   type VisitCandidate,
   decideFollowUpCompletion,
+  decideNonCompleteFollowUpUpdate,
   decideQualification,
+  exceptionDecision,
   isFutureFollowUp,
 } from "./nextActionRequirement.js";
 
@@ -268,5 +270,104 @@ describe("follow-up completion", () => {
         now: NOW,
       }).ok,
     ).toBe(true);
+  });
+});
+
+describe("exception decision on a follow-up update", () => {
+  it("persists a valid reason instead of dropping it", () => {
+    expect(exceptionDecision("Rehearsal window", 48)).toMatchObject({
+      ok: true,
+      satisfiedBy: "exception",
+      exception: { reason: "Rehearsal window", durationHours: 48 },
+      persistRequestedFollowUp: false,
+    });
+  });
+
+  it("uses the default duration when hours are omitted", () => {
+    expect(exceptionDecision("Coverage gap")).toMatchObject({
+      ok: true,
+      satisfiedBy: "exception",
+      exception: { reason: "Coverage gap", durationHours: 48 },
+    });
+  });
+
+  it("returns no decision when the client did not send a reason", () => {
+    expect(exceptionDecision(undefined)).toBeNull();
+    expect(exceptionDecision(null)).toBeNull();
+  });
+
+  it("rejects a blank reason", () => {
+    expect(exceptionDecision("   ")).toMatchObject({
+      ok: false,
+      code: "EXCEPTION_REASON_REQUIRED",
+    });
+  });
+
+  it("rejects a duration outside 1 to 168 hours", () => {
+    expect(exceptionDecision("Coverage gap", 0)).toMatchObject({
+      ok: false,
+      code: "EXCEPTION_DURATION_INVALID",
+    });
+    expect(exceptionDecision("Coverage gap", 169)).toMatchObject({
+      ok: false,
+      code: "EXCEPTION_DURATION_INVALID",
+    });
+    expect(exceptionDecision("Coverage gap", 168)).toMatchObject({
+      ok: true,
+      exception: { durationHours: 168 },
+    });
+  });
+});
+
+describe("non-complete follow-up update", () => {
+  it("saves a future follow-up and does not open an exception beside it", () => {
+    expect(
+      decideNonCompleteFollowUpUpdate({
+        requestedFollowUpAt: FUTURE,
+        exceptionReason: "Rehearsal window",
+        exceptionDurationHours: 48,
+        now: NOW,
+      }),
+    ).toMatchObject({ ok: true, satisfiedBy: "follow_up", persistRequestedFollowUp: true });
+  });
+
+  it("opens an exception only when the request has no future follow-up", () => {
+    expect(
+      decideNonCompleteFollowUpUpdate({
+        requestedFollowUpAt: PAST,
+        exceptionReason: "Rehearsal window",
+        now: NOW,
+      }),
+    ).toMatchObject({
+      ok: true,
+      satisfiedBy: "exception",
+      exception: { reason: "Rehearsal window", durationHours: 48 },
+      persistRequestedFollowUp: false,
+    });
+  });
+
+  it("rejects a blank reason before saving a future follow-up", () => {
+    expect(
+      decideNonCompleteFollowUpUpdate({
+        requestedFollowUpAt: FUTURE,
+        exceptionReason: "   ",
+        now: NOW,
+      }),
+    ).toMatchObject({ ok: false, code: "EXCEPTION_REASON_REQUIRED" });
+  });
+
+  it("keeps a plain future follow-up when no reason was sent", () => {
+    expect(
+      decideNonCompleteFollowUpUpdate({
+        requestedFollowUpAt: FUTURE,
+        now: NOW,
+      }),
+    ).toMatchObject({ ok: true, satisfiedBy: "follow_up", persistRequestedFollowUp: true });
+    expect(
+      decideNonCompleteFollowUpUpdate({
+        requestedFollowUpAt: PAST,
+        now: NOW,
+      }),
+    ).toBeNull();
   });
 });

@@ -93,10 +93,40 @@ export function isFutureFollowUp(
 export function exceptionDecision(
   reason: string | null | undefined,
   durationHours?: number | null,
-): NextActionRejection | null {
+): NextActionDecision | null {
   const parsed = parseExceptionRequest({ reason, durationHours });
-  if (!parsed || "reason" in parsed) return null;
-  return parsed;
+  if (!parsed) return null;
+  if ("ok" in parsed) return parsed;
+  return {
+    ok: true,
+    satisfiedBy: "exception",
+    exception: parsed,
+    persistRequestedFollowUp: false,
+  };
+}
+
+/**
+ * Non-complete follow-up update.
+ * A future follow-up in the request is the saved next action, matching qualification
+ * and completion. It does not also open an exception. An exception is opened only
+ * when the request has a valid reason and no future follow-up.
+ */
+export function decideNonCompleteFollowUpUpdate(input: {
+  requestedFollowUpAt: string | Date;
+  exceptionReason?: string | null;
+  exceptionDurationHours?: number | null;
+  now?: Date;
+}): NextActionDecision | null {
+  const now = input.now ?? new Date();
+  const parsed = parseExceptionRequest({
+    reason: input.exceptionReason,
+    durationHours: input.exceptionDurationHours,
+  });
+  if (parsed && "ok" in parsed) return parsed;
+  if (isFutureFollowUp(input.requestedFollowUpAt, now)) {
+    return { ok: true, satisfiedBy: "follow_up", persistRequestedFollowUp: true };
+  }
+  return exceptionDecision(input.exceptionReason, input.exceptionDurationHours);
 }
 
 export function eligibleVisitForLead(

@@ -55,8 +55,8 @@ import {
   type VisitCandidate,
   assertNextAction,
   decideFollowUpCompletion,
+  decideNonCompleteFollowUpUpdate,
   decideQualification,
-  exceptionDecision,
   isCoveredLeadStatus,
 } from "../lib/nextActionRequirement.js";
 import {
@@ -2268,7 +2268,12 @@ export const leadService = {
             latestCompletedFollowUpAt: latestFollowUpAt,
             now: at,
           })
-        : exceptionDecision(input.exceptionReason, input.exceptionDurationHours);
+        : decideNonCompleteFollowUpUpdate({
+            requestedFollowUpAt,
+            exceptionReason: input.exceptionReason,
+            exceptionDurationHours: input.exceptionDurationHours,
+            now: at,
+          });
       assertNextAction(decision);
 
       const episode = decideAssignmentEpisode({
@@ -2313,7 +2318,14 @@ export const leadService = {
           at,
         });
       }
-      if (row && !input.markComplete && requestedFollowUpAt.getTime() > at.getTime()) {
+      // A saved future follow-up closes an existing exception. An exception opened
+      // by this request is not closed, because that request did not save a follow-up.
+      if (
+        row &&
+        !input.markComplete &&
+        decision?.satisfiedBy !== "exception" &&
+        requestedFollowUpAt.getTime() > at.getTime()
+      ) {
         await closeForReason(tx, input.leadId, {
           reason: "follow_up_scheduled",
           actor: "user",

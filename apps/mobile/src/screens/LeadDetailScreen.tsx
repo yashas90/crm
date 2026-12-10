@@ -126,6 +126,7 @@ export function LeadDetailScreen({ route, navigation }: Props) {
   const [selectedVisit, setSelectedVisit] = useState<SiteVisit | null>(null);
   const [followUpAt, setFollowUpAt] = useState<string | null>(null);
   const [exceptionReason, setExceptionReason] = useState("");
+  const [exceptionReload, setExceptionReload] = useState(0);
   const [exceptionHours, setExceptionHours] = useState("48");
   const [exceptionInfo, setExceptionInfo] = useState<string | null>(null);
   const [savedToast, setSavedToast] = useState<string | null>(null);
@@ -170,7 +171,7 @@ export function LeadDetailScreen({ route, navigation }: Props) {
     return () => {
       active = false;
     };
-  }, [leadId, lead?.leadStatus, lead?.nextFollowupAt]);
+  }, [leadId, lead?.leadStatus, lead?.nextFollowupAt, exceptionReload]);
   const sessionUser = getUser();
   const insets = useSafeAreaInsets();
   const canReassign =
@@ -599,6 +600,36 @@ export function LeadDetailScreen({ route, navigation }: Props) {
               placeholder="Hours (1-168, default 48)"
               style={styles.followUpHint}
             />
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Save exception"
+              onPress={() => {
+                const reason = exceptionReason.trim();
+                if (!reason) {
+                  Alert.alert("Exception reason required", "Enter a reason before saving.");
+                  return;
+                }
+                updateFollowUp.mutate(
+                  {
+                    nextFollowupAt: new Date(Date.now() - 60_000).toISOString(),
+                    exceptionReason: reason,
+                    ...(Number.isFinite(Number(exceptionHours))
+                      ? { exceptionDurationHours: Number(exceptionHours) }
+                      : {}),
+                  },
+                  {
+                    onSuccess: () => setExceptionReload((value) => value + 1),
+                    onError: (err) =>
+                      Alert.alert(
+                        "Error",
+                        err instanceof Error ? err.message : "Failed to save the exception.",
+                      ),
+                  },
+                );
+              }}
+            >
+              <Text style={styles.followUpTitle}>Save exception</Text>
+            </Pressable>
             <FollowUpQuickPicker
               value={followUpAt ?? lead.nextFollowupAt}
               onChange={(iso) => {
@@ -619,14 +650,6 @@ export function LeadDetailScreen({ route, navigation }: Props) {
                 updateFollowUp.mutate(
                   {
                     nextFollowupAt: iso,
-                    ...(exceptionReason.trim()
-                      ? {
-                          exceptionReason: exceptionReason.trim(),
-                          ...(Number.isFinite(Number(exceptionHours))
-                            ? { exceptionDurationHours: Number(exceptionHours) }
-                            : {}),
-                        }
-                      : {}),
                   },
                   {
                     onError: (err) =>
