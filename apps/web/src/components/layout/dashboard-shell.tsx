@@ -66,7 +66,13 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
           collapsed={sidebarCollapsed}
           onToggleCollapsed={toggleSidebarCollapsed}
         />
-        <div className={sidebarCollapsed ? "min-w-0 md:pl-[72px]" : "min-w-0 md:pl-64"}>
+        <div
+          className={
+            sidebarCollapsed
+              ? "min-w-0 overflow-x-clip md:pl-[72px]"
+              : "min-w-0 overflow-x-clip md:pl-64"
+          }
+        >
           <Topbar onMenuClick={() => setSidebarOpen(true)} />
           <StaleDataBanner />
           <main className="min-w-0 overflow-x-auto p-4 md:p-6 lg:p-8">

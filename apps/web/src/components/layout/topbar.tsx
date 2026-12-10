@@ -76,7 +76,7 @@ function Breadcrumbs({ pathname }: { pathname: string }) {
   }
 
   return (
-    <nav aria-label="Breadcrumb" className="flex items-center gap-1 text-sm">
+    <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1 text-sm">
       <Link
         href="/"
         className="flex items-center text-slate-400 transition-colors hover:text-slate-700 dark:hover:text-white"
@@ -87,7 +87,9 @@ function Breadcrumbs({ pathname }: { pathname: string }) {
         <span key={crumb.href} className="flex items-center gap-1">
           <ChevronRight className="h-3.5 w-3.5 text-slate-300 dark:text-slate-600" />
           {i === crumbs.length - 1 ? (
-            <span className="font-semibold text-slate-900 dark:text-white">{crumb.label}</span>
+            <span className="max-w-[10rem] truncate font-semibold text-slate-900 dark:text-white xl:max-w-none">
+              {crumb.label}
+            </span>
           ) : (
             <Link
               href={crumb.href}
@@ -211,8 +213,8 @@ export function Topbar({ onMenuClick }: { onMenuClick?: () => void }) {
   }
 
   return (
-    <header className="sticky top-0 z-20 flex h-14 items-center justify-between border-b border-border bg-card/90 px-4 shadow-sm backdrop-blur-xl md:px-6">
-      <div className="flex flex-1 items-center gap-3 md:gap-4">
+    <header className="sticky top-0 z-20 flex h-14 min-w-0 items-center justify-between gap-3 border-b border-border bg-card/90 px-4 shadow-sm backdrop-blur-xl md:px-6">
+      <div className="flex min-w-0 flex-1 items-center gap-3 md:gap-4">
         <button
           type="button"
           className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 shadow-sm md:hidden dark:border-white/10 dark:bg-white/5 dark:text-slate-300"
@@ -225,7 +227,7 @@ export function Topbar({ onMenuClick }: { onMenuClick?: () => void }) {
         <GlobalSearch />
         <button
           type="button"
-          className="hidden items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-xs font-medium text-slate-500 lg:flex dark:border-white/10 dark:bg-white/5 dark:text-slate-400"
+          className="hidden shrink-0 items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-xs font-medium text-slate-500 xl:flex dark:border-white/10 dark:bg-white/5 dark:text-slate-400"
           onClick={() =>
             window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", metaKey: true }))
           }

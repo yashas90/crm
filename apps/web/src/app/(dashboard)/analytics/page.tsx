@@ -27,13 +27,16 @@ import { cn } from "@propninja/ui/lib/utils";
 import { useQueryClient } from "@tanstack/react-query";
 import { BarChart3, BookMarked, LineChart, RefreshCw, Users } from "lucide-react";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 export default function AnalyticsPage() {
   const { canViewReports, ready } = usePermissions();
   const [filters, setFilters] = useState<AnalyticsFilterValue>(defaultAnalyticsFilters);
+  const [periodReady, setPeriodReady] = useState(false);
   const queryClient = useQueryClient();
   const refresh = useRefreshAnalyticsOverview();
+
+  useEffect(() => setPeriodReady(true), []);
 
   const { dateFrom, dateTo, labelFrom, labelTo, rangeLabel } = useMemo(
     () => toAnalyticsApiParams(filters),
@@ -58,7 +61,11 @@ export default function AnalyticsPage() {
     <div className="space-y-8">
       <PageHeader
         title="Analytics"
-        description={`Team performance — ${rangeLabel} (${labelFrom} → ${labelTo})`}
+        description={
+          periodReady
+            ? `Team performance — ${rangeLabel} (${labelFrom} → ${labelTo})`
+            : "Team performance for managers and admins."
+        }
         actions={
           <>
             <Button
