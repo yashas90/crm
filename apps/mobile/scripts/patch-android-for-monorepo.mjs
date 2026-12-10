@@ -203,5 +203,13 @@ tasks.configureEach { task ->
 }
 `;
 }
+if (!appGradle.includes("propninjaApiUrl")) {
+  appGradle += `
+tasks.matching { it.name.startsWith("createBundle") }.configureEach { task ->
+    task.inputs.property("propninjaApiUrl", System.getenv("EXPO_PUBLIC_API_URL") ?: "")
+    task.inputs.property("propninjaChannel", System.getenv("PROPNINJA_APK_CHANNEL") ?: "")
+}
+`;
+}
 fs.writeFileSync(buildGradle, appGradle);
 console.log("Patched android project for monorepo local builds.");
