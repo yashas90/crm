@@ -1,6 +1,7 @@
+import { useTheme } from "@/providers/theme-provider";
 import { colors, radii, shadows, spacing } from "@/theme";
 import { neuCard } from "@/theme/neubrutal";
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { Animated, StyleSheet, View, type ViewStyle } from "react-native";
 
 type SkeletonBoxProps = {
@@ -16,6 +17,8 @@ export function SkeletonBox({
   style,
   borderRadius = radii.sm,
 }: SkeletonBoxProps) {
+  const { styles } = useScreenTheme();
+
   const opacity = useRef(new Animated.Value(0.35)).current;
 
   useEffect(() => {
@@ -33,6 +36,8 @@ export function SkeletonBox({
 }
 
 export function ListSkeleton({ rows = 6 }: { rows?: number }) {
+  const { styles } = useScreenTheme();
+
   return (
     <View style={styles.list}>
       {Array.from({ length: rows }, (_, i) => (
@@ -49,24 +54,32 @@ export function ListSkeleton({ rows = 6 }: { rows?: number }) {
   );
 }
 
-const styles = StyleSheet.create({
-  box: {
-    backgroundColor: "#e5e5e5",
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  list: {
-    padding: spacing.md,
-    gap: spacing.sm,
-  },
-  row: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.sm,
-    padding: spacing.md,
-    ...neuCard,
-  },
-  rowBody: {
-    flex: 1,
-  },
-});
+function createStyles(colors: { [key: string]: string }) {
+  return StyleSheet.create({
+    box: {
+      backgroundColor: "#e5e5e5",
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    list: {
+      padding: spacing.md,
+      gap: spacing.sm,
+    },
+    row: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: spacing.sm,
+      padding: spacing.md,
+      ...neuCard,
+    },
+    rowBody: {
+      flex: 1,
+    },
+  });
+}
+
+function useScreenTheme() {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  return { colors, styles };
+}

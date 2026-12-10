@@ -1,5 +1,7 @@
+import { useTheme } from "@/providers/theme-provider";
 import { colors, radii, spacing, typography } from "@/theme";
 import { Ionicons } from "@expo/vector-icons";
+import { useMemo } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 const KEYS: Array<{ label: string; sub?: string; value: string }> = [
@@ -24,6 +26,8 @@ type DialPadKeypadProps = {
 };
 
 export function DialPadKeypad({ onPressKey, onBackspace, onLongPressZero }: DialPadKeypadProps) {
+  const { colors, styles } = useScreenTheme();
+
   return (
     <View style={styles.wrap}>
       <View style={styles.grid}>
@@ -53,33 +57,41 @@ export function DialPadKeypad({ onPressKey, onBackspace, onLongPressZero }: Dial
   );
 }
 
-const styles = StyleSheet.create({
-  wrap: { alignItems: "center", gap: spacing.sm },
-  grid: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    justifyContent: "center",
-    gap: spacing.sm,
-    maxWidth: 280,
-  },
-  key: {
-    width: 84,
-    height: 64,
-    borderRadius: radii.md,
-    backgroundColor: colors.card,
-    borderWidth: 2,
-    borderColor: colors.border,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  keyPressed: { opacity: 0.85, transform: [{ scale: 0.97 }] },
-  keyLabel: { ...typography.h3, color: colors.text },
-  keySub: { fontSize: 10, color: colors.textMuted, letterSpacing: 1, marginTop: 2 },
-  backspace: {
-    width: 84,
-    height: 48,
-    borderRadius: radii.md,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-});
+function createStyles(colors: { [key: string]: string }) {
+  return StyleSheet.create({
+    wrap: { alignItems: "center", gap: spacing.sm },
+    grid: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      justifyContent: "center",
+      gap: spacing.sm,
+      maxWidth: 280,
+    },
+    key: {
+      width: 84,
+      height: 64,
+      borderRadius: radii.md,
+      backgroundColor: colors.card,
+      borderWidth: 2,
+      borderColor: colors.border,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    keyPressed: { opacity: 0.85, transform: [{ scale: 0.97 }] },
+    keyLabel: { ...typography.h3, color: colors.text },
+    keySub: { fontSize: 10, color: colors.textMuted, letterSpacing: 1, marginTop: 2 },
+    backspace: {
+      width: 84,
+      height: 48,
+      borderRadius: radii.md,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+  });
+}
+
+function useScreenTheme() {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  return { colors, styles };
+}

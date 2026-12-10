@@ -1,5 +1,6 @@
 "use client";
 
+import { PageHeader, PagePanel } from "@/components/layout/page-header";
 import { useSession } from "@/hooks/use-session";
 import { apiGet } from "@/lib/apiClient";
 import { Button } from "@propninja/ui/button";
@@ -44,64 +45,65 @@ export default function TrackingAlertsPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <Button asChild variant="ghost" size="sm" className="mb-2 -ml-2">
-          <Link href="/locations/health">
-            <ArrowLeft className="mr-2 h-4 w-4" />
-            Tracking health
-          </Link>
-        </Button>
-        <div className="flex items-center gap-2">
-          <Bell className="h-6 w-6 text-primary" />
-          <h1 className="text-2xl font-bold tracking-tight">Tracking alerts</h1>
-        </div>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Open alerts for permissions, offline devices, missing locations, and possible app removal.
-          Admins also receive CRM notifications.
-        </p>
-      </div>
+      <PageHeader
+        title="Tracking alerts"
+        description="Open alerts for permissions, offline devices, missing locations, and possible app removal. Admins also receive CRM notifications."
+        actions={
+          <Button asChild variant="outline" size="sm">
+            <Link href="/locations/health">
+              <ArrowLeft className="mr-2 h-4 w-4" />
+              Tracking health
+            </Link>
+          </Button>
+        }
+      />
 
-      <Card>
-        <CardHeader className="pb-2">
-          <CardTitle className="text-base">Open alerts</CardTitle>
-          <CardDescription>
-            Deduped while unresolved — one open alert per type per agent
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          {alerts.isLoading ? (
-            <p className="text-sm text-muted-foreground">Loading…</p>
-          ) : items.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No open tracking alerts.</p>
-          ) : (
-            items.map((alert) => (
-              <div key={alert.id} className="rounded-lg border border-border px-4 py-3 text-sm">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="font-medium">
-                    {alert.title}{" "}
-                    <span className="text-xs font-normal uppercase text-muted-foreground">
-                      {alert.severity}
-                    </span>
+      <PagePanel
+        title="Open alerts"
+        description="Deduped while unresolved — one open alert per type per agent"
+      >
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-base">Open alerts</CardTitle>
+            <CardDescription>
+              Deduped while unresolved — one open alert per type per agent
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            {alerts.isLoading ? (
+              <p className="text-sm text-muted-foreground">Loading…</p>
+            ) : items.length === 0 ? (
+              <p className="text-sm text-muted-foreground">No open tracking alerts.</p>
+            ) : (
+              items.map((alert) => (
+                <div key={alert.id} className="rounded-lg border border-border px-4 py-3 text-sm">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="font-medium">
+                      {alert.title}{" "}
+                      <span className="text-xs font-normal uppercase text-muted-foreground">
+                        {alert.severity}
+                      </span>
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      {new Date(alert.createdAt).toLocaleString("en-IN", {
+                        timeZone: "Asia/Kolkata",
+                      })}
+                    </p>
+                  </div>
+                  <p className="mt-1 text-muted-foreground">
+                    {alert.agentName} · {alert.message}
                   </p>
-                  <p className="text-xs text-muted-foreground">
-                    {new Date(alert.createdAt).toLocaleString("en-IN", {
-                      timeZone: "Asia/Kolkata",
-                    })}
-                  </p>
+                  <Button asChild variant="link" size="sm" className="mt-1 h-auto px-0">
+                    <Link href={`/locations/history?userId=${encodeURIComponent(alert.agentId)}`}>
+                      View agent travel
+                    </Link>
+                  </Button>
                 </div>
-                <p className="mt-1 text-muted-foreground">
-                  {alert.agentName} · {alert.message}
-                </p>
-                <Button asChild variant="link" size="sm" className="mt-1 h-auto px-0">
-                  <Link href={`/locations/history?userId=${encodeURIComponent(alert.agentId)}`}>
-                    View agent travel
-                  </Link>
-                </Button>
-              </div>
-            ))
-          )}
-        </CardContent>
-      </Card>
+              ))
+            )}
+          </CardContent>
+        </Card>
+      </PagePanel>
     </div>
   );
 }

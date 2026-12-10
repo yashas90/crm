@@ -117,7 +117,7 @@ vi.mock("@/components/leads/send-whatsapp-template-dialog", () => ({
   SendWhatsAppTemplateDialog: () => null,
 }));
 
-vi.mock("@/components/leads/lead-site-visits-panel", () => ({
+vi.mock("@/components/site-visits/lead-site-visits-panel", () => ({
   LeadSiteVisitsPanel: () => null,
 }));
 

@@ -1,5 +1,6 @@
+import { useTheme } from "@/providers/theme-provider";
 import { colors } from "@/theme";
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { PanResponder, StyleSheet, Text, View } from "react-native";
 import Svg, { Polyline } from "react-native-svg";
 
@@ -12,6 +13,8 @@ function svgDataUrl(points: Point[]) {
 }
 
 export function SignaturePad({ onChange }: { onChange: (value: string) => void }) {
+  const { colors, styles } = useScreenTheme();
+
   const points = useRef<Point[]>([]);
   const [draw, setDraw] = useState<Point[]>([]);
   const pan = useRef(
@@ -55,13 +58,21 @@ export function SignaturePad({ onChange }: { onChange: (value: string) => void }
   );
 }
 
-const styles = StyleSheet.create({
-  label: { color: colors.text, fontWeight: "700", marginBottom: 6 },
-  pad: {
-    height: 140,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 8,
-    backgroundColor: "#fff",
-  },
-});
+function createStyles(colors: { [key: string]: string }) {
+  return StyleSheet.create({
+    label: { color: colors.text, fontWeight: "700", marginBottom: 6 },
+    pad: {
+      height: 140,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: 8,
+      backgroundColor: "#fff",
+    },
+  });
+}
+
+function useScreenTheme() {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  return { colors, styles };
+}

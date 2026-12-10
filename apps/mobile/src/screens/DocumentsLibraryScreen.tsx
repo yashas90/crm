@@ -8,10 +8,11 @@ import {
 import { useIsManager } from "@/hooks/use-role";
 import { getApiUrl } from "@/lib/apiClient";
 import { FLAT_LIST_PERF } from "@/lib/flatList";
+import { useTheme } from "@/providers/theme-provider";
 import { colors, radii, spacing, typography } from "@/theme";
 import { Ionicons } from "@expo/vector-icons";
 import * as DocumentPicker from "expo-document-picker";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -32,6 +33,8 @@ function fileIcon(fileType: string): keyof typeof Ionicons.glyphMap {
 }
 
 export function DocumentsLibraryScreen() {
+  const { colors, styles } = useScreenTheme();
+
   const insets = useSafeAreaInsets();
   const isManager = useIsManager();
   const [search, setSearch] = useState("");
@@ -170,58 +173,66 @@ export function DocumentsLibraryScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.background,
-    paddingHorizontal: spacing.lg,
-  },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: spacing.md,
-  },
-  title: { ...typography.h2, color: colors.text },
-  uploadBtn: {
-    backgroundColor: colors.primary,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    borderRadius: radii.md,
-    minWidth: 72,
-    alignItems: "center",
-  },
-  uploadBtnText: { ...typography.caption, color: colors.text, fontWeight: "700" },
-  search: {
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radii.md,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    color: colors.text,
-    marginBottom: spacing.md,
-  },
-  row: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.md,
-    paddingVertical: spacing.md,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.border,
-  },
-  thumb: {
-    width: 40,
-    height: 40,
-    borderRadius: radii.sm,
-    backgroundColor: colors.card,
-  },
-  rowText: { flex: 1 },
-  rowTitle: { ...typography.body, color: colors.text, fontWeight: "600" },
-  rowMeta: { ...typography.caption, color: colors.textMuted },
-  empty: {
-    ...typography.body,
-    color: colors.textMuted,
-    textAlign: "center",
-    marginTop: spacing.xl,
-  },
-});
+function createStyles(colors: { [key: string]: string }) {
+  return StyleSheet.create({
+    container: {
+      flex: 1,
+      backgroundColor: colors.background,
+      paddingHorizontal: spacing.lg,
+    },
+    header: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      marginBottom: spacing.md,
+    },
+    title: { ...typography.h2, color: colors.text },
+    uploadBtn: {
+      backgroundColor: colors.primary,
+      paddingHorizontal: spacing.md,
+      paddingVertical: spacing.sm,
+      borderRadius: radii.md,
+      minWidth: 72,
+      alignItems: "center",
+    },
+    uploadBtnText: { ...typography.caption, color: colors.text, fontWeight: "700" },
+    search: {
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: radii.md,
+      paddingHorizontal: spacing.md,
+      paddingVertical: spacing.sm,
+      color: colors.text,
+      marginBottom: spacing.md,
+    },
+    row: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: spacing.md,
+      paddingVertical: spacing.md,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: colors.border,
+    },
+    thumb: {
+      width: 40,
+      height: 40,
+      borderRadius: radii.sm,
+      backgroundColor: colors.card,
+    },
+    rowText: { flex: 1 },
+    rowTitle: { ...typography.body, color: colors.text, fontWeight: "600" },
+    rowMeta: { ...typography.caption, color: colors.textMuted },
+    empty: {
+      ...typography.body,
+      color: colors.textMuted,
+      textAlign: "center",
+      marginTop: spacing.xl,
+    },
+  });
+}
+
+function useScreenTheme() {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  return { colors, styles };
+}

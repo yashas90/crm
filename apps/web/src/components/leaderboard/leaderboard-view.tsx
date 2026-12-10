@@ -1,5 +1,6 @@
 "use client";
 
+import { PageHeader, PagePanel } from "@/components/layout/page-header";
 import {
   type LeaderboardPeriod,
   type LeaderboardRow,
@@ -228,98 +229,100 @@ export function LeaderboardView() {
         </div>
       ) : null}
 
-      <header className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">🏆 Leaderboard</h1>
-          <p className="text-sm text-slate-500">Rankings update live as deals close</p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2 text-sm text-slate-500">
-          <span>
-            Month ends in: {countdown.days} days {countdown.hours} hrs
-          </span>
-          <span>Last updated: {minutesAgo(board.data?.generatedAt, clock)}</span>
-          <button
-            type="button"
-            className="rounded-lg border px-3 py-1.5 font-medium text-slate-700"
-            onClick={() => void board.refresh()}
-          >
-            Refresh
-          </button>
-          {isAdmin ? (
-            <>
-              <button
-                type="button"
-                className="rounded-lg border px-3 py-1.5"
-                onClick={() => void downloadLeaderboard(period, scope, "xls")}
-              >
-                Excel
-              </button>
-              <button
-                type="button"
-                className="rounded-lg border px-3 py-1.5"
-                onClick={() => void downloadLeaderboard(period, scope, "pdf")}
-              >
-                PDF
-              </button>
-            </>
-          ) : null}
-        </div>
-      </header>
+      <PageHeader
+        title="Leaderboard"
+        description="Rankings update live as deals close"
+        actions={
+          <div className="flex flex-wrap items-center gap-2 text-sm text-slate-500">
+            <span>
+              Month ends in: {countdown.days} days {countdown.hours} hrs
+            </span>
+            <span>Last updated: {minutesAgo(board.data?.generatedAt, clock)}</span>
+            <button
+              type="button"
+              className="rounded-lg border px-3 py-1.5 font-medium text-slate-700"
+              onClick={() => void board.refresh()}
+            >
+              Refresh
+            </button>
+            {isAdmin ? (
+              <>
+                <button
+                  type="button"
+                  className="rounded-lg border px-3 py-1.5"
+                  onClick={() => void downloadLeaderboard(period, scope, "xls")}
+                >
+                  Excel
+                </button>
+                <button
+                  type="button"
+                  className="rounded-lg border px-3 py-1.5"
+                  onClick={() => void downloadLeaderboard(period, scope, "pdf")}
+                >
+                  PDF
+                </button>
+              </>
+            ) : null}
+          </div>
+        }
+      />
 
-      <div className="sticky top-0 z-20 space-y-2 bg-white/95 py-2 backdrop-blur dark:bg-slate-950/95">
-        <div className="flex flex-wrap gap-2">
-          {PERIODS.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              className={cn(
-                "rounded-full px-3 py-1.5 text-sm font-medium",
-                period === item.id ? "bg-[#204060] text-white" : "bg-slate-100 text-slate-600",
-              )}
-              onClick={() => setPeriod(item.id)}
-            >
-              {item.label}
-            </button>
-          ))}
-        </div>
-        <div className="flex flex-wrap gap-2">
-          {SCOPES.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              className={cn(
-                "rounded-full px-3 py-1.5 text-sm",
-                scope === item.id ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-600",
-              )}
-              onClick={() => setScope(item.id)}
-            >
-              {item.label}
-            </button>
-          ))}
-          <button
-            type="button"
-            className={cn(
-              "rounded-full px-3 py-1.5 text-sm",
-              tab === "hall" ? "bg-amber-500 text-white" : "bg-slate-100",
-            )}
-            onClick={() => setTab(tab === "hall" ? "ranks" : "hall")}
-          >
-            Hall of Fame
-          </button>
-          {board.data?.showTeamTab ? (
+      <PagePanel title="Filters">
+        <div className="sticky top-0 z-20 space-y-2">
+          <div className="flex flex-wrap gap-2">
+            {PERIODS.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                className={cn(
+                  "rounded-full px-3 py-1.5 text-sm font-medium",
+                  period === item.id ? "bg-[#204060] text-white" : "bg-slate-100 text-slate-600",
+                )}
+                onClick={() => setPeriod(item.id)}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {SCOPES.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                className={cn(
+                  "rounded-full px-3 py-1.5 text-sm",
+                  scope === item.id ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-600",
+                )}
+                onClick={() => setScope(item.id)}
+              >
+                {item.label}
+              </button>
+            ))}
             <button
               type="button"
               className={cn(
                 "rounded-full px-3 py-1.5 text-sm",
-                tab === "teams" ? "bg-indigo-600 text-white" : "bg-slate-100",
+                tab === "hall" ? "bg-amber-500 text-white" : "bg-slate-100",
               )}
-              onClick={() => setTab(tab === "teams" ? "ranks" : "teams")}
+              onClick={() => setTab(tab === "hall" ? "ranks" : "hall")}
             >
-              Team vs Team
+              Hall of Fame
             </button>
-          ) : null}
+            {board.data?.showTeamTab ? (
+              <button
+                type="button"
+                className={cn(
+                  "rounded-full px-3 py-1.5 text-sm",
+                  tab === "teams" ? "bg-indigo-600 text-white" : "bg-slate-100",
+                )}
+                onClick={() => setTab(tab === "teams" ? "ranks" : "teams")}
+              >
+                Team vs Team
+              </button>
+            ) : null}
+          </div>
         </div>
-      </div>
+      </PagePanel>
 
       {isAdmin ? (
         <form

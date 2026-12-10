@@ -1,7 +1,8 @@
+import { useTheme } from "@/providers/theme-provider";
 import { colors, radii, spacing, typography } from "@/theme";
 import { Ionicons } from "@expo/vector-icons";
 import * as Notifications from "expo-notifications";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Animated, Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -18,6 +19,8 @@ type InAppNotificationBannerProps = {
 const AUTO_DISMISS_MS = 5000;
 
 export function InAppNotificationBanner({ onNavigateToLead }: InAppNotificationBannerProps) {
+  const { colors, styles } = useScreenTheme();
+
   const insets = useSafeAreaInsets();
   const [banner, setBanner] = useState<BannerPayload | null>(null);
   const opacity = useRef(new Animated.Value(0)).current;
@@ -95,38 +98,46 @@ export function InAppNotificationBanner({ onNavigateToLead }: InAppNotificationB
   );
 }
 
-const styles = StyleSheet.create({
-  wrap: {
-    position: "absolute",
-    left: spacing.md,
-    right: spacing.md,
-    zIndex: 100,
-    elevation: 12,
-  },
-  banner: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    gap: spacing.sm,
-    backgroundColor: colors.card,
-    borderRadius: radii.lg,
-    borderWidth: 1,
-    borderColor: colors.border,
-    padding: spacing.md,
-    shadowColor: "#000",
-    shadowOpacity: 0.25,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 4 },
-  },
-  bannerPressed: { opacity: 0.92 },
-  iconWrap: {
-    width: 36,
-    height: 36,
-    borderRadius: radii.md,
-    backgroundColor: "#dbeafe",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  textWrap: { flex: 1, gap: 2 },
-  title: { ...typography.subheading, color: colors.text },
-  body: { ...typography.caption, color: colors.textMuted, fontWeight: "400" },
-});
+function createStyles(colors: { [key: string]: string }) {
+  return StyleSheet.create({
+    wrap: {
+      position: "absolute",
+      left: spacing.md,
+      right: spacing.md,
+      zIndex: 100,
+      elevation: 12,
+    },
+    banner: {
+      flexDirection: "row",
+      alignItems: "flex-start",
+      gap: spacing.sm,
+      backgroundColor: colors.card,
+      borderRadius: radii.lg,
+      borderWidth: 1,
+      borderColor: colors.border,
+      padding: spacing.md,
+      shadowColor: "#000",
+      shadowOpacity: 0.25,
+      shadowRadius: 12,
+      shadowOffset: { width: 0, height: 4 },
+    },
+    bannerPressed: { opacity: 0.92 },
+    iconWrap: {
+      width: 36,
+      height: 36,
+      borderRadius: radii.md,
+      backgroundColor: "#dbeafe",
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    textWrap: { flex: 1, gap: 2 },
+    title: { ...typography.subheading, color: colors.text },
+    body: { ...typography.caption, color: colors.textMuted, fontWeight: "400" },
+  });
+}
+
+function useScreenTheme() {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  return { colors, styles };
+}

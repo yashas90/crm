@@ -3,6 +3,7 @@ import { LeadsSearchBar } from "@/components/LeadsSearchBar";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ListSkeleton } from "@/components/ui/Skeleton";
 import { type LeadRow, useInfiniteLeads } from "@/hooks/use-leads";
+import { useTheme } from "@/providers/theme-provider";
 import { colors, radii, spacing, typography } from "@/theme";
 import { useCallback, useMemo, useState } from "react";
 import { FlatList, Modal, Pressable, StyleSheet, Text, View } from "react-native";
@@ -14,6 +15,8 @@ type LinkLeadPickerModalProps = {
 };
 
 export function LinkLeadPickerModal({ visible, onClose, onSelect }: LinkLeadPickerModalProps) {
+  const { styles } = useScreenTheme();
+
   const [search, setSearch] = useState("");
 
   const queryParams = useMemo(() => {
@@ -84,16 +87,24 @@ export function LinkLeadPickerModal({ visible, onClose, onSelect }: LinkLeadPick
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.background, paddingTop: spacing.lg },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: spacing.md,
-    marginBottom: spacing.sm,
-  },
-  title: { ...typography.heading, color: colors.text },
-  close: { color: colors.primary, fontWeight: "700" },
-  listContent: { paddingHorizontal: spacing.md, paddingBottom: spacing.xl },
-});
+function createStyles(colors: { [key: string]: string }) {
+  return StyleSheet.create({
+    container: { flex: 1, backgroundColor: colors.background, paddingTop: spacing.lg },
+    header: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      paddingHorizontal: spacing.md,
+      marginBottom: spacing.sm,
+    },
+    title: { ...typography.heading, color: colors.text },
+    close: { color: colors.primary, fontWeight: "700" },
+    listContent: { paddingHorizontal: spacing.md, paddingBottom: spacing.xl },
+  });
+}
+
+function useScreenTheme() {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  return { colors, styles };
+}

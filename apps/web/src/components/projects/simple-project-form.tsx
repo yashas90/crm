@@ -1,5 +1,6 @@
 "use client";
 
+import { PageHeader, PagePanel } from "@/components/layout/page-header";
 import {
   useCreateProject,
   useDevelopers,
@@ -85,66 +86,69 @@ export function SimpleProjectForm({
 
   return (
     <div className="mx-auto max-w-lg space-y-4">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight">
-          {editing ? "Edit project" : "Add project"}
-        </h1>
-        <p className="text-sm text-muted-foreground">
-          A developer can have more than one project. Status stays new until it is changed in the
-          existing project details.
-        </p>
-      </div>
-      <div className="space-y-2">
-        <Label htmlFor="developer">Developer</Label>
-        <select
-          id="developer"
-          className={selectClass}
-          value={developerChoice}
-          onChange={(event) => setDeveloperChoice(event.target.value)}
-        >
-          <option value="">Select a developer</option>
-          {names.map((item) => (
-            <option key={item} value={item}>
-              {item}
-            </option>
-          ))}
-          <option value="new">Add a developer</option>
-        </select>
-        {developerChoice === "new" ? (
-          <Input
-            aria-label="New developer name"
-            value={newDeveloper}
-            onChange={(event) => setNewDeveloper(event.target.value)}
-            placeholder="Developer name"
-          />
-        ) : null}
-      </div>
-      <div className="space-y-2">
-        <Label htmlFor="project-name">Project name</Label>
-        <Input id="project-name" value={name} onChange={(event) => setName(event.target.value)} />
-      </div>
-      <label className="flex items-center gap-2 text-sm">
-        <input
-          type="checkbox"
-          checked={available}
-          onChange={(event) => setAvailable(event.target.checked)}
-        />
-        Available
-      </label>
-      {error ? <p className="text-sm text-destructive">{error}</p> : null}
-      <div className="flex flex-wrap gap-2">
-        <Button type="button" onClick={() => void submit()} disabled={pending}>
-          {pending ? "Saving..." : "Save"}
-        </Button>
-        <Button asChild type="button" variant="outline">
-          <Link href="/projects">Cancel</Link>
-        </Button>
-        {editing && projectId ? (
-          <Button asChild type="button" variant="ghost">
-            <Link href={`/projects/${projectId}?advanced=1`}>More project details</Link>
-          </Button>
-        ) : null}
-      </div>
+      <PageHeader
+        title={editing ? "Edit project" : "Add project"}
+        description="A developer can have more than one project. Status stays new until it is changed in the existing project details."
+      />
+      <PagePanel title="Project">
+        <div className="space-y-4">
+          <div className="space-y-2">
+            <Label htmlFor="developer">Developer</Label>
+            <select
+              id="developer"
+              className={selectClass}
+              value={developerChoice}
+              onChange={(event) => setDeveloperChoice(event.target.value)}
+            >
+              <option value="">Select a developer</option>
+              {names.map((item) => (
+                <option key={item} value={item}>
+                  {item}
+                </option>
+              ))}
+              <option value="new">Add a developer</option>
+            </select>
+            {developerChoice === "new" ? (
+              <Input
+                aria-label="New developer name"
+                value={newDeveloper}
+                onChange={(event) => setNewDeveloper(event.target.value)}
+                placeholder="Developer name"
+              />
+            ) : null}
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="project-name">Project name</Label>
+            <Input
+              id="project-name"
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+            />
+          </div>
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={available}
+              onChange={(event) => setAvailable(event.target.checked)}
+            />
+            Available
+          </label>
+          {error ? <p className="text-sm text-destructive">{error}</p> : null}
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" onClick={() => void submit()} disabled={pending}>
+              {pending ? "Saving..." : "Save"}
+            </Button>
+            <Button asChild type="button" variant="outline">
+              <Link href="/projects">Cancel</Link>
+            </Button>
+            {editing && projectId ? (
+              <Button asChild type="button" variant="ghost">
+                <Link href={`/projects/${projectId}?advanced=1`}>More project details</Link>
+              </Button>
+            ) : null}
+          </div>
+        </div>
+      </PagePanel>
     </div>
   );
 }

@@ -4,12 +4,13 @@ import { useSlaBreached, useSlaSummary } from "@/hooks/use-sla";
 import { useRefreshOnFocus } from "@/hooks/useRefreshOnFocus";
 import { FLAT_LIST_PERF } from "@/lib/flatList";
 import type { ProfileStackParamList } from "@/navigation/types";
+import { useTheme } from "@/providers/theme-provider";
 import { colors, radii, spacing, typography } from "@/theme";
 import { TAB_BAR_SCROLL_PADDING } from "@/theme/layout";
 import { screenStyles } from "@/theme/screen";
 import { Ionicons } from "@expo/vector-icons";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -30,6 +31,8 @@ function severityColor(days: number) {
 }
 
 export function SlaScreen({ navigation }: Props) {
+  const { colors, styles } = useScreenTheme();
+
   const insets = useSafeAreaInsets();
   const [inactiveDays, setInactiveDays] = useState(3);
   const summary = useSlaSummary();
@@ -149,52 +152,60 @@ export function SlaScreen({ navigation }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.background },
-  headerBlock: { marginBottom: spacing.md, gap: spacing.sm },
-  subtitle: { ...typography.body, color: colors.textMuted },
-  thresholdRow: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: spacing.sm,
-    marginTop: spacing.sm,
-  },
-  thresholdChip: {
-    flexGrow: 1,
-    minWidth: "45%",
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radii.md,
-    backgroundColor: colors.card,
-    padding: spacing.sm,
-  },
-  thresholdChipActive: {
-    backgroundColor: colors.primary,
-    borderColor: colors.primary,
-  },
-  thresholdCount: {
-    fontSize: 22,
-    fontWeight: "800",
-    color: colors.text,
-  },
-  thresholdCountActive: { color: "#fff" },
-  thresholdLabel: { fontSize: 12, color: colors.textMuted, marginTop: 2 },
-  thresholdLabelActive: { color: "rgba(255,255,255,0.9)" },
-  listHeading: { ...typography.subheading, marginTop: spacing.md },
-  row: {
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radii.md,
-    backgroundColor: colors.card,
-    padding: spacing.md,
-    marginBottom: spacing.sm,
-  },
-  rowTop: { flexDirection: "row", justifyContent: "space-between", gap: spacing.sm },
-  rowName: { fontSize: 16, fontWeight: "700", color: colors.text, flex: 1 },
-  rowDays: { fontSize: 14, fontWeight: "800" },
-  rowMeta: { marginTop: 4, fontSize: 13, color: colors.textMuted, textTransform: "capitalize" },
-  rowPhone: { marginTop: 2, fontSize: 13, color: colors.textMuted },
-  empty: { alignItems: "center", paddingVertical: spacing.xl, gap: spacing.sm },
-  emptyTitle: { fontSize: 16, fontWeight: "700", color: colors.text },
-  emptyText: { fontSize: 14, color: colors.textMuted, textAlign: "center" },
-});
+function createStyles(colors: { [key: string]: string }) {
+  return StyleSheet.create({
+    container: { flex: 1, backgroundColor: colors.background },
+    headerBlock: { marginBottom: spacing.md, gap: spacing.sm },
+    subtitle: { ...typography.body, color: colors.textMuted },
+    thresholdRow: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      gap: spacing.sm,
+      marginTop: spacing.sm,
+    },
+    thresholdChip: {
+      flexGrow: 1,
+      minWidth: "45%",
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: radii.md,
+      backgroundColor: colors.card,
+      padding: spacing.sm,
+    },
+    thresholdChipActive: {
+      backgroundColor: colors.primary,
+      borderColor: colors.primary,
+    },
+    thresholdCount: {
+      fontSize: 22,
+      fontWeight: "800",
+      color: colors.text,
+    },
+    thresholdCountActive: { color: "#fff" },
+    thresholdLabel: { fontSize: 12, color: colors.textMuted, marginTop: 2 },
+    thresholdLabelActive: { color: "rgba(255,255,255,0.9)" },
+    listHeading: { ...typography.subheading, marginTop: spacing.md },
+    row: {
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: radii.md,
+      backgroundColor: colors.card,
+      padding: spacing.md,
+      marginBottom: spacing.sm,
+    },
+    rowTop: { flexDirection: "row", justifyContent: "space-between", gap: spacing.sm },
+    rowName: { fontSize: 16, fontWeight: "700", color: colors.text, flex: 1 },
+    rowDays: { fontSize: 14, fontWeight: "800" },
+    rowMeta: { marginTop: 4, fontSize: 13, color: colors.textMuted, textTransform: "capitalize" },
+    rowPhone: { marginTop: 2, fontSize: 13, color: colors.textMuted },
+    empty: { alignItems: "center", paddingVertical: spacing.xl, gap: spacing.sm },
+    emptyTitle: { fontSize: 16, fontWeight: "700", color: colors.text },
+    emptyText: { fontSize: 14, color: colors.textMuted, textAlign: "center" },
+  });
+}
+
+function useScreenTheme() {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  return { colors, styles };
+}

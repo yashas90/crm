@@ -1,6 +1,7 @@
 "use client";
 
 import { AccessDeniedEmptyState } from "@/components/common/access-denied-empty-state";
+import { PagePanel } from "@/components/layout/page-header";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   type AdminDashboardPeriod,
@@ -51,10 +52,10 @@ function Change({ value, inverted = false }: { value: number; inverted?: boolean
         inverted
           ? "text-white/90"
           : up
-            ? "text-emerald-600"
+            ? "text-[#1F7A4D]"
             : down
-              ? "text-rose-600"
-              : "text-slate-400",
+              ? "text-[#C02020]"
+              : "text-muted-foreground",
       )}
     >
       {up ? "↑" : down ? "↓" : ""}
@@ -297,72 +298,66 @@ function DashboardBody({ data, updating }: { data: AdminOverview; updating: bool
 
   return (
     <>
-      <section className="grid gap-3 xl:grid-cols-5">
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:col-span-3 xl:grid-cols-3">
-          <RevenueTile label="Total Revenue" card={data.revenue.total} prominent />
-          <RevenueTile label="Revenue for Today" card={data.revenue.today} />
-          <RevenueTile label="Revenue for Last 7 days" card={data.revenue.last7Days} />
-          <RevenueTile label="Revenue for Last 30 days" card={data.revenue.last30Days} />
-          <RevenueTile label="Revenue for Last Quarter" card={data.revenue.lastQuarter} />
+      <PagePanel
+        title="Recognized revenue"
+        description="Collected closure revenue only. Property sale value is a different figure and is not shown on these tiles."
+      >
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          <RevenueTile label="Recognized revenue" card={data.revenue.total} prominent />
+          <RevenueTile label="Recognized today" card={data.revenue.today} />
+          <RevenueTile label="Recognized, last 7 days" card={data.revenue.last7Days} />
+          <RevenueTile label="Recognized, last 30 days" card={data.revenue.last30Days} />
+          <RevenueTile label="Recognized, last quarter" card={data.revenue.lastQuarter} />
         </div>
+      </PagePanel>
 
-        <section className="rounded-xl border border-slate-200/80 bg-white p-4 shadow-sm dark:border-white/10 dark:bg-slate-900 xl:col-span-2">
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
-            <div className="flex items-center gap-3">
-              <LeadDonut active={received.active} lost={received.lost} total={received.total} />
-              <div>
-                <h2 className="text-sm font-semibold text-slate-800 dark:text-slate-100">
-                  Total leads received
-                </h2>
-                <p className="mt-1 text-xs text-slate-500">{data.label}</p>
-                <ul className="mt-3 space-y-1 text-xs text-slate-600 dark:text-slate-300">
-                  <li className="flex items-center gap-2">
-                    <span className="h-2 w-2 rounded-full bg-sky-400" />
-                    Active {received.active}
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <span className="h-2 w-2 rounded-full bg-rose-400" />
-                    Lost / junk {received.lost}
-                  </li>
-                </ul>
-              </div>
-            </div>
-            <div className="min-w-0 flex-1">
-              <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-400">
-                Top 5 sources that received new leads
-              </h3>
-              {data.sources.length === 0 ? (
-                <p className="mt-3 text-xs text-slate-500">No leads in this period</p>
-              ) : (
-                <ul className="mt-3 space-y-2.5">
-                  {data.sources.map((source) => (
-                    <li key={source.source}>
-                      <div className="mb-1 flex items-center justify-between gap-2 text-xs">
-                        <span className="truncate text-slate-700 dark:text-slate-200">
-                          {source.source}
-                        </span>
-                        <span className="tabular-nums text-slate-500">{source.count}</span>
-                      </div>
-                      <div className="h-1.5 overflow-hidden rounded-full bg-slate-100 dark:bg-white/10">
-                        <div
-                          className="h-full rounded-full bg-violet-500"
-                          style={{ width: `${source.percent}%` }}
-                        />
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              )}
+      <PagePanel title="Leads received" description={data.label}>
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
+          <div className="flex items-center gap-3">
+            <LeadDonut active={received.active} lost={received.lost} total={received.total} />
+            <div>
+              <h2 className="text-sm font-semibold text-foreground">Total leads received</h2>
+              <ul className="mt-3 space-y-1 text-xs text-muted-foreground">
+                <li className="flex items-center gap-2">
+                  <span className="h-2 w-2 rounded-full bg-sky-400" />
+                  Active {received.active}
+                </li>
+                <li className="flex items-center gap-2">
+                  <span className="h-2 w-2 rounded-full bg-rose-400" />
+                  Lost / junk {received.lost}
+                </li>
+              </ul>
             </div>
           </div>
-        </section>
-      </section>
-
-      <section className="rounded-xl border border-slate-200/80 bg-white p-4 shadow-sm dark:border-white/10 dark:bg-slate-900">
-        <div className="mb-3 flex items-baseline justify-between gap-3">
-          <h2 className="text-sm font-semibold text-slate-800 dark:text-slate-100">Lead Funnel</h2>
-          <p className="text-xs text-slate-500">Live pipeline · percent of all leads</p>
+          <div className="min-w-0 flex-1">
+            <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+              Top 5 sources that received new leads
+            </h3>
+            {data.sources.length === 0 ? (
+              <p className="mt-3 text-xs text-muted-foreground">No leads in this period</p>
+            ) : (
+              <ul className="mt-3 space-y-2.5">
+                {data.sources.map((source) => (
+                  <li key={source.source}>
+                    <div className="mb-1 flex items-center justify-between gap-2 text-xs">
+                      <span className="truncate text-foreground">{source.source}</span>
+                      <span className="tabular-nums text-muted-foreground">{source.count}</span>
+                    </div>
+                    <div className="h-1.5 overflow-hidden rounded-full bg-muted">
+                      <div
+                        className="h-full rounded-full bg-[#204060]"
+                        style={{ width: `${source.percent}%` }}
+                      />
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
         </div>
+      </PagePanel>
+
+      <PagePanel title="Lead funnel" description="Live pipeline · percent of all leads">
         <div className="overflow-x-auto">
           <div className="min-w-[24rem]">
             <div
@@ -398,10 +393,14 @@ function DashboardBody({ data, updating }: { data: AdminOverview; updating: bool
             </div>
           </div>
         </div>
-      </section>
+      </PagePanel>
 
-      <section className="grid gap-3 lg:grid-cols-3">
-        <Panel title="Top Closers & Key Contributors" icon={Trophy}>
+      <div className="grid gap-3 lg:grid-cols-3">
+        <Panel title="Top closers" icon={Trophy}>
+          <p className="pb-2 text-xs text-muted-foreground">
+            Returned closer totals. These are not the recognized revenue tiles and they are not
+            property sale value.
+          </p>
           {data.topClosers.length === 0 ? (
             <CardEmpty title="No data found" detail="No top closers & key contributors found" />
           ) : (
@@ -459,18 +458,12 @@ function DashboardBody({ data, updating }: { data: AdminOverview; updating: bool
             </ul>
           )}
         </Panel>
-      </section>
+      </div>
 
-      <section className="rounded-xl border border-slate-200/80 bg-white shadow-sm dark:border-white/10 dark:bg-slate-900">
-        <header className="flex items-center justify-between gap-3 border-b border-slate-100 px-4 py-3 dark:border-white/10">
-          <h2 className="text-sm font-semibold text-slate-800 dark:text-slate-100">
-            Agent Talktime
-          </h2>
-          <p className="text-xs text-slate-500">
-            {data.label}
-            {updating ? " · Updating…" : ""}
-          </p>
-        </header>
+      <PagePanel
+        title="Agent talktime"
+        description={`${data.label}${updating ? " · Updating…" : ""}`}
+      >
         <div className="overflow-x-auto">
           <table className="w-full min-w-[72rem] text-left text-xs">
             <thead className="bg-slate-50 text-slate-500 dark:bg-white/5">
@@ -531,7 +524,7 @@ function DashboardBody({ data, updating }: { data: AdminOverview; updating: bool
             </tbody>
           </table>
         </div>
-      </section>
+      </PagePanel>
     </>
   );
 }
@@ -576,79 +569,80 @@ export function AdminDashboardView({ enabled }: AdminDashboardViewProps) {
 
   return (
     <div className="space-y-4">
-      <header className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-white">
-            Welcome back, {firstName}!
-          </h1>
-          <p className="mt-1 text-sm text-slate-500">
-            Your real time sales performance at a glance
-            {data?.scope === "team" ? " · team" : ""}
-            {overview.isFetching && data ? " · Updating…" : ""}
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <select
-            className={selectClassName()}
-            value={draft.period}
-            aria-label="Period"
-            onChange={(event) =>
-              setDraft((current) => ({
-                ...current,
-                period: event.target.value as AdminDashboardPeriod,
-              }))
-            }
-          >
-            {PERIOD_OPTIONS.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
-          <select
-            className={selectClassName()}
-            value={draft.source}
-            aria-label="Lead source"
-            onChange={(event) =>
-              setDraft((current) => ({ ...current, source: event.target.value }))
-            }
-          >
-            <option value="">All sources</option>
-            {(data?.sourceOptions ?? [])
-              .concat(
-                draft.source && !data?.sourceOptions?.includes(draft.source) ? [draft.source] : [],
-              )
-              .map((source) => (
-                <option key={source} value={source}>
-                  {source}
+      <PagePanel
+        title={`Welcome back, ${firstName}`}
+        description={`Real-time sales performance${data?.scope === "team" ? " · team" : ""}${overview.isFetching && data ? " · Updating…" : ""}`}
+        actions={
+          <>
+            <select
+              className={selectClassName()}
+              value={draft.period}
+              aria-label="Period"
+              onChange={(event) =>
+                setDraft((current) => ({
+                  ...current,
+                  period: event.target.value as AdminDashboardPeriod,
+                }))
+              }
+            >
+              {PERIOD_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
                 </option>
               ))}
-          </select>
-          <button
-            type="button"
-            className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-sm font-medium text-slate-600 shadow-sm hover:bg-slate-50 dark:border-white/10 dark:bg-slate-900 dark:text-slate-200"
-            onClick={() => {
-              setDraft(DEFAULT_FILTERS);
-              setApplied(DEFAULT_FILTERS);
-            }}
-          >
-            Reset
-          </button>
-          <button
-            type="button"
-            className="h-9 rounded-lg bg-[#204060] px-3 text-sm font-medium text-white shadow-sm hover:bg-[#18344f]"
-            onClick={() => {
-              if (draft.period === applied.period && draft.source === applied.source) {
-                void overview.refetch();
-                return;
+            </select>
+            <select
+              className={selectClassName()}
+              value={draft.source}
+              aria-label="Lead source"
+              onChange={(event) =>
+                setDraft((current) => ({ ...current, source: event.target.value }))
               }
-              setApplied(draft);
-            }}
-          >
-            Apply
-          </button>
-        </div>
-      </header>
+            >
+              <option value="">All sources</option>
+              {(data?.sourceOptions ?? [])
+                .concat(
+                  draft.source && !data?.sourceOptions?.includes(draft.source)
+                    ? [draft.source]
+                    : [],
+                )
+                .map((source) => (
+                  <option key={source} value={source}>
+                    {source}
+                  </option>
+                ))}
+            </select>
+            <button
+              type="button"
+              className="h-9 rounded-lg border border-border bg-background px-3 text-sm font-medium text-foreground"
+              onClick={() => {
+                setDraft(DEFAULT_FILTERS);
+                setApplied(DEFAULT_FILTERS);
+              }}
+            >
+              Reset
+            </button>
+            <button
+              type="button"
+              className="h-9 rounded-lg bg-[#204060] px-3 text-sm font-medium text-white"
+              onClick={() => {
+                if (draft.period === applied.period && draft.source === applied.source) {
+                  void overview.refetch();
+                  return;
+                }
+                setApplied(draft);
+              }}
+            >
+              Apply
+            </button>
+          </>
+        }
+      >
+        <p className="text-sm text-muted-foreground">
+          Period and source apply to the figures below. Recognized revenue stays separate from
+          property sale value.
+        </p>
+      </PagePanel>
 
       {overview.isLoading && !data ? <AdminDashboardSkeleton /> : null}
 

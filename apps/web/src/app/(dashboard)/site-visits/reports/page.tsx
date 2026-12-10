@@ -1,5 +1,6 @@
 "use client";
 
+import { PageHeader, PagePanel } from "@/components/layout/page-header";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useSession } from "@/hooks/use-session";
 import { useMyVisitReport, useOrgVisitReport } from "@/hooks/use-site-visits";
@@ -15,43 +16,46 @@ export default function SiteVisitReportsPage() {
   const loading = isAdmin ? org.isLoading : mine.isLoading;
 
   return (
-    <div className="space-y-6 p-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold">Site visit reports</h1>
-          <p className="text-sm text-muted-foreground">
-            {isAdmin ? "Org-wide reactions, no-shows, and conversion." : "Your visit outcomes."}
-          </p>
-        </div>
-        {isAdmin ? (
-          <Button
-            variant="outline"
-            onClick={() =>
-              void apiDownload("/api/site-visits/reports/org.xlsx", "site-visit-report.xls")
-            }
-          >
-            Export Excel
-          </Button>
-        ) : null}
-      </div>
+    <div className="space-y-6">
+      <PageHeader
+        title="Site visit reports"
+        description={
+          isAdmin ? "Org-wide reactions, no-shows, and conversion." : "Your visit outcomes."
+        }
+        actions={
+          isAdmin ? (
+            <Button
+              variant="outline"
+              onClick={() =>
+                void apiDownload("/api/site-visits/reports/org.xlsx", "site-visit-report.xls")
+              }
+            >
+              Export Excel
+            </Button>
+          ) : null
+        }
+      />
       {loading || !report ? (
-        <div className="grid gap-3 sm:grid-cols-3">
-          {["Visits", "Duration", "Stars", "Conversion", "No-show", "Completed"].map((label) => (
-            <Skeleton key={label} className="h-20" />
-          ))}
-        </div>
+        <PagePanel title="Summary">
+          <div className="grid gap-3 sm:grid-cols-3">
+            {["Visits", "Duration", "Stars", "Conversion", "No-show", "Completed"].map((label) => (
+              <Skeleton key={label} className="h-20" />
+            ))}
+          </div>
+        </PagePanel>
       ) : (
         <>
-          <div className="grid gap-3 sm:grid-cols-3">
-            <Stat label="Visits" value={String(report.total)} />
-            <Stat label="Avg duration" value={`${report.avgDurationMinutes} min`} />
-            <Stat label="Avg stars" value={report.avgStars} />
-            <Stat label="Outcome deal closed" value={report.conversionPercent} />
-            <Stat label="No-show rate" value={report.noShowRate} />
-            <Stat label="Completed" value={String(report.completed)} />
-          </div>
-          <section>
-            <h2 className="mb-2 font-medium">Outcomes</h2>
+          <PagePanel title="Summary" description="Figures returned for this report.">
+            <div className="grid gap-3 sm:grid-cols-3">
+              <Stat label="Visits" value={String(report.total)} />
+              <Stat label="Avg duration" value={`${report.avgDurationMinutes} min`} />
+              <Stat label="Avg stars" value={report.avgStars} />
+              <Stat label="Outcome deal closed" value={report.conversionPercent} />
+              <Stat label="No-show rate" value={report.noShowRate} />
+              <Stat label="Completed" value={String(report.completed)} />
+            </div>
+          </PagePanel>
+          <PagePanel title="Outcomes">
             <ul className="space-y-1 text-sm">
               {Object.entries(report.outcomes).map(([name, count]) => (
                 <li key={name}>
@@ -59,9 +63,8 @@ export default function SiteVisitReportsPage() {
                 </li>
               ))}
             </ul>
-          </section>
-          <section>
-            <h2 className="mb-2 font-medium">Common concerns</h2>
+          </PagePanel>
+          <PagePanel title="Common concerns">
             <ul className="space-y-1 text-sm">
               {report.concerns.map(([name, count]) => (
                 <li key={name}>
@@ -69,11 +72,10 @@ export default function SiteVisitReportsPage() {
                 </li>
               ))}
             </ul>
-          </section>
+          </PagePanel>
           {isAdmin ? (
             <>
-              <section>
-                <h2 className="mb-2 font-medium">Property reactions</h2>
+              <PagePanel title="Property reactions">
                 <ul className="space-y-1 text-sm">
                   {report.propertyReactions.map((row) => (
                     <li key={row.property}>
@@ -81,9 +83,8 @@ export default function SiteVisitReportsPage() {
                     </li>
                   ))}
                 </ul>
-              </section>
-              <section>
-                <h2 className="mb-2 font-medium">Peak times</h2>
+              </PagePanel>
+              <PagePanel title="Peak times">
                 <ul className="space-y-1 text-sm">
                   {report.peakHours.map((row) => (
                     <li key={row.hour}>
@@ -91,9 +92,8 @@ export default function SiteVisitReportsPage() {
                     </li>
                   ))}
                 </ul>
-              </section>
-              <section>
-                <h2 className="mb-2 font-medium">Agent conversion</h2>
+              </PagePanel>
+              <PagePanel title="Agent conversion">
                 <ul className="space-y-1 text-sm">
                   {(report.agents ?? []).map((agent) => (
                     <li key={agent.agentName}>
@@ -101,7 +101,7 @@ export default function SiteVisitReportsPage() {
                     </li>
                   ))}
                 </ul>
-              </section>
+              </PagePanel>
             </>
           ) : null}
         </>

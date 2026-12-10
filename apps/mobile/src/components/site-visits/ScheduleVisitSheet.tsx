@@ -6,6 +6,7 @@ import {
   siteVisitToMobileCalendarInput,
 } from "@/lib/addVisitToCalendar";
 import { openCustomerSiteVisitWhatsApp } from "@/lib/siteVisitWhatsApp";
+import { useTheme } from "@/providers/theme-provider";
 import { colors, radii, spacing, typography } from "@/theme";
 import { getIstDateKey } from "@propninja/types/ist";
 import {
@@ -13,7 +14,7 @@ import {
   type VisitCompanions,
   visitTimeSlots,
 } from "@propninja/types/site-visit-tracking";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
   Alert,
   KeyboardAvoidingView,
@@ -44,6 +45,8 @@ export function ScheduleVisitSheet({
   onClose,
   onScheduled,
 }: ScheduleVisitSheetProps) {
+  const { colors, styles } = useScreenTheme();
+
   const createVisit = useCreateSiteVisit();
   const projects = useProjectsList();
   const [visitDate, setVisitDate] = useState(() => getIstDateKey());
@@ -421,76 +424,84 @@ export function ScheduleVisitSheet({
   );
 }
 
-const styles = StyleSheet.create({
-  overlay: { flex: 1, justifyContent: "flex-end", backgroundColor: "rgba(0,0,0,0.5)" },
-  sheet: {
-    backgroundColor: colors.card,
-    borderTopLeftRadius: radii.lg,
-    borderTopRightRadius: radii.lg,
-    padding: spacing.lg,
-    gap: spacing.xs,
-  },
-  title: { ...typography.subheading, color: colors.text },
-  subtitle: { color: colors.textMuted, marginBottom: spacing.sm },
-  confirmProperty: {
-    color: colors.text,
-    fontSize: 15,
-    fontWeight: "600",
-    marginBottom: spacing.sm,
-  },
-  label: { color: colors.textMuted, fontSize: 12, fontWeight: "600", marginTop: spacing.sm },
-  input: {
-    backgroundColor: colors.background,
-    borderRadius: radii.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    color: colors.text,
-    padding: spacing.sm,
-  },
-  notes: { minHeight: 72, textAlignVertical: "top" },
-  primaryBtn: {
-    backgroundColor: colors.primary,
-    borderRadius: radii.md,
-    paddingVertical: 14,
-    alignItems: "center",
-    marginTop: spacing.md,
-  },
-  disabled: { opacity: 0.6 },
-  primaryBtnText: { color: "#fff", fontWeight: "700" },
-  secondaryBtn: {
-    borderRadius: radii.md,
-    borderWidth: 1,
-    borderColor: colors.primary,
-    paddingVertical: 14,
-    alignItems: "center",
-    marginTop: spacing.sm,
-  },
-  secondaryBtnText: { color: colors.primary, fontWeight: "700" },
-  successToast: {
-    color: colors.primary,
-    textAlign: "center",
-    fontWeight: "600",
-    marginTop: spacing.sm,
-  },
-  doneBtn: { alignItems: "center", paddingVertical: spacing.md },
-  doneBtnText: { color: colors.textMuted, fontWeight: "600" },
-  cancel: { color: colors.textMuted, textAlign: "center", paddingVertical: spacing.md },
-  projectList: { gap: spacing.xs, marginBottom: spacing.sm },
-  projectRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    borderRadius: radii.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    padding: spacing.sm,
-  },
-  projectRowSelected: {
-    borderColor: colors.primary,
-    backgroundColor: `${colors.primary}14`,
-  },
-  projectName: { color: colors.text, fontWeight: "500", flex: 1 },
-  projectNameSelected: { color: colors.primary, fontWeight: "700" },
-  checkmark: { color: colors.primary, fontWeight: "700", fontSize: 16 },
-  hint: { color: colors.textMuted, fontSize: 12, marginBottom: spacing.sm },
-});
+function createStyles(colors: { [key: string]: string }) {
+  return StyleSheet.create({
+    overlay: { flex: 1, justifyContent: "flex-end", backgroundColor: "rgba(0,0,0,0.5)" },
+    sheet: {
+      backgroundColor: colors.card,
+      borderTopLeftRadius: radii.lg,
+      borderTopRightRadius: radii.lg,
+      padding: spacing.lg,
+      gap: spacing.xs,
+    },
+    title: { ...typography.subheading, color: colors.text },
+    subtitle: { color: colors.textMuted, marginBottom: spacing.sm },
+    confirmProperty: {
+      color: colors.text,
+      fontSize: 15,
+      fontWeight: "600",
+      marginBottom: spacing.sm,
+    },
+    label: { color: colors.textMuted, fontSize: 12, fontWeight: "600", marginTop: spacing.sm },
+    input: {
+      backgroundColor: colors.background,
+      borderRadius: radii.md,
+      borderWidth: 1,
+      borderColor: colors.border,
+      color: colors.text,
+      padding: spacing.sm,
+    },
+    notes: { minHeight: 72, textAlignVertical: "top" },
+    primaryBtn: {
+      backgroundColor: colors.primary,
+      borderRadius: radii.md,
+      paddingVertical: 14,
+      alignItems: "center",
+      marginTop: spacing.md,
+    },
+    disabled: { opacity: 0.6 },
+    primaryBtnText: { color: "#fff", fontWeight: "700" },
+    secondaryBtn: {
+      borderRadius: radii.md,
+      borderWidth: 1,
+      borderColor: colors.primary,
+      paddingVertical: 14,
+      alignItems: "center",
+      marginTop: spacing.sm,
+    },
+    secondaryBtnText: { color: colors.primary, fontWeight: "700" },
+    successToast: {
+      color: colors.primary,
+      textAlign: "center",
+      fontWeight: "600",
+      marginTop: spacing.sm,
+    },
+    doneBtn: { alignItems: "center", paddingVertical: spacing.md },
+    doneBtnText: { color: colors.textMuted, fontWeight: "600" },
+    cancel: { color: colors.textMuted, textAlign: "center", paddingVertical: spacing.md },
+    projectList: { gap: spacing.xs, marginBottom: spacing.sm },
+    projectRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      borderRadius: radii.md,
+      borderWidth: 1,
+      borderColor: colors.border,
+      padding: spacing.sm,
+    },
+    projectRowSelected: {
+      borderColor: colors.primary,
+      backgroundColor: `${colors.primary}14`,
+    },
+    projectName: { color: colors.text, fontWeight: "500", flex: 1 },
+    projectNameSelected: { color: colors.primary, fontWeight: "700" },
+    checkmark: { color: colors.primary, fontWeight: "700", fontSize: 16 },
+    hint: { color: colors.textMuted, fontSize: 12, marginBottom: spacing.sm },
+  });
+}
+
+function useScreenTheme() {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  return { colors, styles };
+}

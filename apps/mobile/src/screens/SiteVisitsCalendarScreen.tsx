@@ -7,6 +7,7 @@ import { type SiteVisit, useSiteVisitsCalendar } from "@/hooks/use-site-visits";
 import { useTeamMembers } from "@/hooks/use-users";
 import { useRefreshOnFocus } from "@/hooks/useRefreshOnFocus";
 import type { VisitsStackParamList } from "@/navigation/types";
+import { useTheme } from "@/providers/theme-provider";
 import { colors, radii, spacing } from "@/theme";
 import { getIstDateKey, getIstMonthBounds, getIstWeekBounds } from "@propninja/types/ist";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
@@ -36,6 +37,8 @@ function rangeForMode(reference: Date, mode: RangeMode) {
 }
 
 export function SiteVisitsCalendarScreen(_props: Props) {
+  const { styles } = useScreenTheme();
+
   const isManager = useIsManager();
   const members = useTeamMembers();
   const [mode, setMode] = useState<RangeMode>("week");
@@ -188,63 +191,77 @@ export function SiteVisitsCalendarScreen(_props: Props) {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.background },
-  toolbar: {
-    padding: spacing.md,
-    gap: spacing.sm,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-  },
-  modeRow: { flexDirection: "row", gap: spacing.xs },
-  modeBtn: {
-    flex: 1,
-    paddingVertical: 8,
-    borderRadius: radii.pill,
-    borderWidth: 1,
-    borderColor: colors.border,
-    alignItems: "center",
-  },
-  modeBtnActive: { backgroundColor: "#dbeafe", borderColor: colors.primary },
-  modeText: { color: colors.textMuted, fontWeight: "600", fontSize: 13 },
-  modeTextActive: { color: colors.primary },
-  navRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
-  navBtn: { paddingVertical: 6, paddingHorizontal: 8 },
-  navBtnText: { color: colors.primary, fontWeight: "700", fontSize: 13 },
-  rangeLabel: { color: colors.text, fontWeight: "600", fontSize: 12, flex: 1, textAlign: "center" },
-  todayBtn: { alignSelf: "center" },
-  todayBtnText: { color: colors.textMuted, fontSize: 12, textDecorationLine: "underline" },
-  agentPicker: {
-    alignSelf: "flex-start",
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: radii.pill,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.card,
-  },
-  agentPickerText: { color: colors.text, fontSize: 12, fontWeight: "600" },
-  content: { padding: spacing.md, gap: spacing.md },
-  dayBlock: { gap: spacing.sm },
-  dayTitle: { color: colors.primary, fontWeight: "700", fontSize: 14 },
-  dayList: { gap: spacing.sm },
-  modalBackdrop: {
-    flex: 1,
-    backgroundColor: "rgba(0,0,0,0.55)",
-    justifyContent: "flex-end",
-  },
-  modalSheet: {
-    backgroundColor: colors.card,
-    borderTopLeftRadius: radii.lg,
-    borderTopRightRadius: radii.lg,
-    padding: spacing.lg,
-    maxHeight: "70%",
-  },
-  modalTitle: { color: colors.text, fontSize: 18, fontWeight: "700", marginBottom: spacing.sm },
-  modalOption: {
-    paddingVertical: spacing.md,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-  },
-  modalOptionText: { color: colors.text, fontSize: 16 },
-});
+function createStyles(colors: { [key: string]: string }) {
+  return StyleSheet.create({
+    container: { flex: 1, backgroundColor: colors.background },
+    toolbar: {
+      padding: spacing.md,
+      gap: spacing.sm,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.border,
+    },
+    modeRow: { flexDirection: "row", gap: spacing.xs },
+    modeBtn: {
+      flex: 1,
+      paddingVertical: 8,
+      borderRadius: radii.pill,
+      borderWidth: 1,
+      borderColor: colors.border,
+      alignItems: "center",
+    },
+    modeBtnActive: { backgroundColor: "#dbeafe", borderColor: colors.primary },
+    modeText: { color: colors.textMuted, fontWeight: "600", fontSize: 13 },
+    modeTextActive: { color: colors.primary },
+    navRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
+    navBtn: { paddingVertical: 6, paddingHorizontal: 8 },
+    navBtnText: { color: colors.primary, fontWeight: "700", fontSize: 13 },
+    rangeLabel: {
+      color: colors.text,
+      fontWeight: "600",
+      fontSize: 12,
+      flex: 1,
+      textAlign: "center",
+    },
+    todayBtn: { alignSelf: "center" },
+    todayBtnText: { color: colors.textMuted, fontSize: 12, textDecorationLine: "underline" },
+    agentPicker: {
+      alignSelf: "flex-start",
+      paddingHorizontal: 12,
+      paddingVertical: 8,
+      borderRadius: radii.pill,
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.card,
+    },
+    agentPickerText: { color: colors.text, fontSize: 12, fontWeight: "600" },
+    content: { padding: spacing.md, gap: spacing.md },
+    dayBlock: { gap: spacing.sm },
+    dayTitle: { color: colors.primary, fontWeight: "700", fontSize: 14 },
+    dayList: { gap: spacing.sm },
+    modalBackdrop: {
+      flex: 1,
+      backgroundColor: "rgba(0,0,0,0.55)",
+      justifyContent: "flex-end",
+    },
+    modalSheet: {
+      backgroundColor: colors.card,
+      borderTopLeftRadius: radii.lg,
+      borderTopRightRadius: radii.lg,
+      padding: spacing.lg,
+      maxHeight: "70%",
+    },
+    modalTitle: { color: colors.text, fontSize: 18, fontWeight: "700", marginBottom: spacing.sm },
+    modalOption: {
+      paddingVertical: spacing.md,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.border,
+    },
+    modalOptionText: { color: colors.text, fontSize: 16 },
+  });
+}
+
+function useScreenTheme() {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  return { colors, styles };
+}

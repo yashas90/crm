@@ -1,7 +1,8 @@
-import { colors, spacing, typography } from "@/theme";
+import { useTheme } from "@/providers/theme-provider";
+import { spacing, typography } from "@/theme";
 import { Ionicons } from "@expo/vector-icons";
 import type { ErrorInfo, ReactNode } from "react";
-import { Component } from "react";
+import { Component, useMemo } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 type Props = {
@@ -38,44 +39,57 @@ export class ErrorBoundary extends Component<Props, State> {
 
   render() {
     if (this.state.hasError) {
-      return (
-        <Pressable style={styles.wrap} onPress={this.handleRetry} accessibilityRole="button">
-          <Ionicons name="warning-outline" size={48} color={colors.danger} />
-          <Text style={styles.title}>Something went wrong</Text>
-          {this.state.message ? <Text style={styles.message}>{this.state.message}</Text> : null}
-          <Text style={styles.hint}>Tap to retry</Text>
-        </Pressable>
-      );
+      return <ErrorFallback message={this.state.message} onRetry={this.handleRetry} />;
     }
 
     return this.props.children;
   }
 }
 
-const styles = StyleSheet.create({
-  wrap: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: colors.background,
-    padding: spacing.xl,
-    gap: spacing.sm,
-  },
-  title: {
-    ...typography.subheading,
-    color: colors.text,
-    textAlign: "center",
-  },
-  message: {
-    color: colors.danger,
-    fontSize: 13,
-    textAlign: "center",
-    lineHeight: 18,
-    marginTop: spacing.xs,
-  },
-  hint: {
-    color: colors.textMuted,
-    fontSize: 14,
-    textAlign: "center",
-  },
-});
+function ErrorFallback({ message, onRetry }: { message: string | null; onRetry: () => void }) {
+  const { colors, styles } = useScreenTheme();
+  return (
+    <Pressable style={styles.wrap} onPress={onRetry} accessibilityRole="button">
+      <Ionicons name="warning-outline" size={48} color={colors.danger} />
+      <Text style={styles.title}>Something went wrong</Text>
+      {message ? <Text style={styles.message}>{message}</Text> : null}
+      <Text style={styles.hint}>Tap to retry</Text>
+    </Pressable>
+  );
+}
+
+function createStyles(colors: { [key: string]: string }) {
+  return StyleSheet.create({
+    wrap: {
+      flex: 1,
+      alignItems: "center",
+      justifyContent: "center",
+      backgroundColor: colors.background,
+      padding: spacing.xl,
+      gap: spacing.sm,
+    },
+    title: {
+      ...typography.subheading,
+      color: colors.text,
+      textAlign: "center",
+    },
+    message: {
+      color: colors.danger,
+      fontSize: 13,
+      textAlign: "center",
+      lineHeight: 18,
+      marginTop: spacing.xs,
+    },
+    hint: {
+      color: colors.textMuted,
+      fontSize: 14,
+      textAlign: "center",
+    },
+  });
+}
+
+function useScreenTheme() {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  return { colors, styles };
+}

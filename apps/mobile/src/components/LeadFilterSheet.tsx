@@ -6,10 +6,11 @@ import {
   type MobileLeadScope,
   defaultMobileLeadFilters,
 } from "@/lib/leads-advanced-filters";
+import { useTheme } from "@/providers/theme-provider";
 import { colors, radii, shadows, spacing, typography } from "@/theme";
 import { LEAD_STATUSES } from "@propninja/types/enums";
 import { TAG_PRESET_OPTIONS } from "@propninja/types/filters";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Modal,
   Pressable,
@@ -48,6 +49,8 @@ const STATUS_LABELS: Record<string, string> = {
 };
 
 function SectionTitle({ title }: { title: string }) {
+  const { styles } = useScreenTheme();
+
   return <Text style={styles.sectionTitle}>{title}</Text>;
 }
 
@@ -62,6 +65,8 @@ function AgentPicker({
   options: { id: string; name: string }[];
   onChange: (id: string) => void;
 }) {
+  const { styles } = useScreenTheme();
+
   const [open, setOpen] = useState(false);
   const selected = options.find((o) => o.id === value);
 
@@ -113,6 +118,8 @@ function AgentMultiPicker({
   options: { id: string; name: string }[];
   onChange: (ids: string[]) => void;
 }) {
+  const { styles } = useScreenTheme();
+
   const [open, setOpen] = useState(false);
   const selectedSet = new Set(selectedIds);
   const selectedNames = options.filter((o) => selectedSet.has(o.id)).map((o) => o.name);
@@ -165,6 +172,8 @@ function AgentMultiPicker({
 }
 
 export function LeadFilterSheet({ visible, filters, onClose, onApply }: LeadFilterSheetProps) {
+  const { styles } = useScreenTheme();
+
   const { data: teamMembers } = useTeamMembers();
   const role = normalizeRole(getUser()?.role ?? "agent");
   const isManager = role === "admin" || role === "manager";
@@ -509,6 +518,8 @@ function TextField({
   placeholder?: string;
   keyboardType?: "default" | "numeric";
 }) {
+  const { colors, styles } = useScreenTheme();
+
   return (
     <View style={styles.field}>
       <Text style={styles.fieldLabel}>{label}</Text>
@@ -524,134 +535,142 @@ function TextField({
   );
 }
 
-const styles = StyleSheet.create({
-  overlay: { flex: 1, justifyContent: "flex-end" },
-  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.45)" },
-  sheet: {
-    maxHeight: "92%",
-    backgroundColor: colors.background,
-    borderTopLeftRadius: radii.lg,
-    borderTopRightRadius: radii.lg,
-    borderWidth: 2,
-    borderColor: colors.border,
-    ...shadows.neu,
-  },
-  handle: {
-    alignSelf: "center",
-    width: 40,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: colors.border,
-    marginTop: spacing.sm,
-  },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-  },
-  title: { ...typography.heading, fontSize: 18, color: colors.text },
-  closeBtn: { color: colors.primary, fontWeight: "700", fontSize: 15 },
-  scroll: { flexGrow: 0 },
-  scrollContent: { padding: spacing.md, paddingBottom: spacing.lg, gap: spacing.sm },
-  sectionTitle: {
-    fontSize: 13,
-    fontWeight: "800",
-    color: colors.primary,
-    textTransform: "uppercase",
-    marginTop: spacing.sm,
-    marginBottom: 4,
-  },
-  chipsRow: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
-  chip: {
-    borderRadius: radii.pill,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    backgroundColor: colors.card,
-    borderWidth: 2,
-    borderColor: colors.border,
-  },
-  chipActive: { backgroundColor: colors.primary, borderColor: colors.border },
-  chipText: { fontSize: 12, fontWeight: "700", color: colors.textMuted },
-  chipTextActive: { color: "#fff" },
-  field: { marginBottom: spacing.sm },
-  fieldLabel: { fontSize: 12, fontWeight: "700", color: colors.textMuted, marginBottom: 4 },
-  input: {
-    borderWidth: 2,
-    borderColor: colors.border,
-    borderRadius: radii.md,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 10,
-    color: colors.text,
-    backgroundColor: colors.card,
-  },
-  select: {
-    borderWidth: 2,
-    borderColor: colors.border,
-    borderRadius: radii.md,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 12,
-    backgroundColor: colors.card,
-  },
-  selectText: { color: colors.text, fontSize: 14 },
-  optionList: {
-    marginTop: 4,
-    borderWidth: 2,
-    borderColor: colors.border,
-    borderRadius: radii.md,
-    backgroundColor: colors.card,
-    maxHeight: 160,
-  },
-  optionRow: { paddingHorizontal: spacing.sm, paddingVertical: 10 },
-  optionText: { color: colors.text, fontSize: 14 },
-  optionTextActive: { color: colors.primary, fontWeight: "700" },
-  switchRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: spacing.sm,
-  },
-  switchLabel: { flex: 1, color: colors.text, fontSize: 14, marginRight: spacing.sm },
-  expandRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    paddingVertical: spacing.sm,
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
-    marginTop: spacing.sm,
-  },
-  expandLabel: { fontWeight: "700", color: colors.text, fontSize: 14 },
-  expandHint: { color: colors.primary, fontWeight: "700", fontSize: 13 },
-  expandBlock: { gap: spacing.xs },
-  footer: {
-    flexDirection: "row",
-    gap: spacing.sm,
-    padding: spacing.md,
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
-  },
-  footerBtnSecondary: {
-    flex: 1,
-    paddingVertical: 14,
-    borderRadius: radii.md,
-    borderWidth: 2,
-    borderColor: colors.border,
-    alignItems: "center",
-    backgroundColor: colors.card,
-  },
-  footerBtnSecondaryText: { fontWeight: "800", color: colors.text },
-  footerBtnPrimary: {
-    flex: 1,
-    paddingVertical: 14,
-    borderRadius: radii.md,
-    borderWidth: 2,
-    borderColor: colors.border,
-    alignItems: "center",
-    backgroundColor: colors.primary,
-  },
-  footerBtnPrimaryText: { fontWeight: "800", color: "#fff" },
-});
+function createStyles(colors: { [key: string]: string }) {
+  return StyleSheet.create({
+    overlay: { flex: 1, justifyContent: "flex-end" },
+    backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.45)" },
+    sheet: {
+      maxHeight: "92%",
+      backgroundColor: colors.background,
+      borderTopLeftRadius: radii.lg,
+      borderTopRightRadius: radii.lg,
+      borderWidth: 2,
+      borderColor: colors.border,
+      ...shadows.neu,
+    },
+    handle: {
+      alignSelf: "center",
+      width: 40,
+      height: 4,
+      borderRadius: 2,
+      backgroundColor: colors.border,
+      marginTop: spacing.sm,
+    },
+    header: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      paddingHorizontal: spacing.md,
+      paddingVertical: spacing.sm,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.border,
+    },
+    title: { ...typography.heading, fontSize: 18, color: colors.text },
+    closeBtn: { color: colors.primary, fontWeight: "700", fontSize: 15 },
+    scroll: { flexGrow: 0 },
+    scrollContent: { padding: spacing.md, paddingBottom: spacing.lg, gap: spacing.sm },
+    sectionTitle: {
+      fontSize: 13,
+      fontWeight: "800",
+      color: colors.primary,
+      textTransform: "uppercase",
+      marginTop: spacing.sm,
+      marginBottom: 4,
+    },
+    chipsRow: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
+    chip: {
+      borderRadius: radii.pill,
+      paddingHorizontal: 12,
+      paddingVertical: 8,
+      backgroundColor: colors.card,
+      borderWidth: 2,
+      borderColor: colors.border,
+    },
+    chipActive: { backgroundColor: colors.primary, borderColor: colors.border },
+    chipText: { fontSize: 12, fontWeight: "700", color: colors.textMuted },
+    chipTextActive: { color: "#fff" },
+    field: { marginBottom: spacing.sm },
+    fieldLabel: { fontSize: 12, fontWeight: "700", color: colors.textMuted, marginBottom: 4 },
+    input: {
+      borderWidth: 2,
+      borderColor: colors.border,
+      borderRadius: radii.md,
+      paddingHorizontal: spacing.sm,
+      paddingVertical: 10,
+      color: colors.text,
+      backgroundColor: colors.card,
+    },
+    select: {
+      borderWidth: 2,
+      borderColor: colors.border,
+      borderRadius: radii.md,
+      paddingHorizontal: spacing.sm,
+      paddingVertical: 12,
+      backgroundColor: colors.card,
+    },
+    selectText: { color: colors.text, fontSize: 14 },
+    optionList: {
+      marginTop: 4,
+      borderWidth: 2,
+      borderColor: colors.border,
+      borderRadius: radii.md,
+      backgroundColor: colors.card,
+      maxHeight: 160,
+    },
+    optionRow: { paddingHorizontal: spacing.sm, paddingVertical: 10 },
+    optionText: { color: colors.text, fontSize: 14 },
+    optionTextActive: { color: colors.primary, fontWeight: "700" },
+    switchRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      marginBottom: spacing.sm,
+    },
+    switchLabel: { flex: 1, color: colors.text, fontSize: 14, marginRight: spacing.sm },
+    expandRow: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+      paddingVertical: spacing.sm,
+      borderTopWidth: 1,
+      borderTopColor: colors.border,
+      marginTop: spacing.sm,
+    },
+    expandLabel: { fontWeight: "700", color: colors.text, fontSize: 14 },
+    expandHint: { color: colors.primary, fontWeight: "700", fontSize: 13 },
+    expandBlock: { gap: spacing.xs },
+    footer: {
+      flexDirection: "row",
+      gap: spacing.sm,
+      padding: spacing.md,
+      borderTopWidth: 1,
+      borderTopColor: colors.border,
+    },
+    footerBtnSecondary: {
+      flex: 1,
+      paddingVertical: 14,
+      borderRadius: radii.md,
+      borderWidth: 2,
+      borderColor: colors.border,
+      alignItems: "center",
+      backgroundColor: colors.card,
+    },
+    footerBtnSecondaryText: { fontWeight: "800", color: colors.text },
+    footerBtnPrimary: {
+      flex: 1,
+      paddingVertical: 14,
+      borderRadius: radii.md,
+      borderWidth: 2,
+      borderColor: colors.border,
+      alignItems: "center",
+      backgroundColor: colors.primary,
+    },
+    footerBtnPrimaryText: { fontWeight: "800", color: "#fff" },
+  });
+}
+
+function useScreenTheme() {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  return { colors, styles };
+}

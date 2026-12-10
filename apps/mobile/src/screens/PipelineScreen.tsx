@@ -21,6 +21,7 @@ import {
   pipelineStageLabel,
 } from "@/lib/pipeline";
 import type { MainTabParamList } from "@/navigation/types";
+import { useTheme } from "@/providers/theme-provider";
 import { colors, radii, shadows, spacing, typography } from "@/theme";
 import { TAB_BAR_SCROLL_PADDING } from "@/theme/layout";
 import type { LeadStatus } from "@propninja/types/enums";
@@ -54,6 +55,8 @@ function FilterChip({
   active: boolean;
   onPress: () => void;
 }) {
+  const { styles } = useScreenTheme();
+
   return (
     <Pressable style={[styles.chip, active && styles.chipActive]} onPress={onPress}>
       <Text style={[styles.chipText, active && styles.chipTextActive]}>{label}</Text>
@@ -62,6 +65,8 @@ function FilterChip({
 }
 
 export function PipelineScreen({ navigation }: Props) {
+  const { colors, styles } = useScreenTheme();
+
   const insets = useSafeAreaInsets();
   const isManager = useIsManager();
   const members = useTeamMembers();
@@ -295,88 +300,96 @@ export function PipelineScreen({ navigation }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.background },
-  header: { paddingHorizontal: spacing.md, paddingTop: spacing.sm, paddingBottom: spacing.xs },
-  title: { ...typography.heading, color: colors.text, fontSize: 22 },
-  subtitle: { color: colors.textMuted, fontSize: 13, marginTop: 2 },
-  filterRow: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: spacing.xs,
-    paddingHorizontal: spacing.md,
-    paddingBottom: spacing.sm,
-    alignItems: "center",
-  },
-  chip: {
-    borderRadius: radii.pill,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    backgroundColor: colors.card,
-    borderWidth: 2,
-    borderColor: colors.border,
-    ...shadows.neuSm,
-  },
-  chipActive: {
-    backgroundColor: "#dbeafe",
-    borderColor: colors.primary,
-  },
-  chipText: { color: colors.textMuted, fontSize: 12, fontWeight: "600" },
-  chipTextActive: { color: colors.primary },
-  agentPicker: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: radii.pill,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.card,
-  },
-  agentPickerText: { color: colors.text, fontSize: 12, fontWeight: "600" },
-  agentPickerHint: { color: colors.textMuted, fontSize: 11 },
-  truncatedBanner: {
-    color: colors.warning,
-    fontSize: 12,
-    fontWeight: "600",
-    paddingHorizontal: spacing.md,
-    paddingBottom: spacing.xs,
-  },
-  loader: { marginTop: spacing.xl },
-  boardScroll: { flex: 1 },
-  boardContent: {
-    paddingHorizontal: spacing.md,
-    paddingTop: spacing.xs,
-    alignItems: "flex-start",
-    minHeight: 480,
-  },
-  modalBackdrop: {
-    flex: 1,
-    backgroundColor: "rgba(0,0,0,0.55)",
-    justifyContent: "flex-end",
-  },
-  modalSheet: {
-    backgroundColor: colors.card,
-    borderTopLeftRadius: radii.lg,
-    borderTopRightRadius: radii.lg,
-    padding: spacing.lg,
-    maxHeight: "70%",
-  },
-  modalTitle: { color: colors.text, fontSize: 18, fontWeight: "700" },
-  modalOption: {
-    paddingVertical: spacing.md,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-  },
-  modalOptionText: { color: colors.text, fontSize: 16 },
-  errorToast: {
-    position: "absolute",
-    left: spacing.md,
-    right: spacing.md,
-    backgroundColor: colors.danger,
-    borderRadius: radii.md,
-    padding: spacing.md,
-  },
-  errorToastText: { color: "#fff", textAlign: "center", fontWeight: "600" },
-});
+function createStyles(colors: { [key: string]: string }) {
+  return StyleSheet.create({
+    safe: { flex: 1, backgroundColor: colors.background },
+    header: { paddingHorizontal: spacing.md, paddingTop: spacing.sm, paddingBottom: spacing.xs },
+    title: { ...typography.heading, color: colors.text, fontSize: 22 },
+    subtitle: { color: colors.textMuted, fontSize: 13, marginTop: 2 },
+    filterRow: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      gap: spacing.xs,
+      paddingHorizontal: spacing.md,
+      paddingBottom: spacing.sm,
+      alignItems: "center",
+    },
+    chip: {
+      borderRadius: radii.pill,
+      paddingHorizontal: 12,
+      paddingVertical: 8,
+      backgroundColor: colors.card,
+      borderWidth: 2,
+      borderColor: colors.border,
+      ...shadows.neuSm,
+    },
+    chipActive: {
+      backgroundColor: "#dbeafe",
+      borderColor: colors.primary,
+    },
+    chipText: { color: colors.textMuted, fontSize: 12, fontWeight: "600" },
+    chipTextActive: { color: colors.primary },
+    agentPicker: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+      paddingHorizontal: 12,
+      paddingVertical: 8,
+      borderRadius: radii.pill,
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.card,
+    },
+    agentPickerText: { color: colors.text, fontSize: 12, fontWeight: "600" },
+    agentPickerHint: { color: colors.textMuted, fontSize: 11 },
+    truncatedBanner: {
+      color: colors.warning,
+      fontSize: 12,
+      fontWeight: "600",
+      paddingHorizontal: spacing.md,
+      paddingBottom: spacing.xs,
+    },
+    loader: { marginTop: spacing.xl },
+    boardScroll: { flex: 1 },
+    boardContent: {
+      paddingHorizontal: spacing.md,
+      paddingTop: spacing.xs,
+      alignItems: "flex-start",
+      minHeight: 480,
+    },
+    modalBackdrop: {
+      flex: 1,
+      backgroundColor: "rgba(0,0,0,0.55)",
+      justifyContent: "flex-end",
+    },
+    modalSheet: {
+      backgroundColor: colors.card,
+      borderTopLeftRadius: radii.lg,
+      borderTopRightRadius: radii.lg,
+      padding: spacing.lg,
+      maxHeight: "70%",
+    },
+    modalTitle: { color: colors.text, fontSize: 18, fontWeight: "700" },
+    modalOption: {
+      paddingVertical: spacing.md,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.border,
+    },
+    modalOptionText: { color: colors.text, fontSize: 16 },
+    errorToast: {
+      position: "absolute",
+      left: spacing.md,
+      right: spacing.md,
+      backgroundColor: colors.danger,
+      borderRadius: radii.md,
+      padding: spacing.md,
+    },
+    errorToastText: { color: "#fff", textAlign: "center", fontWeight: "600" },
+  });
+}
+
+function useScreenTheme() {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  return { colors, styles };
+}

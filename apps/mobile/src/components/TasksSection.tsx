@@ -6,9 +6,10 @@ import {
   useLeadTasks,
 } from "@/hooks/use-tasks";
 import { formatRelativeTime } from "@/lib/dates";
+import { useTheme } from "@/providers/theme-provider";
 import { colors, radii, spacing, typography } from "@/theme";
 import { Ionicons } from "@expo/vector-icons";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -43,6 +44,8 @@ function TaskRow({
   onComplete: (id: string) => void;
   isCompleting: boolean;
 }) {
+  const { colors, styles } = useScreenTheme();
+
   const isDone = task.status === "completed" || task.status === "cancelled";
   const isOverdue = !isDone && task.dueAt && new Date(task.dueAt) < new Date();
   const priorityColor = PRIORITY_COLORS[task.priority] ?? colors.textMuted;
@@ -85,6 +88,8 @@ type CreateTaskFormProps = {
 };
 
 function CreateTaskForm({ leadId, onDone }: CreateTaskFormProps) {
+  const { colors, styles } = useScreenTheme();
+
   const [title, setTitle] = useState("");
   const [taskType, setTaskType] = useState<TaskType>("follow_up");
   const createTask = useCreateTask();
@@ -157,6 +162,8 @@ function CreateTaskForm({ leadId, onDone }: CreateTaskFormProps) {
 }
 
 export function TasksSection({ leadId }: { leadId: string }) {
+  const { colors, styles } = useScreenTheme();
+
   const { data, isLoading } = useLeadTasks(leadId);
   const completeTask = useCompleteTask();
   const [showCreate, setShowCreate] = useState(false);
@@ -223,122 +230,130 @@ export function TasksSection({ leadId }: { leadId: string }) {
   );
 }
 
-const styles = StyleSheet.create({
-  panel: {
-    backgroundColor: colors.card,
-    borderRadius: radii.md,
-    padding: spacing.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: spacing.sm,
-  },
-  headerText: { ...typography.caption, color: colors.text, fontWeight: "700" },
-  badge: { color: colors.primary },
-  addBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: radii.pill,
-    borderWidth: 1,
-    borderColor: colors.primary,
-  },
-  addBtnText: { color: colors.primary, fontSize: 12, fontWeight: "600" },
-  taskRow: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    gap: spacing.sm,
-    paddingVertical: 10,
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
-  },
-  taskRowDone: { opacity: 0.5 },
-  checkbox: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    borderWidth: 1.5,
-    borderColor: colors.border,
-    alignItems: "center",
-    justifyContent: "center",
-    marginTop: 1,
-    flexShrink: 0,
-  },
-  checkboxDone: { borderColor: colors.success, backgroundColor: "rgba(16,185,129,0.1)" },
-  taskBody: { flex: 1 },
-  taskTitle: { color: colors.text, fontSize: 14, fontWeight: "600" },
-  taskTitleDone: { textDecorationLine: "line-through", color: colors.textMuted },
-  taskMeta: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 3 },
-  priorityDot: { width: 6, height: 6, borderRadius: 3 },
-  taskMetaText: {
-    color: colors.textMuted,
-    fontSize: 12,
-    textTransform: "capitalize",
-  },
-  overdue: { color: "#9a1818" },
-  doneSection: { marginTop: spacing.sm },
-  doneSectionLabel: {
-    color: colors.textMuted,
-    fontSize: 11,
-    fontWeight: "700",
-    textTransform: "uppercase",
-    letterSpacing: 0.5,
-    marginBottom: 4,
-  },
-  empty: { color: colors.textMuted, fontSize: 13, textAlign: "center", paddingVertical: 8 },
-  createForm: {
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
-    paddingTop: spacing.sm,
-    marginBottom: spacing.sm,
-    gap: spacing.sm,
-  },
-  createInput: {
-    backgroundColor: colors.background,
-    borderRadius: radii.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    color: colors.text,
-    padding: spacing.sm,
-    fontSize: 14,
-  },
-  typeRow: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
-  typeChip: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    borderRadius: radii.pill,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.background,
-  },
-  typeChipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
-  typeChipText: { color: colors.textMuted, fontSize: 11, fontWeight: "600" },
-  typeChipTextActive: { color: "#fff" },
-  createActions: { flexDirection: "row", gap: spacing.sm },
-  cancelBtn: {
-    flex: 1,
-    borderRadius: radii.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    paddingVertical: 10,
-    alignItems: "center",
-  },
-  cancelText: { color: colors.text, fontWeight: "600", fontSize: 13 },
-  saveBtn: {
-    flex: 1,
-    borderRadius: radii.md,
-    backgroundColor: colors.primary,
-    paddingVertical: 10,
-    alignItems: "center",
-  },
-  saveText: { color: "#fff", fontWeight: "700", fontSize: 13 },
-});
+function createStyles(colors: { [key: string]: string }) {
+  return StyleSheet.create({
+    panel: {
+      backgroundColor: colors.card,
+      borderRadius: radii.md,
+      padding: spacing.md,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    header: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      marginBottom: spacing.sm,
+    },
+    headerText: { ...typography.caption, color: colors.text, fontWeight: "700" },
+    badge: { color: colors.primary },
+    addBtn: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 4,
+      paddingHorizontal: 10,
+      paddingVertical: 6,
+      borderRadius: radii.pill,
+      borderWidth: 1,
+      borderColor: colors.primary,
+    },
+    addBtnText: { color: colors.primary, fontSize: 12, fontWeight: "600" },
+    taskRow: {
+      flexDirection: "row",
+      alignItems: "flex-start",
+      gap: spacing.sm,
+      paddingVertical: 10,
+      borderTopWidth: 1,
+      borderTopColor: colors.border,
+    },
+    taskRowDone: { opacity: 0.5 },
+    checkbox: {
+      width: 22,
+      height: 22,
+      borderRadius: 11,
+      borderWidth: 1.5,
+      borderColor: colors.border,
+      alignItems: "center",
+      justifyContent: "center",
+      marginTop: 1,
+      flexShrink: 0,
+    },
+    checkboxDone: { borderColor: colors.success, backgroundColor: "rgba(16,185,129,0.1)" },
+    taskBody: { flex: 1 },
+    taskTitle: { color: colors.text, fontSize: 14, fontWeight: "600" },
+    taskTitleDone: { textDecorationLine: "line-through", color: colors.textMuted },
+    taskMeta: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 3 },
+    priorityDot: { width: 6, height: 6, borderRadius: 3 },
+    taskMetaText: {
+      color: colors.textMuted,
+      fontSize: 12,
+      textTransform: "capitalize",
+    },
+    overdue: { color: "#9a1818" },
+    doneSection: { marginTop: spacing.sm },
+    doneSectionLabel: {
+      color: colors.textMuted,
+      fontSize: 11,
+      fontWeight: "700",
+      textTransform: "uppercase",
+      letterSpacing: 0.5,
+      marginBottom: 4,
+    },
+    empty: { color: colors.textMuted, fontSize: 13, textAlign: "center", paddingVertical: 8 },
+    createForm: {
+      borderTopWidth: 1,
+      borderTopColor: colors.border,
+      paddingTop: spacing.sm,
+      marginBottom: spacing.sm,
+      gap: spacing.sm,
+    },
+    createInput: {
+      backgroundColor: colors.background,
+      borderRadius: radii.md,
+      borderWidth: 1,
+      borderColor: colors.border,
+      color: colors.text,
+      padding: spacing.sm,
+      fontSize: 14,
+    },
+    typeRow: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
+    typeChip: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 4,
+      borderRadius: radii.pill,
+      paddingHorizontal: 10,
+      paddingVertical: 6,
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.background,
+    },
+    typeChipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
+    typeChipText: { color: colors.textMuted, fontSize: 11, fontWeight: "600" },
+    typeChipTextActive: { color: "#fff" },
+    createActions: { flexDirection: "row", gap: spacing.sm },
+    cancelBtn: {
+      flex: 1,
+      borderRadius: radii.md,
+      borderWidth: 1,
+      borderColor: colors.border,
+      paddingVertical: 10,
+      alignItems: "center",
+    },
+    cancelText: { color: colors.text, fontWeight: "600", fontSize: 13 },
+    saveBtn: {
+      flex: 1,
+      borderRadius: radii.md,
+      backgroundColor: colors.primary,
+      paddingVertical: 10,
+      alignItems: "center",
+    },
+    saveText: { color: "#fff", fontWeight: "700", fontSize: 13 },
+  });
+}
+
+function useScreenTheme() {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  return { colors, styles };
+}

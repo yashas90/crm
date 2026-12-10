@@ -6,9 +6,10 @@ import {
   visitStatusColor,
   visitStatusLabel,
 } from "@/hooks/use-site-visits";
+import { useTheme } from "@/providers/theme-provider";
 import { colors, radii, spacing } from "@/theme";
 import { Ionicons } from "@expo/vector-icons";
-import { memo } from "react";
+import { memo, useMemo } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 type SiteVisitCardProps = {
@@ -24,6 +25,8 @@ export const SiteVisitCard = memo(function SiteVisitCard({
   showAgent,
   accentColor,
 }: SiteVisitCardProps) {
+  const { colors, styles } = useScreenTheme();
+
   const statusColor = visitStatusColor(visit.status);
   const borderColor = accentColor ?? statusColor;
 
@@ -55,21 +58,29 @@ export const SiteVisitCard = memo(function SiteVisitCard({
   );
 });
 
-const styles = StyleSheet.create({
-  card: {
-    backgroundColor: colors.card,
-    borderRadius: radii.md,
-    padding: spacing.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderLeftWidth: 4,
-    gap: 4,
-  },
-  header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
-  time: { color: colors.text, fontWeight: "700", fontSize: 15 },
-  badge: { borderRadius: radii.pill, paddingHorizontal: 8, paddingVertical: 3 },
-  badgeText: { fontSize: 10, fontWeight: "800", textTransform: "capitalize" },
-  leadName: { color: colors.text, fontSize: 16, fontWeight: "700" },
-  meta: { color: colors.textMuted, fontSize: 13 },
-  dateRow: { color: colors.textMuted, fontSize: 11, marginTop: 2 },
-});
+function createStyles(colors: { [key: string]: string }) {
+  return StyleSheet.create({
+    card: {
+      backgroundColor: colors.card,
+      borderRadius: radii.md,
+      padding: spacing.md,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderLeftWidth: 4,
+      gap: 4,
+    },
+    header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
+    time: { color: colors.text, fontWeight: "700", fontSize: 15 },
+    badge: { borderRadius: radii.pill, paddingHorizontal: 8, paddingVertical: 3 },
+    badgeText: { fontSize: 10, fontWeight: "800", textTransform: "capitalize" },
+    leadName: { color: colors.text, fontSize: 16, fontWeight: "700" },
+    meta: { color: colors.textMuted, fontSize: 13 },
+    dateRow: { color: colors.textMuted, fontSize: 11, marginTop: 2 },
+  });
+}
+
+function useScreenTheme() {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  return { colors, styles };
+}

@@ -1,6 +1,7 @@
 "use client";
 
 import { AccessDeniedEmptyState } from "@/components/common/access-denied-empty-state";
+import { PageHeader, PagePanel } from "@/components/layout/page-header";
 import { Badge } from "@/components/ui/badge";
 import {
   Dialog,
@@ -271,7 +272,10 @@ function MetaDashboardInner() {
   if (ready && !canView) {
     return (
       <div className="space-y-4">
-        <h1 className="text-2xl font-bold tracking-tight">Meta Business</h1>
+        <PageHeader
+          title="Meta Business"
+          description="Meta Lead Ads connection and asset mapping."
+        />
         <AccessDeniedEmptyState />
       </div>
     );
@@ -390,24 +394,11 @@ function MetaDashboardInner() {
     <div className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
-          <nav aria-label="Breadcrumb" className="text-sm text-muted-foreground">
-            <Link href="/settings" className="hover:text-foreground hover:underline">
-              Settings
-            </Link>
-            <span className="mx-2 text-muted-foreground/70">/</span>
-            <Link href="/settings/integrations" className="hover:text-foreground hover:underline">
-              Integrations
-            </Link>
-            <span className="mx-2 text-muted-foreground/70">/</span>
-            <span className="text-foreground">Meta</span>
-          </nav>
-          <h1 className="mt-1 flex items-center gap-2 text-2xl font-bold tracking-tight">
-            <Megaphone className="h-6 w-6" />
-            Meta Lead Ads
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            Connected accounts, lead forms, and ads — map forms to projects for CRM ingest.
-          </p>
+          <PageHeader
+            eyebrow="Settings / Integrations"
+            title="Meta Lead Ads"
+            description="Connected accounts, lead forms, and ads — map forms to projects for CRM ingest."
+          />
         </div>
         <div className="flex flex-wrap gap-2">
           <Button
@@ -516,783 +507,800 @@ function MetaDashboardInner() {
         </div>
       </div>
 
-      {banner ? (
-        <div className="rounded-lg border border-border bg-muted/40 px-4 py-3 text-sm">
-          {banner}
-        </div>
-      ) : null}
-
-      {dashboard.isError ? (
-        <div className="rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">
-          Dashboard summary failed to load. Asset tables below still work — try Refresh.
-        </div>
-      ) : null}
-
-      {assetsLoading ? (
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          {Array.from({ length: 4 }, (_, i) => (
-            <Card key={`meta-skel-${String(i)}`}>
-              <CardHeader>
-                <div className="h-4 w-24 animate-pulse rounded bg-muted" />
-                <div className="mt-2 h-8 w-16 animate-pulse rounded bg-muted" />
-              </CardHeader>
-            </Card>
-          ))}
-        </div>
-      ) : (
-        <>
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge variant={connected ? "default" : "secondary"}>
-              {connected ? "Connected" : "Not connected"}
-            </Badge>
-            {webhookHealth.data ? (
-              <Badge
-                className={
-                  webhookHealth.data.status === "healthy"
-                    ? "bg-emerald-600 text-white"
-                    : webhookHealth.data.status === "delayed"
-                      ? "bg-amber-500 text-white"
-                      : "bg-rose-600 text-white"
-                }
-                title={webhookHealth.data.label}
-              >
-                Webhook{" "}
-                {webhookHealth.data.status === "healthy"
-                  ? webhookHealth.data.intake === "polling"
-                    ? "Syncing"
-                    : "Healthy"
-                  : webhookHealth.data.status === "delayed"
-                    ? "Delayed"
-                    : "Offline"}
-              </Badge>
-            ) : webhookHealth.isError ? (
-              <Badge
-                variant="secondary"
-                title="API health route not available yet — wait for Railway deploy"
-              >
-                Webhook status unavailable
-              </Badge>
-            ) : null}
-            {webhookHealth.data?.label ? (
-              <span className="text-sm text-muted-foreground">{webhookHealth.data.label}</span>
-            ) : null}
-            <Button asChild variant="outline" size="sm">
-              <Link href="/settings/meta/live">Live lead dashboard</Link>
-            </Button>
-            {dashboard.data?.token.expiresAt ? (
-              <span className="text-sm text-muted-foreground">
-                Token expires {new Date(dashboard.data.token.expiresAt).toLocaleString()}
-              </span>
-            ) : null}
-            {dashboard.data?.token.expiringSoon ? (
-              <Badge variant="warning" className="gap-1">
-                <AlertTriangle className="h-3 w-3" />
-                Expiring soon
-              </Badge>
-            ) : null}
-            {lastSync ? (
-              <span className="text-sm text-muted-foreground">
-                Last sync: {lastSync.syncType} · {lastSync.status} ·{" "}
-                {new Date(lastSync.startedAt).toLocaleString()}
-              </span>
-            ) : null}
-          </div>
-
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-6">
-            <Kpi label="Businesses" value={businesses.data?.length ?? 0} />
-            <Kpi label="Ad accounts" value={adAccounts.data?.length ?? 0} />
-            <Kpi label="Pages" value={pages.data?.length ?? 0} />
-            <Kpi label="Lead forms" value={forms.data?.length ?? 0} />
-            <Kpi label="Pixels" value={pixels.data?.length ?? 0} />
-            <Kpi label="Leads (30d)" value={dashboard.data?.leads.last30Days ?? 0} />
-          </div>
-
-          <div className="rounded-lg border border-border bg-muted/30 px-4 py-3 text-sm">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <p className="font-medium">Conversions API (CAPI)</p>
-                <p className="text-muted-foreground">
-                  {dashboard.data?.capi?.enabled
-                    ? `Enabled · ${dashboard.data.capi.readyPixels} ready pixel(s)`
-                    : "Disabled on server — set META_CAPI_ENABLED=true"}
-                  {dashboard.data?.conversionEvents
-                    ? ` · sent ${dashboard.data.conversionEvents.sent ?? 0}, pending ${dashboard.data.conversionEvents.pending ?? 0}, failed ${dashboard.data.conversionEvents.failed ?? 0}`
-                    : null}
-                </p>
-              </div>
-              {canManage && connected ? (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  disabled={busy}
-                  onClick={async () => {
-                    try {
-                      const result = await flushConversions.mutateAsync();
-                      const skipped =
-                        result.skipped && result.skipped > 0 ? `, ${result.skipped} skipped` : "";
-                      const detail = result.error ? ` ${result.error}` : "";
-                      setBanner(
-                        `CAPI flush: ${result.sent} sent, ${result.failed} failed${skipped}.${detail}`,
-                      );
-                      void dashboard.refetch();
-                    } catch (error) {
-                      setBanner(
-                        error instanceof Error
-                          ? error.message
-                          : "CAPI flush failed. Confirm a pixel is enabled and Meta is connected.",
-                      );
-                    }
-                  }}
-                >
-                  Flush pending events
-                </Button>
-              ) : null}
-            </div>
-          </div>
-
-          {connected && (dashboard.data?.leads.last30Days ?? 0) === 0 ? (
-            <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm">
-              No live Meta Lead Ads have been received via webhook yet. Pages are connected, but
-              Meta may not be delivering events — click <strong>Pull leads (7d)</strong> to import
-              recent form submissions from Graph, and confirm the app webhook callback is{" "}
-              <code className="text-xs">
-                https://crm-production-e81d.up.railway.app/api/integrations/meta/webhook
-              </code>{" "}
-              (Page → leadgen) in Meta Developer Console.
+      <PagePanel title="Assets">
+        <div className="space-y-6">
+          {banner ? (
+            <div className="rounded-lg border border-border bg-muted/40 px-4 py-3 text-sm">
+              {banner}
             </div>
           ) : null}
 
-          <Card>
-            <CardHeader className="gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <CardTitle className="text-base">Meta assets</CardTitle>
-                <CardDescription>
-                  Browse accounts, pages, lead forms, and synced ads.
-                </CardDescription>
-              </div>
-              <div className="relative w-full sm:max-w-xs">
-                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                <input
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Type to search"
-                  className="h-9 w-full rounded-md border border-input bg-background pl-9 pr-3 text-sm outline-none ring-offset-background focus-visible:ring-2 focus-visible:ring-ring"
-                />
-              </div>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="flex flex-wrap gap-2">
-                {tabs.map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => setTab(item.id)}
-                    className={cn(
-                      "rounded-md px-3 py-1.5 text-sm font-medium transition-colors",
-                      tab === item.id
-                        ? "bg-primary text-primary-foreground"
-                        : "bg-muted text-muted-foreground hover:text-foreground",
-                    )}
+          {dashboard.isError ? (
+            <div className="rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+              Dashboard summary failed to load. Asset tables below still work — try Refresh.
+            </div>
+          ) : null}
+
+          {assetsLoading ? (
+            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+              {Array.from({ length: 4 }, (_, i) => (
+                <Card key={`meta-skel-${String(i)}`}>
+                  <CardHeader>
+                    <div className="h-4 w-24 animate-pulse rounded bg-muted" />
+                    <div className="mt-2 h-8 w-16 animate-pulse rounded bg-muted" />
+                  </CardHeader>
+                </Card>
+              ))}
+            </div>
+          ) : (
+            <>
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge variant={connected ? "default" : "secondary"}>
+                  {connected ? "Connected" : "Not connected"}
+                </Badge>
+                {webhookHealth.data ? (
+                  <Badge
+                    className={
+                      webhookHealth.data.status === "healthy"
+                        ? "bg-emerald-600 text-white"
+                        : webhookHealth.data.status === "delayed"
+                          ? "bg-amber-500 text-white"
+                          : "bg-rose-600 text-white"
+                    }
+                    title={webhookHealth.data.label}
                   >
-                    {item.label} ({item.count})
-                  </button>
-                ))}
+                    Webhook{" "}
+                    {webhookHealth.data.status === "healthy"
+                      ? webhookHealth.data.intake === "polling"
+                        ? "Syncing"
+                        : "Healthy"
+                      : webhookHealth.data.status === "delayed"
+                        ? "Delayed"
+                        : "Offline"}
+                  </Badge>
+                ) : webhookHealth.isError ? (
+                  <Badge
+                    variant="secondary"
+                    title="API health route not available yet — wait for Railway deploy"
+                  >
+                    Webhook status unavailable
+                  </Badge>
+                ) : null}
+                {webhookHealth.data?.label ? (
+                  <span className="text-sm text-muted-foreground">{webhookHealth.data.label}</span>
+                ) : null}
+                <Button asChild variant="outline" size="sm">
+                  <Link href="/settings/meta/live">Live lead dashboard</Link>
+                </Button>
+                {dashboard.data?.token.expiresAt ? (
+                  <span className="text-sm text-muted-foreground">
+                    Token expires {new Date(dashboard.data.token.expiresAt).toLocaleString()}
+                  </span>
+                ) : null}
+                {dashboard.data?.token.expiringSoon ? (
+                  <Badge variant="warning" className="gap-1">
+                    <AlertTriangle className="h-3 w-3" />
+                    Expiring soon
+                  </Badge>
+                ) : null}
+                {lastSync ? (
+                  <span className="text-sm text-muted-foreground">
+                    Last sync: {lastSync.syncType} · {lastSync.status} ·{" "}
+                    {new Date(lastSync.startedAt).toLocaleString()}
+                  </span>
+                ) : null}
               </div>
 
-              {tab === "accounts" ? (
-                filteredAccounts.length === 0 ? (
-                  <EmptyRows message="No ad accounts yet. Connect Meta, then Sync assets." />
-                ) : (
-                  <div className="overflow-x-auto">
-                    <table className="w-full min-w-[640px] text-left text-sm">
-                      <thead className="text-muted-foreground">
-                        <tr className="border-b">
-                          <th className="py-2 pr-3 font-medium">Account name</th>
-                          <th className="py-2 pr-3 font-medium">Account ID</th>
-                          <th className="py-2 pr-3 font-medium">Currency</th>
-                          <th className="py-2 pr-3 font-medium">Status</th>
-                          <th className="py-2 font-medium">Actions</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {filteredAccounts.map((account) => (
-                          <tr key={account.id} className="border-b border-border/60">
-                            <td className="py-3 pr-3 font-medium">{account.name}</td>
-                            <td className="py-3 pr-3 font-mono text-xs text-muted-foreground">
-                              {account.adAccountId}
-                            </td>
-                            <td className="py-3 pr-3">{account.currency ?? "—"}</td>
-                            <td className="py-3 pr-3">
-                              <StatusBadge active={account.isActive && account.isSelected} />
-                            </td>
-                            <td className="py-3">
-                              <Button
-                                type="button"
-                                size="sm"
-                                variant="outline"
-                                onClick={() => {
-                                  setTab("ads");
-                                  setSearch(account.name);
-                                }}
-                              >
-                                View ads
-                              </Button>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
+              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-6">
+                <Kpi label="Businesses" value={businesses.data?.length ?? 0} />
+                <Kpi label="Ad accounts" value={adAccounts.data?.length ?? 0} />
+                <Kpi label="Pages" value={pages.data?.length ?? 0} />
+                <Kpi label="Lead forms" value={forms.data?.length ?? 0} />
+                <Kpi label="Pixels" value={pixels.data?.length ?? 0} />
+                <Kpi label="Leads (30d)" value={dashboard.data?.leads.last30Days ?? 0} />
+              </div>
+
+              <div className="rounded-lg border border-border bg-muted/30 px-4 py-3 text-sm">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <p className="font-medium">Conversions API (CAPI)</p>
+                    <p className="text-muted-foreground">
+                      {dashboard.data?.capi?.enabled
+                        ? `Enabled · ${dashboard.data.capi.readyPixels} ready pixel(s)`
+                        : "Disabled on server — set META_CAPI_ENABLED=true"}
+                      {dashboard.data?.conversionEvents
+                        ? ` · sent ${dashboard.data.conversionEvents.sent ?? 0}, pending ${dashboard.data.conversionEvents.pending ?? 0}, failed ${dashboard.data.conversionEvents.failed ?? 0}`
+                        : null}
+                    </p>
                   </div>
-                )
+                  {canManage && connected ? (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={busy}
+                      onClick={async () => {
+                        try {
+                          const result = await flushConversions.mutateAsync();
+                          const skipped =
+                            result.skipped && result.skipped > 0
+                              ? `, ${result.skipped} skipped`
+                              : "";
+                          const detail = result.error ? ` ${result.error}` : "";
+                          setBanner(
+                            `CAPI flush: ${result.sent} sent, ${result.failed} failed${skipped}.${detail}`,
+                          );
+                          void dashboard.refetch();
+                        } catch (error) {
+                          setBanner(
+                            error instanceof Error
+                              ? error.message
+                              : "CAPI flush failed. Confirm a pixel is enabled and Meta is connected.",
+                          );
+                        }
+                      }}
+                    >
+                      Flush pending events
+                    </Button>
+                  ) : null}
+                </div>
+              </div>
+
+              {connected && (dashboard.data?.leads.last30Days ?? 0) === 0 ? (
+                <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm">
+                  No live Meta Lead Ads have been received via webhook yet. Pages are connected, but
+                  Meta may not be delivering events — click <strong>Pull leads (7d)</strong> to
+                  import recent form submissions from Graph, and confirm the app webhook callback is{" "}
+                  <code className="text-xs">
+                    https://crm-production-e81d.up.railway.app/api/integrations/meta/webhook
+                  </code>{" "}
+                  (Page → leadgen) in Meta Developer Console.
+                </div>
               ) : null}
 
-              {tab === "pages" ? (
-                filteredPages.length === 0 ? (
-                  <EmptyRows message="No pages yet. Click Reconnect Meta, select every Page in the Facebook dialog, then Sync assets." />
-                ) : (
-                  <div className="space-y-3">
-                    <p className="text-sm text-muted-foreground">
-                      To add a new Facebook Page: open <strong>Reconnect Meta</strong>, approve Page
-                      access for that page, then click <strong>Sync assets</strong>. Pages without a
-                      token cannot receive leads until reconnected.
-                    </p>
-                    <div className="overflow-x-auto">
-                      <table className="w-full min-w-[720px] text-left text-sm">
-                        <thead className="text-muted-foreground">
-                          <tr className="border-b">
-                            <th className="py-2 pr-3 font-medium">Page</th>
-                            <th className="py-2 pr-3 font-medium">Page ID</th>
-                            <th className="py-2 pr-3 font-medium">Leadgen</th>
-                            <th className="py-2 pr-3 font-medium">Forms</th>
-                            <th className="py-2 pr-3 font-medium">Status</th>
-                            <th className="py-2 font-medium">Actions</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {filteredPages.map((page) => (
-                            <tr key={page.id} className="border-b border-border/60">
-                              <td className="py-3 pr-3 font-medium">
-                                <div className="flex flex-wrap items-center gap-2">
-                                  <span>{page.name}</span>
-                                  {!page.hasAccessToken ? (
-                                    <Badge variant="warning">No token</Badge>
+              <Card>
+                <CardHeader className="gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div>
+                    <CardTitle className="text-base">Meta assets</CardTitle>
+                    <CardDescription>
+                      Browse accounts, pages, lead forms, and synced ads.
+                    </CardDescription>
+                  </div>
+                  <div className="relative w-full sm:max-w-xs">
+                    <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                    <input
+                      value={search}
+                      onChange={(e) => setSearch(e.target.value)}
+                      placeholder="Type to search"
+                      className="h-9 w-full rounded-md border border-input bg-background pl-9 pr-3 text-sm outline-none ring-offset-background focus-visible:ring-2 focus-visible:ring-ring"
+                    />
+                  </div>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  <div className="flex flex-wrap gap-2">
+                    {tabs.map((item) => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => setTab(item.id)}
+                        className={cn(
+                          "rounded-md px-3 py-1.5 text-sm font-medium transition-colors",
+                          tab === item.id
+                            ? "bg-primary text-primary-foreground"
+                            : "bg-muted text-muted-foreground hover:text-foreground",
+                        )}
+                      >
+                        {item.label} ({item.count})
+                      </button>
+                    ))}
+                  </div>
+
+                  {tab === "accounts" ? (
+                    filteredAccounts.length === 0 ? (
+                      <EmptyRows message="No ad accounts yet. Connect Meta, then Sync assets." />
+                    ) : (
+                      <div className="overflow-x-auto">
+                        <table className="w-full min-w-[640px] text-left text-sm">
+                          <thead className="text-muted-foreground">
+                            <tr className="border-b">
+                              <th className="py-2 pr-3 font-medium">Account name</th>
+                              <th className="py-2 pr-3 font-medium">Account ID</th>
+                              <th className="py-2 pr-3 font-medium">Currency</th>
+                              <th className="py-2 pr-3 font-medium">Status</th>
+                              <th className="py-2 font-medium">Actions</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {filteredAccounts.map((account) => (
+                              <tr key={account.id} className="border-b border-border/60">
+                                <td className="py-3 pr-3 font-medium">{account.name}</td>
+                                <td className="py-3 pr-3 font-mono text-xs text-muted-foreground">
+                                  {account.adAccountId}
+                                </td>
+                                <td className="py-3 pr-3">{account.currency ?? "—"}</td>
+                                <td className="py-3 pr-3">
+                                  <StatusBadge active={account.isActive && account.isSelected} />
+                                </td>
+                                <td className="py-3">
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={() => {
+                                      setTab("ads");
+                                      setSearch(account.name);
+                                    }}
+                                  >
+                                    View ads
+                                  </Button>
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )
+                  ) : null}
+
+                  {tab === "pages" ? (
+                    filteredPages.length === 0 ? (
+                      <EmptyRows message="No pages yet. Click Reconnect Meta, select every Page in the Facebook dialog, then Sync assets." />
+                    ) : (
+                      <div className="space-y-3">
+                        <p className="text-sm text-muted-foreground">
+                          To add a new Facebook Page: open <strong>Reconnect Meta</strong>, approve
+                          Page access for that page, then click <strong>Sync assets</strong>. Pages
+                          without a token cannot receive leads until reconnected.
+                        </p>
+                        <div className="overflow-x-auto">
+                          <table className="w-full min-w-[720px] text-left text-sm">
+                            <thead className="text-muted-foreground">
+                              <tr className="border-b">
+                                <th className="py-2 pr-3 font-medium">Page</th>
+                                <th className="py-2 pr-3 font-medium">Page ID</th>
+                                <th className="py-2 pr-3 font-medium">Leadgen</th>
+                                <th className="py-2 pr-3 font-medium">Forms</th>
+                                <th className="py-2 pr-3 font-medium">Status</th>
+                                <th className="py-2 font-medium">Actions</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {filteredPages.map((page) => (
+                                <tr key={page.id} className="border-b border-border/60">
+                                  <td className="py-3 pr-3 font-medium">
+                                    <div className="flex flex-wrap items-center gap-2">
+                                      <span>{page.name}</span>
+                                      {!page.hasAccessToken ? (
+                                        <Badge variant="warning">No token</Badge>
+                                      ) : null}
+                                    </div>
+                                  </td>
+                                  <td className="py-3 pr-3 font-mono text-xs text-muted-foreground">
+                                    {page.pageId}
+                                  </td>
+                                  <td className="py-3 pr-3">
+                                    <StatusBadge
+                                      active={page.leadgenSubscribed}
+                                      label={page.leadgenSubscribed ? "Subscribed" : "No"}
+                                    />
+                                  </td>
+                                  <td className="py-3 pr-3 tabular-nums">
+                                    {formsByPage.get(page.id) ?? 0}
+                                  </td>
+                                  <td className="py-3 pr-3">
+                                    <StatusBadge active={page.isActive && page.isSelected} />
+                                  </td>
+                                  <td className="py-3">
+                                    <div className="flex flex-wrap gap-2">
+                                      {canManage ? (
+                                        <>
+                                          <Button
+                                            type="button"
+                                            size="sm"
+                                            variant="outline"
+                                            disabled={busy}
+                                            onClick={() =>
+                                              void patchPage.mutateAsync({
+                                                id: page.id,
+                                                isActive: !(page.isActive && page.isSelected),
+                                                isSelected: !(page.isActive && page.isSelected),
+                                              })
+                                            }
+                                          >
+                                            {page.isActive && page.isSelected
+                                              ? "Disable"
+                                              : "Enable"}
+                                          </Button>
+                                          <Button
+                                            type="button"
+                                            size="sm"
+                                            variant="outline"
+                                            disabled={busy}
+                                            onClick={async () => {
+                                              try {
+                                                const result = await reconnectPage.mutateAsync(
+                                                  page.id,
+                                                );
+                                                setBanner(
+                                                  `Reconnected ${page.name}: ${result.formsUpserted} form(s)${result.subscribed ? ", leadgen subscribed" : ""}.`,
+                                                );
+                                              } catch (error) {
+                                                setBanner(
+                                                  error instanceof Error
+                                                    ? error.message
+                                                    : "Could not reconnect page. Use Reconnect Meta and grant Page access first.",
+                                                );
+                                              }
+                                            }}
+                                          >
+                                            Reconnect
+                                          </Button>
+                                        </>
+                                      ) : null}
+                                    </div>
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+                    )
+                  ) : null}
+
+                  {tab === "forms" ? (
+                    filteredForms.length === 0 ? (
+                      <EmptyRows message="No lead forms yet. Sync assets after connecting Meta." />
+                    ) : (
+                      <div className="overflow-x-auto">
+                        <table className="w-full min-w-[800px] text-left text-sm">
+                          <thead className="text-muted-foreground">
+                            <tr className="border-b">
+                              <th className="py-2 pr-3 font-medium">Lead form</th>
+                              <th className="py-2 pr-3 font-medium">Form ID</th>
+                              <th className="py-2 pr-3 font-medium">Page name</th>
+                              <th className="py-2 pr-3 font-medium">Project</th>
+                              <th className="py-2 pr-3 font-medium">Assignees</th>
+                              <th className="py-2 pr-3 font-medium">Status</th>
+                              <th className="py-2 font-medium">Actions</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {filteredForms.map((form) => (
+                              <tr key={form.id} className="border-b border-border/60">
+                                <td className="py-3 pr-3 font-medium">{form.name}</td>
+                                <td className="py-3 pr-3 font-mono text-xs text-muted-foreground">
+                                  {form.formId}
+                                </td>
+                                <td className="py-3 pr-3">
+                                  {pageNameById.get(form.pageId) ??
+                                    pageMetaIdById.get(form.pageId) ??
+                                    "—"}
+                                </td>
+                                <td className="py-3 pr-3">
+                                  {form.projectId
+                                    ? (projectNameById.get(form.projectId) ?? "Mapped")
+                                    : "—"}
+                                </td>
+                                <td className="py-3 pr-3 text-xs text-muted-foreground">
+                                  {assigneeSummary(form)}
+                                </td>
+                                <td className="py-3 pr-3">
+                                  <StatusBadge
+                                    active={(form.status ?? "").toUpperCase() === "ACTIVE"}
+                                    label={form.status ?? (form.isActive ? "ACTIVE" : "OFF")}
+                                  />
+                                </td>
+                                <td className="py-3">
+                                  <div className="flex flex-wrap gap-2">
+                                    {canManage ? (
+                                      <>
+                                        <Button
+                                          type="button"
+                                          size="sm"
+                                          onClick={() => setMappingForm(form)}
+                                        >
+                                          <UserPlus className="mr-1 h-3.5 w-3.5" />
+                                          Assign
+                                        </Button>
+                                        <Button
+                                          type="button"
+                                          size="sm"
+                                          variant="outline"
+                                          disabled={busy}
+                                          onClick={() =>
+                                            void patchForm.mutateAsync({
+                                              id: form.id,
+                                              isActive: !(form.isActive && form.isSelected),
+                                              isSelected: !(form.isActive && form.isSelected),
+                                            })
+                                          }
+                                        >
+                                          {form.isActive && form.isSelected ? "Disable" : "Enable"}
+                                        </Button>
+                                      </>
+                                    ) : null}
+                                  </div>
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )
+                  ) : null}
+
+                  {tab === "ads" ? (
+                    ads.isLoading || campaigns.isLoading || adsets.isLoading ? (
+                      <EmptyRows message="Loading ads…" />
+                    ) : filteredAds.length === 0 ? (
+                      <div className="space-y-3 py-6 text-center">
+                        <p className="text-sm text-muted-foreground">
+                          No ads synced yet. Run <span className="font-medium">Full sync</span> to
+                          import campaigns, ad sets, and ads.
+                        </p>
+                        {canManage && connected ? (
+                          <Button
+                            type="button"
+                            size="sm"
+                            disabled={busy}
+                            onClick={() => void sync.mutateAsync({ type: "all" })}
+                          >
+                            Full sync now
+                          </Button>
+                        ) : null}
+                      </div>
+                    ) : (
+                      <div className="overflow-x-auto">
+                        <table className="w-full min-w-[960px] text-left text-sm">
+                          <thead className="text-muted-foreground">
+                            <tr className="border-b">
+                              <th className="py-2 pr-3 font-medium">Ad</th>
+                              <th className="py-2 pr-3 font-medium">Ad set</th>
+                              <th className="py-2 pr-3 font-medium">Campaign</th>
+                              <th className="py-2 pr-3 font-medium">Ad account</th>
+                              <th className="py-2 pr-3 font-medium">Budget</th>
+                              <th className="py-2 pr-3 font-medium">Status</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {filteredAds.map((ad: MetaAd) => {
+                              const adset = ad.adsetId ? adsetById.get(ad.adsetId) : undefined;
+                              const campaign = adset?.campaignId
+                                ? campaignById.get(adset.campaignId)
+                                : undefined;
+                              const account = campaign?.adAccountId
+                                ? accountById.get(campaign.adAccountId)
+                                : undefined;
+                              const budget = adset?.dailyBudget
+                                ? `${account?.currency ?? "INR"} ${adset.dailyBudget}/day`
+                                : "—";
+                              return (
+                                <tr key={ad.id} className="border-b border-border/60">
+                                  <td className="py-3 pr-3 font-medium">{ad.name}</td>
+                                  <td className="py-3 pr-3">{adset?.name ?? "—"}</td>
+                                  <td className="py-3 pr-3">{campaign?.name ?? "—"}</td>
+                                  <td className="py-3 pr-3">{account?.name ?? "—"}</td>
+                                  <td className="py-3 pr-3">{budget}</td>
+                                  <td className="py-3">
+                                    <StatusBadge
+                                      active={(ad.status ?? "").toUpperCase() === "ACTIVE"}
+                                      label={ad.status ?? "—"}
+                                    />
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    )
+                  ) : null}
+
+                  {tab === "pixels" ? (
+                    pixels.data?.length === 0 ? (
+                      <EmptyRows message="No pixels synced. Click Sync assets after Connect Meta (needs ads_read access)." />
+                    ) : (
+                      <div className="overflow-x-auto">
+                        <table className="w-full min-w-[640px] text-left text-sm">
+                          <thead className="border-b text-xs uppercase text-muted-foreground">
+                            <tr>
+                              <th className="pb-2 pr-3 font-medium">Pixel</th>
+                              <th className="pb-2 pr-3 font-medium">Pixel ID</th>
+                              <th className="pb-2 pr-3 font-medium">Status</th>
+                              <th className="pb-2 font-medium">Actions</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {(pixels.data ?? []).map((pixel) => (
+                              <tr key={pixel.id} className="border-b border-border/60">
+                                <td className="py-3 pr-3 font-medium">
+                                  {pixel.name}
+                                  {pixel.isDefault ? (
+                                    <Badge className="ml-2" variant="secondary">
+                                      Default
+                                    </Badge>
                                   ) : null}
-                                </div>
-                              </td>
-                              <td className="py-3 pr-3 font-mono text-xs text-muted-foreground">
-                                {page.pageId}
-                              </td>
-                              <td className="py-3 pr-3">
-                                <StatusBadge
-                                  active={page.leadgenSubscribed}
-                                  label={page.leadgenSubscribed ? "Subscribed" : "No"}
-                                />
-                              </td>
-                              <td className="py-3 pr-3 tabular-nums">
-                                {formsByPage.get(page.id) ?? 0}
-                              </td>
-                              <td className="py-3 pr-3">
-                                <StatusBadge active={page.isActive && page.isSelected} />
-                              </td>
-                              <td className="py-3">
-                                <div className="flex flex-wrap gap-2">
+                                </td>
+                                <td className="py-3 pr-3 font-mono text-xs">{pixel.pixelId}</td>
+                                <td className="py-3 pr-3">
+                                  <StatusBadge active={pixel.isActive && pixel.isSelected} />
+                                </td>
+                                <td className="py-3">
                                   {canManage ? (
-                                    <>
+                                    <div className="flex flex-wrap gap-2">
                                       <Button
                                         type="button"
-                                        size="sm"
                                         variant="outline"
+                                        size="sm"
                                         disabled={busy}
                                         onClick={() =>
-                                          void patchPage.mutateAsync({
-                                            id: page.id,
-                                            isActive: !(page.isActive && page.isSelected),
-                                            isSelected: !(page.isActive && page.isSelected),
+                                          void patchPixel.mutateAsync({
+                                            id: pixel.id,
+                                            isActive: !(pixel.isActive && pixel.isSelected),
+                                            isSelected: !(pixel.isActive && pixel.isSelected),
                                           })
                                         }
                                       >
-                                        {page.isActive && page.isSelected ? "Disable" : "Enable"}
+                                        {pixel.isActive && pixel.isSelected ? "Disable" : "Enable"}
                                       </Button>
                                       <Button
                                         type="button"
+                                        variant="secondary"
                                         size="sm"
-                                        variant="outline"
-                                        disabled={busy}
-                                        onClick={async () => {
-                                          try {
-                                            const result = await reconnectPage.mutateAsync(page.id);
-                                            setBanner(
-                                              `Reconnected ${page.name}: ${result.formsUpserted} form(s)${result.subscribed ? ", leadgen subscribed" : ""}.`,
-                                            );
-                                          } catch (error) {
-                                            setBanner(
-                                              error instanceof Error
-                                                ? error.message
-                                                : "Could not reconnect page. Use Reconnect Meta and grant Page access first.",
-                                            );
-                                          }
-                                        }}
+                                        disabled={busy || pixel.isDefault}
+                                        onClick={() =>
+                                          void patchPixel.mutateAsync({
+                                            id: pixel.id,
+                                            isDefault: true,
+                                            isActive: true,
+                                            isSelected: true,
+                                          })
+                                        }
                                       >
-                                        Reconnect
+                                        Set default
                                       </Button>
-                                    </>
+                                    </div>
                                   ) : null}
-                                </div>
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  </div>
-                )
-              ) : null}
-
-              {tab === "forms" ? (
-                filteredForms.length === 0 ? (
-                  <EmptyRows message="No lead forms yet. Sync assets after connecting Meta." />
-                ) : (
-                  <div className="overflow-x-auto">
-                    <table className="w-full min-w-[800px] text-left text-sm">
-                      <thead className="text-muted-foreground">
-                        <tr className="border-b">
-                          <th className="py-2 pr-3 font-medium">Lead form</th>
-                          <th className="py-2 pr-3 font-medium">Form ID</th>
-                          <th className="py-2 pr-3 font-medium">Page name</th>
-                          <th className="py-2 pr-3 font-medium">Project</th>
-                          <th className="py-2 pr-3 font-medium">Assignees</th>
-                          <th className="py-2 pr-3 font-medium">Status</th>
-                          <th className="py-2 font-medium">Actions</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {filteredForms.map((form) => (
-                          <tr key={form.id} className="border-b border-border/60">
-                            <td className="py-3 pr-3 font-medium">{form.name}</td>
-                            <td className="py-3 pr-3 font-mono text-xs text-muted-foreground">
-                              {form.formId}
-                            </td>
-                            <td className="py-3 pr-3">
-                              {pageNameById.get(form.pageId) ??
-                                pageMetaIdById.get(form.pageId) ??
-                                "—"}
-                            </td>
-                            <td className="py-3 pr-3">
-                              {form.projectId
-                                ? (projectNameById.get(form.projectId) ?? "Mapped")
-                                : "—"}
-                            </td>
-                            <td className="py-3 pr-3 text-xs text-muted-foreground">
-                              {assigneeSummary(form)}
-                            </td>
-                            <td className="py-3 pr-3">
-                              <StatusBadge
-                                active={(form.status ?? "").toUpperCase() === "ACTIVE"}
-                                label={form.status ?? (form.isActive ? "ACTIVE" : "OFF")}
-                              />
-                            </td>
-                            <td className="py-3">
-                              <div className="flex flex-wrap gap-2">
-                                {canManage ? (
-                                  <>
-                                    <Button
-                                      type="button"
-                                      size="sm"
-                                      onClick={() => setMappingForm(form)}
-                                    >
-                                      <UserPlus className="mr-1 h-3.5 w-3.5" />
-                                      Assign
-                                    </Button>
-                                    <Button
-                                      type="button"
-                                      size="sm"
-                                      variant="outline"
-                                      disabled={busy}
-                                      onClick={() =>
-                                        void patchForm.mutateAsync({
-                                          id: form.id,
-                                          isActive: !(form.isActive && form.isSelected),
-                                          isSelected: !(form.isActive && form.isSelected),
-                                        })
-                                      }
-                                    >
-                                      {form.isActive && form.isSelected ? "Disable" : "Enable"}
-                                    </Button>
-                                  </>
-                                ) : null}
-                              </div>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                )
-              ) : null}
-
-              {tab === "ads" ? (
-                ads.isLoading || campaigns.isLoading || adsets.isLoading ? (
-                  <EmptyRows message="Loading ads…" />
-                ) : filteredAds.length === 0 ? (
-                  <div className="space-y-3 py-6 text-center">
-                    <p className="text-sm text-muted-foreground">
-                      No ads synced yet. Run <span className="font-medium">Full sync</span> to
-                      import campaigns, ad sets, and ads.
-                    </p>
-                    {canManage && connected ? (
-                      <Button
-                        type="button"
-                        size="sm"
-                        disabled={busy}
-                        onClick={() => void sync.mutateAsync({ type: "all" })}
-                      >
-                        Full sync now
-                      </Button>
-                    ) : null}
-                  </div>
-                ) : (
-                  <div className="overflow-x-auto">
-                    <table className="w-full min-w-[960px] text-left text-sm">
-                      <thead className="text-muted-foreground">
-                        <tr className="border-b">
-                          <th className="py-2 pr-3 font-medium">Ad</th>
-                          <th className="py-2 pr-3 font-medium">Ad set</th>
-                          <th className="py-2 pr-3 font-medium">Campaign</th>
-                          <th className="py-2 pr-3 font-medium">Ad account</th>
-                          <th className="py-2 pr-3 font-medium">Budget</th>
-                          <th className="py-2 pr-3 font-medium">Status</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {filteredAds.map((ad: MetaAd) => {
-                          const adset = ad.adsetId ? adsetById.get(ad.adsetId) : undefined;
-                          const campaign = adset?.campaignId
-                            ? campaignById.get(adset.campaignId)
-                            : undefined;
-                          const account = campaign?.adAccountId
-                            ? accountById.get(campaign.adAccountId)
-                            : undefined;
-                          const budget = adset?.dailyBudget
-                            ? `${account?.currency ?? "INR"} ${adset.dailyBudget}/day`
-                            : "—";
-                          return (
-                            <tr key={ad.id} className="border-b border-border/60">
-                              <td className="py-3 pr-3 font-medium">{ad.name}</td>
-                              <td className="py-3 pr-3">{adset?.name ?? "—"}</td>
-                              <td className="py-3 pr-3">{campaign?.name ?? "—"}</td>
-                              <td className="py-3 pr-3">{account?.name ?? "—"}</td>
-                              <td className="py-3 pr-3">{budget}</td>
-                              <td className="py-3">
-                                <StatusBadge
-                                  active={(ad.status ?? "").toUpperCase() === "ACTIVE"}
-                                  label={ad.status ?? "—"}
-                                />
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-                )
-              ) : null}
-
-              {tab === "pixels" ? (
-                pixels.data?.length === 0 ? (
-                  <EmptyRows message="No pixels synced. Click Sync assets after Connect Meta (needs ads_read access)." />
-                ) : (
-                  <div className="overflow-x-auto">
-                    <table className="w-full min-w-[640px] text-left text-sm">
-                      <thead className="border-b text-xs uppercase text-muted-foreground">
-                        <tr>
-                          <th className="pb-2 pr-3 font-medium">Pixel</th>
-                          <th className="pb-2 pr-3 font-medium">Pixel ID</th>
-                          <th className="pb-2 pr-3 font-medium">Status</th>
-                          <th className="pb-2 font-medium">Actions</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {(pixels.data ?? []).map((pixel) => (
-                          <tr key={pixel.id} className="border-b border-border/60">
-                            <td className="py-3 pr-3 font-medium">
-                              {pixel.name}
-                              {pixel.isDefault ? (
-                                <Badge className="ml-2" variant="secondary">
-                                  Default
-                                </Badge>
-                              ) : null}
-                            </td>
-                            <td className="py-3 pr-3 font-mono text-xs">{pixel.pixelId}</td>
-                            <td className="py-3 pr-3">
-                              <StatusBadge active={pixel.isActive && pixel.isSelected} />
-                            </td>
-                            <td className="py-3">
-                              {canManage ? (
-                                <div className="flex flex-wrap gap-2">
-                                  <Button
-                                    type="button"
-                                    variant="outline"
-                                    size="sm"
-                                    disabled={busy}
-                                    onClick={() =>
-                                      void patchPixel.mutateAsync({
-                                        id: pixel.id,
-                                        isActive: !(pixel.isActive && pixel.isSelected),
-                                        isSelected: !(pixel.isActive && pixel.isSelected),
-                                      })
-                                    }
-                                  >
-                                    {pixel.isActive && pixel.isSelected ? "Disable" : "Enable"}
-                                  </Button>
-                                  <Button
-                                    type="button"
-                                    variant="secondary"
-                                    size="sm"
-                                    disabled={busy || pixel.isDefault}
-                                    onClick={() =>
-                                      void patchPixel.mutateAsync({
-                                        id: pixel.id,
-                                        isDefault: true,
-                                        isActive: true,
-                                        isSelected: true,
-                                      })
-                                    }
-                                  >
-                                    Set default
-                                  </Button>
-                                </div>
-                              ) : null}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                    <p className="mt-3 text-xs text-muted-foreground">
-                      CAPI sends Lead / Contact / QualifiedLead / Purchase to the default enabled
-                      pixel when lead status changes. Check Meta Events Manager → Test Events after
-                      updating a lead.
-                    </p>
-                  </div>
-                )
-              ) : null}
-            </CardContent>
-          </Card>
-
-          {(businesses.data?.length ?? 0) > 0 ? (
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-base">Business Managers</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <ul className="space-y-2 text-sm">
-                  {(businesses.data ?? []).map((biz) => (
-                    <li
-                      key={biz.id}
-                      className="flex flex-wrap items-center justify-between gap-2 rounded-md border px-3 py-2"
-                    >
-                      <div>
-                        <p className="font-medium">{biz.name}</p>
-                        <p className="font-mono text-xs text-muted-foreground">{biz.businessId}</p>
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                        <p className="mt-3 text-xs text-muted-foreground">
+                          CAPI sends Lead / Contact / QualifiedLead / Purchase to the default
+                          enabled pixel when lead status changes. Check Meta Events Manager → Test
+                          Events after updating a lead.
+                        </p>
                       </div>
-                      <Badge variant={biz.isActive ? "default" : "secondary"}>
-                        {biz.verificationStatus ?? (biz.isActive ? "Active" : "Inactive")}
-                      </Badge>
-                    </li>
-                  ))}
-                </ul>
+                    )
+                  ) : null}
+                </CardContent>
+              </Card>
+
+              {(businesses.data?.length ?? 0) > 0 ? (
+                <Card>
+                  <CardHeader>
+                    <CardTitle className="text-base">Business Managers</CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    <ul className="space-y-2 text-sm">
+                      {(businesses.data ?? []).map((biz) => (
+                        <li
+                          key={biz.id}
+                          className="flex flex-wrap items-center justify-between gap-2 rounded-md border px-3 py-2"
+                        >
+                          <div>
+                            <p className="font-medium">{biz.name}</p>
+                            <p className="font-mono text-xs text-muted-foreground">
+                              {biz.businessId}
+                            </p>
+                          </div>
+                          <Badge variant={biz.isActive ? "default" : "secondary"}>
+                            {biz.verificationStatus ?? (biz.isActive ? "Active" : "Inactive")}
+                          </Badge>
+                        </li>
+                      ))}
+                    </ul>
+                  </CardContent>
+                </Card>
+              ) : null}
+            </>
+          )}
+
+          {!assetsLoading && !connected ? (
+            <Card>
+              <CardContent className="flex items-center gap-2 py-8 text-sm text-muted-foreground">
+                <Link2Off className="h-4 w-4" />
+                Connect Meta to import ad accounts, pages, and lead forms.
               </CardContent>
             </Card>
           ) : null}
-        </>
-      )}
 
-      {!assetsLoading && !connected ? (
-        <Card>
-          <CardContent className="flex items-center gap-2 py-8 text-sm text-muted-foreground">
-            <Link2Off className="h-4 w-4" />
-            Connect Meta to import ad accounts, pages, and lead forms.
-          </CardContent>
-        </Card>
-      ) : null}
+          <Dialog
+            open={Boolean(mappingForm)}
+            onOpenChange={(open) => !open && setMappingForm(null)}
+          >
+            <DialogContent className="max-w-lg">
+              <DialogHeader>
+                <DialogTitle>Lead Assignment</DialogTitle>
+                <DialogDescription>
+                  {mappingForm
+                    ? `${mappingForm.name} · ${pageNameById.get(mappingForm.pageId) ?? "Page"}`
+                    : null}
+                </DialogDescription>
+              </DialogHeader>
+              <div className="space-y-5">
+                <label className="block space-y-1.5 text-sm">
+                  <span className="font-medium">Project</span>
+                  <select
+                    value={mappingProjectId}
+                    onChange={(e) => setMappingProjectId(e.target.value)}
+                    className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    <option value="">No project</option>
+                    {(projects.data ?? []).map((project) => (
+                      <option key={project.id} value={project.id}>
+                        {project.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
 
-      <Dialog open={Boolean(mappingForm)} onOpenChange={(open) => !open && setMappingForm(null)}>
-        <DialogContent className="max-w-lg">
-          <DialogHeader>
-            <DialogTitle>Lead Assignment</DialogTitle>
-            <DialogDescription>
-              {mappingForm
-                ? `${mappingForm.name} · ${pageNameById.get(mappingForm.pageId) ?? "Page"}`
-                : null}
-            </DialogDescription>
-          </DialogHeader>
-          <div className="space-y-5">
-            <label className="block space-y-1.5 text-sm">
-              <span className="font-medium">Project</span>
-              <select
-                value={mappingProjectId}
-                onChange={(e) => setMappingProjectId(e.target.value)}
-                className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                <option value="">No project</option>
-                {(projects.data ?? []).map((project) => (
-                  <option key={project.id} value={project.id}>
-                    {project.name}
-                  </option>
-                ))}
-              </select>
-            </label>
+                <fieldset className="space-y-2 text-sm">
+                  <legend className="font-medium">Assignment basis</legend>
+                  <label className="flex cursor-pointer items-center gap-2 rounded-md border border-border px-3 py-2 has-[:checked]:border-primary has-[:checked]:bg-primary/5">
+                    <input
+                      type="radio"
+                      name="assignment-basis"
+                      checked={mappingStrategy === "round_robin"}
+                      onChange={() => setMappingStrategy("round_robin")}
+                      className="h-4 w-4"
+                    />
+                    <span>
+                      Sequential (round-robin)
+                      <span className="mt-0.5 block text-xs text-muted-foreground">
+                        Rotate leads across selected users in order
+                      </span>
+                    </span>
+                  </label>
+                  <label className="flex cursor-pointer items-center gap-2 rounded-md border border-border px-3 py-2 has-[:checked]:border-primary has-[:checked]:bg-primary/5">
+                    <input
+                      type="radio"
+                      name="assignment-basis"
+                      checked={mappingStrategy === "first"}
+                      onChange={() => setMappingStrategy("first")}
+                      className="h-4 w-4"
+                    />
+                    <span>
+                      Always first user
+                      <span className="mt-0.5 block text-xs text-muted-foreground">
+                        Every lead goes to the first selected user
+                      </span>
+                    </span>
+                  </label>
+                </fieldset>
 
-            <fieldset className="space-y-2 text-sm">
-              <legend className="font-medium">Assignment basis</legend>
-              <label className="flex cursor-pointer items-center gap-2 rounded-md border border-border px-3 py-2 has-[:checked]:border-primary has-[:checked]:bg-primary/5">
-                <input
-                  type="radio"
-                  name="assignment-basis"
-                  checked={mappingStrategy === "round_robin"}
-                  onChange={() => setMappingStrategy("round_robin")}
-                  className="h-4 w-4"
-                />
-                <span>
-                  Sequential (round-robin)
-                  <span className="mt-0.5 block text-xs text-muted-foreground">
-                    Rotate leads across selected users in order
-                  </span>
-                </span>
-              </label>
-              <label className="flex cursor-pointer items-center gap-2 rounded-md border border-border px-3 py-2 has-[:checked]:border-primary has-[:checked]:bg-primary/5">
-                <input
-                  type="radio"
-                  name="assignment-basis"
-                  checked={mappingStrategy === "first"}
-                  onChange={() => setMappingStrategy("first")}
-                  className="h-4 w-4"
-                />
-                <span>
-                  Always first user
-                  <span className="mt-0.5 block text-xs text-muted-foreground">
-                    Every lead goes to the first selected user
-                  </span>
-                </span>
-              </label>
-            </fieldset>
+                <fieldset className="space-y-2 text-sm">
+                  <legend className="font-medium">Assignment type</legend>
+                  <label className="flex cursor-pointer items-center gap-2 rounded-md border border-border px-3 py-2 has-[:checked]:border-primary has-[:checked]:bg-primary/5">
+                    <input
+                      type="radio"
+                      name="assignment-type"
+                      checked={mappingAssigneeMode === "selected"}
+                      onChange={() => selectSpecificAssignees()}
+                      className="h-4 w-4"
+                    />
+                    <span>Select users</span>
+                  </label>
+                  <label className="flex cursor-pointer items-center gap-2 rounded-md border border-border px-3 py-2 has-[:checked]:border-primary has-[:checked]:bg-primary/5">
+                    <input
+                      type="radio"
+                      name="assignment-type"
+                      checked={mappingAssigneeMode === "all"}
+                      onChange={() => selectAllAssignees()}
+                      className="h-4 w-4"
+                    />
+                    <span>
+                      All users
+                      <span className="mt-0.5 block text-xs text-muted-foreground">
+                        Round-robin across every agent, manager, and admin (
+                        {allAssignableIds.length})
+                      </span>
+                    </span>
+                  </label>
+                </fieldset>
 
-            <fieldset className="space-y-2 text-sm">
-              <legend className="font-medium">Assignment type</legend>
-              <label className="flex cursor-pointer items-center gap-2 rounded-md border border-border px-3 py-2 has-[:checked]:border-primary has-[:checked]:bg-primary/5">
-                <input
-                  type="radio"
-                  name="assignment-type"
-                  checked={mappingAssigneeMode === "selected"}
-                  onChange={() => selectSpecificAssignees()}
-                  className="h-4 w-4"
-                />
-                <span>Select users</span>
-              </label>
-              <label className="flex cursor-pointer items-center gap-2 rounded-md border border-border px-3 py-2 has-[:checked]:border-primary has-[:checked]:bg-primary/5">
-                <input
-                  type="radio"
-                  name="assignment-type"
-                  checked={mappingAssigneeMode === "all"}
-                  onChange={() => selectAllAssignees()}
-                  className="h-4 w-4"
-                />
-                <span>
-                  All users
-                  <span className="mt-0.5 block text-xs text-muted-foreground">
-                    Round-robin across every agent, manager, and admin ({allAssignableIds.length})
-                  </span>
-                </span>
-              </label>
-            </fieldset>
-
-            {mappingAssigneeMode === "selected" ? (
-              <div className="space-y-1.5 text-sm">
-                <span className="font-medium">Select user(s)</span>
-                <input
-                  type="search"
-                  value={assigneeSearch}
-                  onChange={(e) => setAssigneeSearch(e.target.value)}
-                  placeholder="Search agents, managers, or admins…"
-                  className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                />
-                <div className="max-h-48 space-y-1 overflow-y-auto rounded-md border border-border p-2">
-                  {assignableUsers.isLoading ? (
-                    <p className="px-1 py-2 text-xs text-muted-foreground">Loading users…</p>
-                  ) : assignableUsers.isError ? (
-                    <p className="px-1 py-2 text-xs text-destructive">
-                      Could not load users. Refresh and try again.
-                    </p>
-                  ) : filteredAssignableUsers.length === 0 ? (
-                    <p className="px-1 py-2 text-xs text-muted-foreground">
-                      {(assignableUsers.data ?? []).length === 0
-                        ? "No agents, managers, or admins found."
-                        : "No users match your search."}
-                    </p>
-                  ) : (
-                    filteredAssignableUsers.map((user) => {
-                      const checked = mappingAssigneeIds.includes(user.id);
-                      return (
-                        <label
-                          key={user.id}
-                          className="flex cursor-pointer items-center gap-2 rounded px-1 py-1.5 hover:bg-muted/50"
-                        >
-                          <input
-                            type="checkbox"
-                            checked={checked}
-                            onChange={() => toggleMappingAssignee(user.id)}
-                            className="h-4 w-4 rounded border-input"
-                          />
-                          <span className="text-sm">
-                            {user.name}{" "}
-                            <span className="text-xs capitalize text-muted-foreground">
-                              ({user.role})
-                            </span>
-                          </span>
-                        </label>
-                      );
-                    })
-                  )}
-                </div>
-                {mappingAssigneeIds.length > 0 ? (
+                {mappingAssigneeMode === "selected" ? (
+                  <div className="space-y-1.5 text-sm">
+                    <span className="font-medium">Select user(s)</span>
+                    <input
+                      type="search"
+                      value={assigneeSearch}
+                      onChange={(e) => setAssigneeSearch(e.target.value)}
+                      placeholder="Search agents, managers, or admins…"
+                      className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    />
+                    <div className="max-h-48 space-y-1 overflow-y-auto rounded-md border border-border p-2">
+                      {assignableUsers.isLoading ? (
+                        <p className="px-1 py-2 text-xs text-muted-foreground">Loading users…</p>
+                      ) : assignableUsers.isError ? (
+                        <p className="px-1 py-2 text-xs text-destructive">
+                          Could not load users. Refresh and try again.
+                        </p>
+                      ) : filteredAssignableUsers.length === 0 ? (
+                        <p className="px-1 py-2 text-xs text-muted-foreground">
+                          {(assignableUsers.data ?? []).length === 0
+                            ? "No agents, managers, or admins found."
+                            : "No users match your search."}
+                        </p>
+                      ) : (
+                        filteredAssignableUsers.map((user) => {
+                          const checked = mappingAssigneeIds.includes(user.id);
+                          return (
+                            <label
+                              key={user.id}
+                              className="flex cursor-pointer items-center gap-2 rounded px-1 py-1.5 hover:bg-muted/50"
+                            >
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                onChange={() => toggleMappingAssignee(user.id)}
+                                className="h-4 w-4 rounded border-input"
+                              />
+                              <span className="text-sm">
+                                {user.name}{" "}
+                                <span className="text-xs capitalize text-muted-foreground">
+                                  ({user.role})
+                                </span>
+                              </span>
+                            </label>
+                          );
+                        })
+                      )}
+                    </div>
+                    {mappingAssigneeIds.length > 0 ? (
+                      <p className="text-xs text-muted-foreground">
+                        {mappingAssigneeIds.length} user
+                        {mappingAssigneeIds.length === 1 ? "" : "s"} selected
+                      </p>
+                    ) : null}
+                  </div>
+                ) : (
                   <p className="text-xs text-muted-foreground">
-                    {mappingAssigneeIds.length} user
-                    {mappingAssigneeIds.length === 1 ? "" : "s"} selected
+                    New Meta leads from this form will rotate across all agents, managers, and
+                    admins.
                   </p>
-                ) : null}
+                )}
               </div>
-            ) : (
-              <p className="text-xs text-muted-foreground">
-                New Meta leads from this form will rotate across all agents, managers, and admins.
-              </p>
-            )}
-          </div>
-          <DialogFooter>
-            <div className="flex w-full flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-              <Button
-                type="button"
-                variant="ghost"
-                disabled={busy || !mappingForm}
-                onClick={() => void clearFormAssignment()}
-              >
-                Clear assignees
-              </Button>
-              <div className="flex gap-2">
-                <Button type="button" variant="outline" onClick={() => setMappingForm(null)}>
-                  Cancel
-                </Button>
-                <Button
-                  type="button"
-                  disabled={busy || !mappingForm}
-                  onClick={() => void saveFormAssignment()}
-                >
-                  Save
-                </Button>
-              </div>
-            </div>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+              <DialogFooter>
+                <div className="flex w-full flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    disabled={busy || !mappingForm}
+                    onClick={() => void clearFormAssignment()}
+                  >
+                    Clear assignees
+                  </Button>
+                  <div className="flex gap-2">
+                    <Button type="button" variant="outline" onClick={() => setMappingForm(null)}>
+                      Cancel
+                    </Button>
+                    <Button
+                      type="button"
+                      disabled={busy || !mappingForm}
+                      onClick={() => void saveFormAssignment()}
+                    >
+                      Save
+                    </Button>
+                  </div>
+                </div>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
+        </div>
+      </PagePanel>
     </div>
   );
 }

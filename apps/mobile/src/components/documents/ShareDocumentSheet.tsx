@@ -6,6 +6,7 @@ import {
   useShareDocument,
 } from "@/hooks/use-documents";
 import { FLAT_LIST_PERF } from "@/lib/flatList";
+import { useTheme } from "@/providers/theme-provider";
 import { colors, radii, spacing, typography } from "@/theme";
 import { Ionicons } from "@expo/vector-icons";
 import { useMemo, useState } from "react";
@@ -42,6 +43,8 @@ export function ShareDocumentSheet({
   leadName,
   onSelectDocument,
 }: ShareDocumentSheetProps) {
+  const { colors, styles } = useScreenTheme();
+
   const [search, setSearch] = useState("");
   const { data, isLoading } = useDocuments(search || undefined);
   const items = useMemo(() => data?.items ?? [], [data?.items]);
@@ -95,51 +98,59 @@ export function ShareDocumentSheet({
   );
 }
 
-const styles = StyleSheet.create({
-  overlay: {
-    flex: 1,
-    justifyContent: "flex-end",
-    backgroundColor: "rgba(0,0,0,0.5)",
-  },
-  sheet: {
-    maxHeight: "80%",
-    backgroundColor: colors.card,
-    borderTopLeftRadius: radii.xl,
-    borderTopRightRadius: radii.xl,
-    padding: spacing.lg,
-  },
-  header: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    justifyContent: "space-between",
-    marginBottom: spacing.md,
-  },
-  title: { ...typography.h3, color: colors.text, flex: 1 },
-  subtitle: { ...typography.caption, color: colors.textMuted, flex: 1 },
-  search: {
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radii.md,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    color: colors.text,
-    marginBottom: spacing.md,
-  },
-  row: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.md,
-    paddingVertical: spacing.md,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.border,
-  },
-  rowText: { flex: 1 },
-  rowTitle: { ...typography.body, color: colors.text, fontWeight: "600" },
-  rowMeta: { ...typography.caption, color: colors.textMuted },
-  empty: {
-    ...typography.body,
-    color: colors.textMuted,
-    textAlign: "center",
-    marginTop: spacing.lg,
-  },
-});
+function createStyles(colors: { [key: string]: string }) {
+  return StyleSheet.create({
+    overlay: {
+      flex: 1,
+      justifyContent: "flex-end",
+      backgroundColor: "rgba(0,0,0,0.5)",
+    },
+    sheet: {
+      maxHeight: "80%",
+      backgroundColor: colors.card,
+      borderTopLeftRadius: radii.xl,
+      borderTopRightRadius: radii.xl,
+      padding: spacing.lg,
+    },
+    header: {
+      flexDirection: "row",
+      alignItems: "flex-start",
+      justifyContent: "space-between",
+      marginBottom: spacing.md,
+    },
+    title: { ...typography.h3, color: colors.text, flex: 1 },
+    subtitle: { ...typography.caption, color: colors.textMuted, flex: 1 },
+    search: {
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: radii.md,
+      paddingHorizontal: spacing.md,
+      paddingVertical: spacing.sm,
+      color: colors.text,
+      marginBottom: spacing.md,
+    },
+    row: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: spacing.md,
+      paddingVertical: spacing.md,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: colors.border,
+    },
+    rowText: { flex: 1 },
+    rowTitle: { ...typography.body, color: colors.text, fontWeight: "600" },
+    rowMeta: { ...typography.caption, color: colors.textMuted },
+    empty: {
+      ...typography.body,
+      color: colors.textMuted,
+      textAlign: "center",
+      marginTop: spacing.lg,
+    },
+  });
+}
+
+function useScreenTheme() {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  return { colors, styles };
+}

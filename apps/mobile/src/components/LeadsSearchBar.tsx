@@ -1,6 +1,7 @@
+import { useTheme } from "@/providers/theme-provider";
 import { colors, radii, shadows, spacing } from "@/theme";
 import { Ionicons } from "@expo/vector-icons";
-import { memo, useEffect, useState } from "react";
+import { memo, useEffect, useMemo, useState } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 
 type Props = {
@@ -24,6 +25,8 @@ function LeadsSearchBarComponent({
   placeholder = "Search name, phone, or Lead ID",
   showFilterButton = true,
 }: Props) {
+  const { colors, styles } = useScreenTheme();
+
   const [search, setSearch] = useState("");
 
   useEffect(() => {
@@ -64,54 +67,62 @@ function LeadsSearchBarComponent({
 export const LeadsSearchBar = memo(LeadsSearchBarComponent);
 LeadsSearchBar.displayName = "LeadsSearchBar";
 
-const styles = StyleSheet.create({
-  searchRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.sm,
-    marginHorizontal: spacing.md,
-    marginBottom: spacing.sm,
-  },
-  searchWrap: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: colors.card,
-    borderRadius: radii.pill,
-    borderWidth: 2,
-    borderColor: colors.border,
-    paddingHorizontal: spacing.md,
-    ...shadows.neuSm,
-  },
-  searchIcon: { marginRight: 8 },
-  searchInput: {
-    flex: 1,
-    paddingVertical: 12,
-    color: colors.text,
-    fontSize: 15,
-  },
-  filterBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: colors.card,
-    borderWidth: 2,
-    borderColor: colors.border,
-    alignItems: "center",
-    justifyContent: "center",
-    ...shadows.neuSm,
-  },
-  filterBadge: {
-    position: "absolute",
-    top: -2,
-    right: -2,
-    minWidth: 18,
-    height: 18,
-    borderRadius: 9,
-    backgroundColor: colors.primary,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: 4,
-  },
-  filterBadgeText: { color: "#fff", fontSize: 10, fontWeight: "800" },
-});
+function createStyles(colors: { [key: string]: string }) {
+  return StyleSheet.create({
+    searchRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: spacing.sm,
+      marginHorizontal: spacing.md,
+      marginBottom: spacing.sm,
+    },
+    searchWrap: {
+      flex: 1,
+      flexDirection: "row",
+      alignItems: "center",
+      backgroundColor: colors.card,
+      borderRadius: radii.pill,
+      borderWidth: 2,
+      borderColor: colors.border,
+      paddingHorizontal: spacing.md,
+      ...shadows.neuSm,
+    },
+    searchIcon: { marginRight: 8 },
+    searchInput: {
+      flex: 1,
+      paddingVertical: 12,
+      color: colors.text,
+      fontSize: 15,
+    },
+    filterBtn: {
+      width: 44,
+      height: 44,
+      borderRadius: 22,
+      backgroundColor: colors.card,
+      borderWidth: 2,
+      borderColor: colors.border,
+      alignItems: "center",
+      justifyContent: "center",
+      ...shadows.neuSm,
+    },
+    filterBadge: {
+      position: "absolute",
+      top: -2,
+      right: -2,
+      minWidth: 18,
+      height: 18,
+      borderRadius: 9,
+      backgroundColor: colors.primary,
+      alignItems: "center",
+      justifyContent: "center",
+      paddingHorizontal: 4,
+    },
+    filterBadgeText: { color: "#fff", fontSize: 10, fontWeight: "800" },
+  });
+}
+
+function useScreenTheme() {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  return { colors, styles };
+}

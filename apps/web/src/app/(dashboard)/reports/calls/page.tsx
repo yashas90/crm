@@ -4,6 +4,7 @@ import { CallsListTable } from "@/components/calls/calls-list-table";
 import { AccessDeniedEmptyState } from "@/components/common/access-denied-empty-state";
 import { EmptyState } from "@/components/common/empty-state";
 import { QuickFilterTabs } from "@/components/common/quick-filter-tabs";
+import { PageHeader, PagePanel } from "@/components/layout/page-header";
 import { BarChart } from "@/components/reports/bar-chart";
 import { CallLogsReportPanel } from "@/components/reports/call-logs-report-panel";
 import { CallsFilterDrawer } from "@/components/reports/calls-filter-drawer";
@@ -35,7 +36,6 @@ import { toApiRange } from "@/lib/report-filters";
 import { callMetricStatusLabel } from "@propninja/types/call-metrics";
 import { CALL_OUTCOME_LABELS, type CallOutcome } from "@propninja/types/enums";
 import { Button } from "@propninja/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@propninja/ui/card";
 import { Input } from "@propninja/ui/input";
 import { Label } from "@propninja/ui/label";
 import { AlertCircle, Download, Filter, Search } from "lucide-react";
@@ -193,31 +193,27 @@ export default function CallsReportPage() {
       : "My calls";
 
   return (
-    <div className="space-y-4">
-      <div>
-        {!showTeamReport ? null : (
-          <nav aria-label="Breadcrumb" className="text-sm text-muted-foreground">
-            <Link href="/reports" className="hover:text-foreground hover:underline">
-              Reports
-            </Link>
-            <span className="mx-2 text-muted-foreground/70">/</span>
-            <span className="text-foreground">
-              {isManager ? "Team call report" : "Leads – Call Report"}
-            </span>
-          </nav>
-        )}
-        <h1 className="mt-1 text-2xl font-bold tracking-tight">{reportTitle}</h1>
-        <p className="text-sm text-muted-foreground">
-          {labelRange.from} → {labelRange.to}
-          {showTeamReport
+    <div className="space-y-6">
+      <PageHeader
+        eyebrow={showTeamReport ? "Reports" : undefined}
+        title={reportTitle}
+        description={`${labelRange.from} → ${labelRange.to}${
+          showTeamReport
             ? isManager
-              ? " · Lead & calling-data calls (incl. lead phone-log talk) — personal dialer excluded"
-              : null
+              ? " · Lead and calling-data calls, including lead phone-log talk. Personal dialer calls are excluded."
+              : ""
             : ready
-              ? " · Your lead & calling-data calls only (personal dialer calls excluded)"
-              : null}
-        </p>
-      </div>
+              ? " · Your lead and calling-data calls only. Personal dialer calls are excluded."
+              : ""
+        }`}
+        actions={
+          showTeamReport ? (
+            <Button variant="outline" asChild>
+              <Link href="/reports">All reports</Link>
+            </Button>
+          ) : null
+        }
+      />
 
       <CallsFilterDrawer
         open={filterDrawerOpen}
@@ -235,75 +231,77 @@ export default function CallsReportPage() {
           </TabsList>
 
           <TabsContent value="report" className="mt-4 space-y-4">
-            <QuickFilterTabs
-              tabs={USER_STATUS_TABS}
-              value={userStatus}
-              onChange={setUserStatus}
-              variant="pill"
-              ariaLabel="User status"
-            />
+            <PagePanel title="Filters" description="Who is included in the call report.">
+              <QuickFilterTabs
+                tabs={USER_STATUS_TABS}
+                value={userStatus}
+                onChange={setUserStatus}
+                variant="pill"
+                ariaLabel="User status"
+              />
 
-            <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
-              <div className="relative w-full sm:max-w-xs">
-                <Search
-                  className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
-                  aria-hidden
-                />
-                <Input
-                  type="search"
-                  value={userNameDraft}
-                  onChange={(event) => setUserNameDraft(event.target.value)}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter") {
-                      setUserNameSearch(userNameDraft.trim());
-                    }
-                  }}
-                  placeholder="Search by User"
-                  className="h-9 pl-9"
-                  aria-label="Search by user name"
-                />
-              </div>
+              <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+                <div className="relative w-full sm:max-w-xs">
+                  <Search
+                    className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
+                    aria-hidden
+                  />
+                  <Input
+                    type="search"
+                    value={userNameDraft}
+                    onChange={(event) => setUserNameDraft(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter") {
+                        setUserNameSearch(userNameDraft.trim());
+                      }
+                    }}
+                    placeholder="Search by User"
+                    className="h-9 pl-9"
+                    aria-label="Search by user name"
+                  />
+                </div>
 
-              <div className="flex flex-wrap items-center gap-2 xl:justify-end">
-                <Button variant="outline" onClick={() => setFilterDrawerOpen(true)}>
-                  <Filter className="mr-2 h-4 w-4" />
-                  Filter
-                  {activeFilterCount > 0 ? (
-                    <span className="ml-2 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1.5 text-[10px] font-bold text-primary-foreground">
-                      {activeFilterCount}
-                    </span>
-                  ) : null}
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  disabled={isExporting}
-                  onClick={() => void handleExport()}
-                >
-                  <Download className="mr-2 h-4 w-4" />
-                  {isExporting ? "Exporting..." : "Export (tabular)"}
-                </Button>
-                <div className="flex items-center gap-2">
-                  <Label htmlFor="calls-page-size" className="text-sm text-muted-foreground">
-                    Show Entries
-                  </Label>
-                  <select
-                    id="calls-page-size"
-                    className={selectClass}
-                    value={userReportPageSize}
-                    onChange={(event) =>
-                      setUserReportPageSize(Number(event.target.value) as CallsReportPageSize)
-                    }
+                <div className="flex flex-wrap items-center gap-2 xl:justify-end">
+                  <Button variant="outline" onClick={() => setFilterDrawerOpen(true)}>
+                    <Filter className="mr-2 h-4 w-4" />
+                    Filter
+                    {activeFilterCount > 0 ? (
+                      <span className="ml-2 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1.5 text-[10px] font-bold text-primary-foreground">
+                        {activeFilterCount}
+                      </span>
+                    ) : null}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={isExporting}
+                    onClick={() => void handleExport()}
                   >
-                    {CALLS_REPORT_PAGE_SIZES.map((size) => (
-                      <option key={size} value={size}>
-                        {size}
-                      </option>
-                    ))}
-                  </select>
+                    <Download className="mr-2 h-4 w-4" />
+                    {isExporting ? "Exporting..." : "Export (tabular)"}
+                  </Button>
+                  <div className="flex items-center gap-2">
+                    <Label htmlFor="calls-page-size" className="text-sm text-muted-foreground">
+                      Show Entries
+                    </Label>
+                    <select
+                      id="calls-page-size"
+                      className={selectClass}
+                      value={userReportPageSize}
+                      onChange={(event) =>
+                        setUserReportPageSize(Number(event.target.value) as CallsReportPageSize)
+                      }
+                    >
+                      {CALLS_REPORT_PAGE_SIZES.map((size) => (
+                        <option key={size} value={size}>
+                          {size}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                 </div>
               </div>
-            </div>
+            </PagePanel>
 
             {userReport.isError && showTeamReport ? (
               <EmptyState
@@ -314,33 +312,38 @@ export default function CallsReportPage() {
                 icon={<AlertCircle className="h-7 w-7" />}
               />
             ) : (
-              <CallsUserReportTable
-                rows={showUserReport ? userReport.data.items : []}
-                totals={
-                  showUserReport
-                    ? userReport.data.totals
-                    : {
-                        incomingAnswered: 0,
-                        incomingMissed: 0,
-                        incomingTotal: 0,
-                        outgoingAnswered: 0,
-                        outgoingNotConnected: 0,
-                        outgoingTotal: 0,
-                        totalTalkTimeSeconds: 0,
-                        avgTalkTimeSeconds: 0,
-                        minTalkTimeSeconds: 0,
-                        maxTalkTimeSeconds: 0,
-                        totalCalls: 0,
-                        siteVisitsBooked: 0,
-                        siteVisitsConducted: 0,
-                      }
-                }
-                total={showUserReport ? userReport.data.total : 0}
-                page={showUserReport ? userReport.data.page : userReportPage}
-                pageSize={userReportPageSize}
-                onPageChange={setUserReportPage}
-                isLoading={userReport.isLoading}
-              />
+              <PagePanel
+                title="Call report"
+                description="One row per person in the selected range."
+              >
+                <CallsUserReportTable
+                  rows={showUserReport ? userReport.data.items : []}
+                  totals={
+                    showUserReport
+                      ? userReport.data.totals
+                      : {
+                          incomingAnswered: 0,
+                          incomingMissed: 0,
+                          incomingTotal: 0,
+                          outgoingAnswered: 0,
+                          outgoingNotConnected: 0,
+                          outgoingTotal: 0,
+                          totalTalkTimeSeconds: 0,
+                          avgTalkTimeSeconds: 0,
+                          minTalkTimeSeconds: 0,
+                          maxTalkTimeSeconds: 0,
+                          totalCalls: 0,
+                          siteVisitsBooked: 0,
+                          siteVisitsConducted: 0,
+                        }
+                  }
+                  total={showUserReport ? userReport.data.total : 0}
+                  page={showUserReport ? userReport.data.page : userReportPage}
+                  pageSize={userReportPageSize}
+                  onPageChange={setUserReportPage}
+                  isLoading={userReport.isLoading}
+                />
+              </PagePanel>
             )}
           </TabsContent>
 
@@ -408,44 +411,44 @@ export default function CallsReportPage() {
           </TabsContent>
 
           <TabsContent value="call-logs" className="mt-4 space-y-4">
-            <CallLogsReportPanel dateFrom={apiRange.dateFrom} dateTo={apiRange.dateTo} />
+            <PagePanel title="Call logs" description="Individual call rows for the selected dates.">
+              <CallLogsReportPanel dateFrom={apiRange.dateFrom} dateTo={apiRange.dateTo} />
+            </PagePanel>
           </TabsContent>
         </Tabs>
       ) : null}
 
       <div ref={detailsRef}>
-        <Card className={selectedDate ? "ring-2 ring-primary" : undefined}>
-          <CardHeader className="flex flex-row items-center justify-between gap-4">
-            <div>
-              <CardTitle className="text-base text-foreground">Call details</CardTitle>
-              <p className="text-sm font-medium text-foreground/80">
-                {selectedDate
-                  ? `Showing calls on ${selectedDate}`
-                  : `All calls in ${labelRange.from} → ${labelRange.to}`}
-              </p>
-            </div>
-            {selectedDate ? (
+        <PagePanel
+          title="Call details"
+          description={
+            selectedDate
+              ? `Showing calls on ${selectedDate}`
+              : `All calls in ${labelRange.from} → ${labelRange.to}`
+          }
+          actions={
+            selectedDate ? (
               <Button variant="outline" size="sm" onClick={() => setSelectedDate(null)}>
                 Clear selection
               </Button>
-            ) : null}
-          </CardHeader>
-          <CardContent>
-            {callsList.isLoading ? (
-              <p className="text-sm text-muted-foreground">Loading calls...</p>
-            ) : callsList.isError ? (
-              isForbiddenError(callsList.error) ? (
-                <AccessDeniedEmptyState />
-              ) : (
-                <p className="text-sm text-muted-foreground">Unable to load call list.</p>
-              )
-            ) : callsList.data ? (
-              <CallsListTable calls={callsList.data.items} showLead showLeadId showPhone />
+            ) : null
+          }
+          className={selectedDate ? "ring-2 ring-primary" : undefined}
+        >
+          {callsList.isLoading ? (
+            <p className="text-sm text-muted-foreground">Loading calls...</p>
+          ) : callsList.isError ? (
+            isForbiddenError(callsList.error) ? (
+              <AccessDeniedEmptyState />
             ) : (
               <p className="text-sm text-muted-foreground">Unable to load call list.</p>
-            )}
-          </CardContent>
-        </Card>
+            )
+          ) : callsList.data ? (
+            <CallsListTable calls={callsList.data.items} showLead showLeadId showPhone />
+          ) : (
+            <p className="text-sm text-muted-foreground">Unable to load call list.</p>
+          )}
+        </PagePanel>
       </div>
     </div>
   );

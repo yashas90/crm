@@ -1,9 +1,10 @@
 import { apiGet, apiPost, apiPut } from "@/lib/apiClient";
 import type { MyLeadsStackParamList } from "@/navigation/types";
+import { useTheme } from "@/providers/theme-provider";
 import { colors, radii, spacing, typography } from "@/theme";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 
 type Detail = {
@@ -37,6 +38,8 @@ const STAGES = [
 export function MyLeadDetailScreen({
   route,
 }: NativeStackScreenProps<MyLeadsStackParamList, "MyLeadDetail">) {
+  const { colors, styles } = useScreenTheme();
+
   const queryClient = useQueryClient();
   const lead = useQuery({
     queryKey: ["my-lead", route.params.leadId],
@@ -171,36 +174,44 @@ export function MyLeadDetailScreen({
   );
 }
 
-const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.background },
-  title: { ...typography.h2, color: colors.primaryLight },
-  name: { ...typography.h3, color: colors.text },
-  section: { color: colors.text, fontWeight: "700", marginTop: spacing.sm },
-  sub: { color: colors.textMuted, fontSize: 13 },
-  body: { color: colors.text, fontSize: 14 },
-  row: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  chip: {
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radii.pill,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-  },
-  chipText: { color: colors.text, fontSize: 12 },
-  on: { color: colors.primaryLight, fontWeight: "700" },
-  input: {
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radii.md,
-    color: colors.text,
-    padding: spacing.sm,
-  },
-  button: {
-    backgroundColor: colors.primary,
-    borderRadius: radii.md,
-    padding: 12,
-    alignItems: "center",
-  },
-  buttonText: { color: "#fff", fontWeight: "700" },
-  activity: { paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: colors.border },
-});
+function createStyles(colors: { [key: string]: string }) {
+  return StyleSheet.create({
+    screen: { flex: 1, backgroundColor: colors.background },
+    title: { ...typography.h2, color: colors.primaryLight },
+    name: { ...typography.h3, color: colors.text },
+    section: { color: colors.text, fontWeight: "700", marginTop: spacing.sm },
+    sub: { color: colors.textMuted, fontSize: 13 },
+    body: { color: colors.text, fontSize: 14 },
+    row: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+    chip: {
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: radii.pill,
+      paddingHorizontal: 10,
+      paddingVertical: 6,
+    },
+    chipText: { color: colors.text, fontSize: 12 },
+    on: { color: colors.primaryLight, fontWeight: "700" },
+    input: {
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: radii.md,
+      color: colors.text,
+      padding: spacing.sm,
+    },
+    button: {
+      backgroundColor: colors.primary,
+      borderRadius: radii.md,
+      padding: 12,
+      alignItems: "center",
+    },
+    buttonText: { color: "#fff", fontWeight: "700" },
+    activity: { paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: colors.border },
+  });
+}
+
+function useScreenTheme() {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  return { colors, styles };
+}

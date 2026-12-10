@@ -2,11 +2,12 @@ import { Button } from "@/components/ui/Button";
 import { TextField } from "@/components/ui/TextField";
 import { ApiRequestError, apiPost } from "@/lib/apiClient";
 import { useAuth } from "@/providers/auth-provider";
+import { useTheme } from "@/providers/theme-provider";
 import { colors, spacing, typography } from "@/theme";
 import { neuCard } from "@/theme/neubrutal";
 import { Ionicons } from "@expo/vector-icons";
 import { Image } from "expo-image";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
   KeyboardAvoidingView,
   Platform,
@@ -19,6 +20,8 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 
 export function LoginScreen() {
+  const { colors, styles } = useScreenTheme();
+
   const { login } = useAuth();
   const [email, setEmail] = useState(__DEV__ ? "agent1@demo.propninja" : "");
   const [password, setPassword] = useState(__DEV__ ? "admin" : "");
@@ -181,52 +184,60 @@ export function LoginScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.background },
-  flex: { flex: 1 },
-  scroll: {
-    flexGrow: 1,
-    justifyContent: "center",
-    padding: spacing.lg,
-  },
-  brandBlock: { alignItems: "center", marginBottom: spacing.xl },
-  logo: {
-    width: 200,
-    height: 72,
-    marginBottom: spacing.md,
-  },
-  title: { ...typography.heading, color: colors.text, fontSize: 34 },
-  titleAccent: { color: colors.hot },
-  subtitle: { color: colors.textMuted, marginTop: 6, fontSize: 15, fontWeight: "500" },
-  formCard: {
-    ...neuCard,
-    padding: spacing.lg,
-  },
-  formTitle: {
-    ...typography.subheading,
-    color: colors.text,
-    marginBottom: spacing.md,
-    fontSize: 16,
-  },
-  errorBox: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    backgroundColor: "rgba(192, 32, 32, 0.12)",
-    borderWidth: 2,
-    borderColor: colors.border,
-    padding: spacing.sm,
-    marginBottom: spacing.sm,
-  },
-  errorText: { color: colors.text, flex: 1, fontSize: 14, fontWeight: "600" },
-  hint: { color: colors.textMuted, textAlign: "center", marginTop: spacing.lg, fontSize: 13 },
-  forgotLink: { alignItems: "center", marginTop: spacing.md, paddingVertical: spacing.xs },
-  forgotText: { color: colors.primary, fontSize: 14, fontWeight: "600" },
-  forgotDesc: {
-    color: colors.textMuted,
-    fontSize: 14,
-    lineHeight: 20,
-    marginBottom: spacing.md,
-  },
-  sentIcon: { alignItems: "center", marginBottom: spacing.md },
-});
+function createStyles(colors: { [key: string]: string }) {
+  return StyleSheet.create({
+    safe: { flex: 1, backgroundColor: colors.background },
+    flex: { flex: 1 },
+    scroll: {
+      flexGrow: 1,
+      justifyContent: "space-between",
+      padding: spacing.lg,
+    },
+    brandBlock: { alignItems: "center", marginBottom: spacing.xl },
+    logo: {
+      width: 200,
+      height: 72,
+      marginBottom: spacing.md,
+    },
+    title: { ...typography.heading, color: colors.text, fontSize: 34 },
+    titleAccent: { color: colors.hot },
+    subtitle: { color: colors.textMuted, marginTop: 6, fontSize: 15, fontWeight: "500" },
+    formCard: {
+      ...neuCard,
+      padding: spacing.lg,
+    },
+    formTitle: {
+      ...typography.subheading,
+      color: colors.text,
+      marginBottom: spacing.md,
+      fontSize: 16,
+    },
+    errorBox: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+      backgroundColor: "rgba(192, 32, 32, 0.12)",
+      borderWidth: 2,
+      borderColor: colors.border,
+      padding: spacing.sm,
+      marginBottom: spacing.sm,
+    },
+    errorText: { color: colors.text, flex: 1, fontSize: 14, fontWeight: "600" },
+    hint: { color: colors.textMuted, textAlign: "center", marginTop: spacing.lg, fontSize: 13 },
+    forgotLink: { alignItems: "center", marginTop: spacing.md, paddingVertical: spacing.xs },
+    forgotText: { color: colors.primary, fontSize: 14, fontWeight: "600" },
+    forgotDesc: {
+      color: colors.textMuted,
+      fontSize: 14,
+      lineHeight: 20,
+      marginBottom: spacing.md,
+    },
+    sentIcon: { alignItems: "center", marginBottom: spacing.md },
+  });
+}
+
+function useScreenTheme() {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  return { colors, styles };
+}

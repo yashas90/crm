@@ -1,5 +1,6 @@
 "use client";
 
+import { PageHeader, PagePanel } from "@/components/layout/page-header";
 import { useDevelopers, useRenameDeveloper } from "@/hooks/use-projects";
 import { useSession } from "@/hooks/use-session";
 import { getErrorMessage } from "@/lib/errors";
@@ -27,51 +28,51 @@ export default function DevelopersPage() {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">Developers</h1>
-          <p className="text-sm text-muted-foreground">
-            Developers are the names already stored on projects. Adding one starts a project.
-          </p>
-        </div>
-        {canManage ? (
-          <Button asChild>
-            <Link href="/projects/new">Add developer</Link>
-          </Button>
-        ) : null}
-      </div>
+      <PageHeader
+        title="Developers"
+        description="Developers are the names already stored on projects. Adding one starts a project."
+        actions={
+          canManage ? (
+            <Button asChild>
+              <Link href="/projects/new">Add developer</Link>
+            </Button>
+          ) : null
+        }
+      />
       {error ? <p className="text-sm text-destructive">{error}</p> : null}
       {developers.isError ? (
         <p className="text-sm text-destructive">The developer list could not be loaded.</p>
       ) : (
-        <div className="space-y-3">
-          {(developers.data ?? []).map((developer) => (
-            <div key={developer.name} className="flex flex-wrap items-center gap-2">
-              <Input
-                aria-label={`Developer ${developer.name}`}
-                value={drafts[developer.name] ?? developer.name}
-                disabled={!canManage}
-                onChange={(event) =>
-                  setDrafts((current) => ({ ...current, [developer.name]: event.target.value }))
-                }
-              />
-              <span className="text-sm text-muted-foreground">{developer.projects} projects</span>
-              <Button asChild variant="outline" size="sm">
-                <Link href={`/projects?developer=${encodeURIComponent(developer.name)}`}>
-                  View projects
-                </Link>
-              </Button>
-              {canManage ? (
-                <Button type="button" size="sm" onClick={() => void save(developer.name)}>
-                  Save
+        <PagePanel title="Developer list">
+          <div className="space-y-3">
+            {(developers.data ?? []).map((developer) => (
+              <div key={developer.name} className="flex flex-wrap items-center gap-2">
+                <Input
+                  aria-label={`Developer ${developer.name}`}
+                  value={drafts[developer.name] ?? developer.name}
+                  disabled={!canManage}
+                  onChange={(event) =>
+                    setDrafts((current) => ({ ...current, [developer.name]: event.target.value }))
+                  }
+                />
+                <span className="text-sm text-muted-foreground">{developer.projects} projects</span>
+                <Button asChild variant="outline" size="sm">
+                  <Link href={`/projects?developer=${encodeURIComponent(developer.name)}`}>
+                    View projects
+                  </Link>
                 </Button>
-              ) : null}
-            </div>
-          ))}
-          {developers.data?.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No developers yet.</p>
-          ) : null}
-        </div>
+                {canManage ? (
+                  <Button type="button" size="sm" onClick={() => void save(developer.name)}>
+                    Save
+                  </Button>
+                ) : null}
+              </div>
+            ))}
+            {developers.data?.length === 0 ? (
+              <p className="text-sm text-muted-foreground">No developers yet.</p>
+            ) : null}
+          </div>
+        </PagePanel>
       )}
     </div>
   );

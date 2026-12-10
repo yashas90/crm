@@ -14,6 +14,7 @@ import {
 import { FLAT_LIST_PERF } from "@/lib/flatList";
 import { isForbiddenError } from "@/lib/query-errors";
 import type { TeamStackParamList } from "@/navigation/types";
+import { useTheme } from "@/providers/theme-provider";
 import { colors, radii, spacing, typography } from "@/theme";
 import { TAB_BAR_SCROLL_PADDING } from "@/theme/layout";
 import { Ionicons } from "@expo/vector-icons";
@@ -42,6 +43,8 @@ function FilterChip({
   active: boolean;
   onPress: () => void;
 }) {
+  const { styles } = useScreenTheme();
+
   return (
     <Pressable style={[styles.chip, active && styles.chipActive]} onPress={onPress}>
       <Text style={[styles.chipText, active && styles.chipTextActive]}>{label}</Text>
@@ -50,6 +53,8 @@ function FilterChip({
 }
 
 function TeamCallLogsContent({ navigation }: Props) {
+  const { colors, styles } = useScreenTheme();
+
   const insets = useSafeAreaInsets();
   const [dateFilter, setDateFilter] = useState<CallDateFilter>("today");
   const [outcomeFilter, setOutcomeFilter] = useState<CallOutcomeFilter>("all");
@@ -237,84 +242,92 @@ export function TeamCallLogsScreen(props: Props) {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.background },
-  content: { padding: spacing.md },
-  emptyContent: { flexGrow: 1 },
-  toolbar: { flexDirection: "row", gap: spacing.sm, marginBottom: spacing.md },
-  agentPicker: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.xs,
-    backgroundColor: colors.card,
-    borderRadius: radii.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    padding: spacing.md,
-  },
-  agentPickerLabel: { color: colors.textMuted, fontSize: 11, fontWeight: "700" },
-  agentPickerValue: { flex: 1, color: colors.text, fontSize: 14, fontWeight: "600" },
-  exportBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    paddingHorizontal: spacing.md,
-    borderRadius: radii.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.card,
-  },
-  exportText: { color: colors.primary, fontWeight: "600", fontSize: 13 },
-  filterHeading: {
-    ...typography.caption,
-    color: colors.textMuted,
-    textTransform: "uppercase",
-    letterSpacing: 0.8,
-    marginBottom: spacing.xs,
-  },
-  chipRow: { flexDirection: "row", flexWrap: "wrap", gap: spacing.xs, marginBottom: spacing.sm },
-  chip: {
-    borderRadius: radii.pill,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    backgroundColor: colors.card,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  chipActive: { backgroundColor: "#dbeafe", borderColor: colors.primary },
-  chipText: { color: colors.textMuted, fontSize: 12, fontWeight: "600" },
-  chipTextActive: { color: colors.primary },
-  loader: { marginTop: spacing.xl },
-  footerLoader: { marginVertical: spacing.md },
-  modalBackdrop: {
-    flex: 1,
-    backgroundColor: "rgba(0,0,0,0.55)",
-    justifyContent: "flex-end",
-  },
-  modalSheet: {
-    backgroundColor: colors.card,
-    borderTopLeftRadius: radii.lg,
-    borderTopRightRadius: radii.lg,
-    padding: spacing.lg,
-    maxHeight: "60%",
-  },
-  modalTitle: { color: colors.text, fontSize: 18, fontWeight: "700", marginBottom: spacing.md },
-  modalOption: {
-    paddingVertical: spacing.md,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-  },
-  modalOptionText: { color: colors.text, fontSize: 16 },
-  toast: {
-    position: "absolute",
-    left: spacing.md,
-    right: spacing.md,
-    backgroundColor: colors.card,
-    borderRadius: radii.md,
-    padding: spacing.md,
-    borderWidth: 1,
-    borderColor: colors.primary,
-  },
-  toastText: { color: colors.text, textAlign: "center", fontWeight: "600" },
-});
+function createStyles(colors: { [key: string]: string }) {
+  return StyleSheet.create({
+    container: { flex: 1, backgroundColor: colors.background },
+    content: { padding: spacing.md },
+    emptyContent: { flexGrow: 1 },
+    toolbar: { flexDirection: "row", gap: spacing.sm, marginBottom: spacing.md },
+    agentPicker: {
+      flex: 1,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: spacing.xs,
+      backgroundColor: colors.card,
+      borderRadius: radii.md,
+      borderWidth: 1,
+      borderColor: colors.border,
+      padding: spacing.md,
+    },
+    agentPickerLabel: { color: colors.textMuted, fontSize: 11, fontWeight: "700" },
+    agentPickerValue: { flex: 1, color: colors.text, fontSize: 14, fontWeight: "600" },
+    exportBtn: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+      paddingHorizontal: spacing.md,
+      borderRadius: radii.md,
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.card,
+    },
+    exportText: { color: colors.primary, fontWeight: "600", fontSize: 13 },
+    filterHeading: {
+      ...typography.caption,
+      color: colors.textMuted,
+      textTransform: "uppercase",
+      letterSpacing: 0.8,
+      marginBottom: spacing.xs,
+    },
+    chipRow: { flexDirection: "row", flexWrap: "wrap", gap: spacing.xs, marginBottom: spacing.sm },
+    chip: {
+      borderRadius: radii.pill,
+      paddingHorizontal: 12,
+      paddingVertical: 8,
+      backgroundColor: colors.card,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    chipActive: { backgroundColor: "#dbeafe", borderColor: colors.primary },
+    chipText: { color: colors.textMuted, fontSize: 12, fontWeight: "600" },
+    chipTextActive: { color: colors.primary },
+    loader: { marginTop: spacing.xl },
+    footerLoader: { marginVertical: spacing.md },
+    modalBackdrop: {
+      flex: 1,
+      backgroundColor: "rgba(0,0,0,0.55)",
+      justifyContent: "flex-end",
+    },
+    modalSheet: {
+      backgroundColor: colors.card,
+      borderTopLeftRadius: radii.lg,
+      borderTopRightRadius: radii.lg,
+      padding: spacing.lg,
+      maxHeight: "60%",
+    },
+    modalTitle: { color: colors.text, fontSize: 18, fontWeight: "700", marginBottom: spacing.md },
+    modalOption: {
+      paddingVertical: spacing.md,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.border,
+    },
+    modalOptionText: { color: colors.text, fontSize: 16 },
+    toast: {
+      position: "absolute",
+      left: spacing.md,
+      right: spacing.md,
+      backgroundColor: colors.card,
+      borderRadius: radii.md,
+      padding: spacing.md,
+      borderWidth: 1,
+      borderColor: colors.primary,
+    },
+    toastText: { color: colors.text, textAlign: "center", fontWeight: "600" },
+  });
+}
+
+function useScreenTheme() {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  return { colors, styles };
+}

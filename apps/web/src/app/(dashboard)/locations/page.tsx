@@ -1,5 +1,6 @@
 "use client";
 
+import { PageHeader, PagePanel } from "@/components/layout/page-header";
 import { useSession } from "@/hooks/use-session";
 import { useUsers } from "@/hooks/use-users";
 import { apiGet } from "@/lib/apiClient";
@@ -243,259 +244,258 @@ export default function LocationsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <MapPin className="h-6 w-6 text-primary" />
-            <h1 className="text-2xl font-bold tracking-tight">Agent Locations</h1>
-          </div>
-          <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-            Live positions from agents&apos; phones. Tracking runs 9:30 AM–8:30 PM IST every ~30
-            minutes with Allow all the time location.{" "}
-            <span className="font-medium text-foreground">STALE</span> means likely uninstalled (no
-            ping for 24+ hours, no boot or queued offline pings). Phone off, no internet,
-            force-stop, and overnight hours are not stale. Pins:{" "}
-            <span className="text-emerald-600">green = active</span>,{" "}
-            <span className="text-amber-600">yellow = paused (outside hours)</span>,{" "}
-            <span className="text-red-600">red = stale / uninstalled</span>,{" "}
-            <span className="text-muted-foreground">grey = offline</span>.
-            {live.data?.config?.withinHours === false ? (
-              <span className="mt-1 block text-amber-600 dark:text-amber-400">
-                Outside working hours — new pings are paused until the next window.
-              </span>
-            ) : null}
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <Button
-            type="button"
-            variant={showOnlyStale ? "default" : "outline"}
-            size="sm"
-            onClick={() => setShowOnlyStale((v) => !v)}
-          >
-            {showOnlyStale ? "Showing stale only" : "Show Only Stale Agents"}
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={live.isFetching}
-            onClick={() => void live.refetch()}
-          >
-            <RefreshCw className={`mr-2 h-4 w-4 ${live.isFetching ? "animate-spin" : ""}`} />
-            Refresh
-          </Button>
-          <Button asChild variant="outline" size="sm">
-            <Link href="/locations/health">Tracking health</Link>
-          </Button>
-          <Button asChild variant="outline" size="sm">
-            <Link href="/locations/alerts">Alerts</Link>
-          </Button>
-        </div>
-      </div>
+      <PageHeader
+        title="Agent Locations"
+        description="Live positions from agents' phones. Tracking runs 9:30 AM–8:30 PM IST every ~30 minutes with Allow all the time location."
+        actions={
+          <>
+            <Button
+              type="button"
+              variant={showOnlyStale ? "default" : "outline"}
+              size="sm"
+              onClick={() => setShowOnlyStale((v) => !v)}
+            >
+              {showOnlyStale ? "Showing stale only" : "Show Only Stale Agents"}
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={live.isFetching}
+              onClick={() => void live.refetch()}
+            >
+              <RefreshCw className={`mr-2 h-4 w-4 ${live.isFetching ? "animate-spin" : ""}`} />
+              Refresh
+            </Button>
+            <Button asChild variant="outline" size="sm">
+              <Link href="/locations/health">Tracking health</Link>
+            </Button>
+            <Button asChild variant="outline" size="sm">
+              <Link href="/locations/alerts">Alerts</Link>
+            </Button>
+          </>
+        }
+      />
+      <PagePanel title="Status legend">
+        <p className="max-w-2xl text-sm text-muted-foreground">
+          <span className="font-medium text-foreground">STALE</span> means likely uninstalled (no
+          ping for 24+ hours, no boot or queued offline pings). Phone off, no internet, force-stop,
+          and overnight hours are not stale. Pins:{" "}
+          <span className="text-emerald-600">green = active</span>,{" "}
+          <span className="text-amber-600">yellow = paused (outside hours)</span>,{" "}
+          <span className="text-red-600">red = stale / uninstalled</span>,{" "}
+          <span className="text-muted-foreground">grey = offline</span>.
+          {live.data?.config?.withinHours === false ? (
+            <span className="mt-1 block text-amber-600 dark:text-amber-400">
+              Outside working hours — new pings are paused until the next window.
+            </span>
+          ) : null}
+        </p>
+      </PagePanel>
 
-      {mapUrl ? (
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-base">Live map</CardTitle>
-            <CardDescription>
-              Click an agent card below for last seen, address, and battery
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <img
-              src={mapUrl}
-              alt="Agent locations map"
-              className="h-auto w-full max-w-3xl rounded-lg border border-border"
-            />
-          </CardContent>
-        </Card>
-      ) : null}
-
-      {selected ? (
-        <Card className="border-primary/30">
-          <CardHeader className="pb-2">
-            <CardTitle className="flex flex-wrap items-center text-base">
-              {selected.name}
-              <AgentStatusBadge status={resolveAgentStatus(selected)} />
-            </CardTitle>
-            <CardDescription>{selected.email}</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-2 text-sm">
-            <p>
-              Last seen: {selected.capturedAt ? minutesAgo(selected.capturedAt) : "No GPS ping yet"}
-            </p>
-            <p>
-              Address:{" "}
-              {addresses[selected.userId] ??
-                (selected.latitude != null
-                  ? `${selected.latitude.toFixed(5)}, ${selected.longitude?.toFixed(5)} (resolving…)`
-                  : "—")}
-            </p>
-            <p>
-              Battery:{" "}
-              {selected.batteryLevel != null ? `${selected.batteryLevel}%` : "Not reported"}
-            </p>
-          </CardContent>
-        </Card>
-      ) : null}
-
-      {live.isError ? (
-        <p className="text-sm text-destructive">Could not load live locations. Try refresh.</p>
-      ) : null}
-
-      {filteredAgents.length === 0 && !live.isLoading ? (
-        <Card>
-          <CardContent className="space-y-2 py-10 text-center text-sm text-muted-foreground">
-            <p>
-              {showOnlyStale
-                ? "No stale agents right now."
-                : "No agent GPS pings in the last 24 hours."}
-            </p>
-          </CardContent>
-        </Card>
-      ) : (
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          {filteredAgents.map((agent) => {
-            const status = resolveAgentStatus(agent);
-            return (
-              <Card
-                key={agent.userId}
-                className={
-                  selectedId === agent.userId
-                    ? "cursor-pointer ring-2 ring-primary"
-                    : "cursor-pointer"
-                }
-                onClick={() => setSelectedId(agent.userId)}
-              >
-                <CardHeader className="pb-2">
-                  <CardTitle className="flex flex-wrap items-center text-base">
-                    {agent.name}
-                    <AgentStatusBadge status={status} />
-                  </CardTitle>
-                  <CardDescription>{agent.email}</CardDescription>
-                </CardHeader>
-                <CardContent className="space-y-3 text-sm">
-                  <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                    {agent.isLastKnown || status === "paused" || status === "stale"
-                      ? "Last known location"
-                      : "Current location"}
-                  </p>
-                  <p className="text-muted-foreground">
-                    {agent.capturedAt
-                      ? `Last seen ${minutesAgo(agent.capturedAt)}`
-                      : "No location yet"}
-                  </p>
-                  <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                    Status: {status.toUpperCase()}
-                    {agent.batteryLevel != null ? ` · Battery ${agent.batteryLevel}%` : ""}
-                  </p>
-                  {agent.lastSeenAt ? (
-                    <p className="text-xs text-muted-foreground">
-                      Last communication {minutesAgo(agent.lastSeenAt)}
-                    </p>
-                  ) : null}
-                  <p className="font-mono text-xs">
-                    {agent.latitude != null && agent.longitude != null
-                      ? `${agent.latitude.toFixed(5)}, ${agent.longitude.toFixed(5)}`
-                      : "—"}
-                    {agent.accuracy != null ? ` · ±${Math.round(agent.accuracy)}m` : ""}
-                  </p>
-                  <div className="flex flex-wrap gap-2">
-                    {agent.latitude != null && agent.longitude != null ? (
-                      <Button asChild variant="outline" size="sm">
-                        <a
-                          href={`https://www.google.com/maps?q=${agent.latitude},${agent.longitude}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          <MapPin className="mr-1.5 h-3.5 w-3.5" />
-                          Open map
-                        </a>
-                      </Button>
-                    ) : null}
-                    <Button asChild variant="outline" size="sm">
-                      <Link
-                        href={`/locations/history?userId=${encodeURIComponent(agent.userId)}`}
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        Travel & calls
-                      </Link>
-                    </Button>
-                  </div>
-                </CardContent>
-              </Card>
-            );
-          })}
-        </div>
-      )}
-
-      <Card>
-        <CardHeader className="pb-2">
-          <CardTitle className="text-base">All agents</CardTitle>
-          <CardDescription>
-            Green Live = GPS within {missingAlertMinutes} min during hours. Yellow Paused =
-            overnight (20:30–09:30 IST). Red STALE = likely uninstalled (24h+ no ping). Grey =
-            tracking disabled.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          {teamAgents.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No active agents found.</p>
+      <PagePanel title="Live positions">
+        <div className="space-y-6">
+          {mapUrl ? (
+            <Card>
+              <CardHeader className="pb-2">
+                <CardTitle className="text-base">Live map</CardTitle>
+                <CardDescription>
+                  Click an agent card below for last seen, address, and battery
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <img
+                  src={mapUrl}
+                  alt="Agent locations map"
+                  className="h-auto w-full max-w-3xl rounded-lg border border-border"
+                />
+              </CardContent>
+            </Card>
+          ) : selected ? (
+            <Card className="border-primary/30">
+              <CardHeader className="pb-2">
+                <CardTitle className="flex flex-wrap items-center text-base">
+                  {selected.name}
+                  <AgentStatusBadge status={resolveAgentStatus(selected)} />
+                </CardTitle>
+                <CardDescription>{selected.email}</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-2 text-sm">
+                <p>
+                  Last seen:{" "}
+                  {selected.capturedAt ? minutesAgo(selected.capturedAt) : "No GPS ping yet"}
+                </p>
+                <p>
+                  Address:{" "}
+                  {addresses[selected.userId] ??
+                    (selected.latitude != null
+                      ? `${selected.latitude.toFixed(5)}, ${selected.longitude?.toFixed(5)} (resolving…)`
+                      : "—")}
+                </p>
+                <p>
+                  Battery:{" "}
+                  {selected.batteryLevel != null ? `${selected.batteryLevel}%` : "Not reported"}
+                </p>
+              </CardContent>
+            </Card>
+          ) : live.isError ? (
+            <p className="text-sm text-destructive">Could not load live locations. Try refresh.</p>
+          ) : filteredAgents.length === 0 && !live.isLoading ? (
+            <Card>
+              <CardContent className="space-y-2 py-10 text-center text-sm text-muted-foreground">
+                <p>
+                  {showOnlyStale
+                    ? "No stale agents right now."
+                    : "No agent GPS pings in the last 24 hours."}
+                </p>
+              </CardContent>
+            </Card>
           ) : (
-            <ul className="divide-y divide-border">
-              {teamAgents.map((agent) => {
-                const label = agentTrackLabel(agent.id, agentsById, devicesByUser);
-                if (showOnlyStale && label.status !== "stale") return null;
+            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+              {filteredAgents.map((agent) => {
+                const status = resolveAgentStatus(agent);
                 return (
-                  <li
-                    key={agent.id}
-                    className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm"
+                  <Card
+                    key={agent.userId}
+                    className={
+                      selectedId === agent.userId
+                        ? "cursor-pointer ring-2 ring-primary"
+                        : "cursor-pointer"
+                    }
+                    onClick={() => setSelectedId(agent.userId)}
                   >
-                    <div>
-                      <p className="font-medium">
+                    <CardHeader className="pb-2">
+                      <CardTitle className="flex flex-wrap items-center text-base">
                         {agent.name}
-                        <AgentStatusBadge status={label.status} />
-                        <span
-                          className={
-                            label.tone === "live"
-                              ? "ml-2 text-xs font-normal text-emerald-600 dark:text-emerald-400"
-                              : label.tone === "stale"
-                                ? "ml-2 text-xs font-normal text-red-600 dark:text-red-400"
-                                : label.tone === "paused" || label.tone === "device"
-                                  ? "ml-2 text-xs font-normal text-amber-600 dark:text-amber-400"
-                                  : "ml-2 text-xs font-normal text-muted-foreground"
-                          }
-                        >
-                          {label.text}
-                        </span>
+                        <AgentStatusBadge status={status} />
+                      </CardTitle>
+                      <CardDescription>{agent.email}</CardDescription>
+                    </CardHeader>
+                    <CardContent className="space-y-3 text-sm">
+                      <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                        {agent.isLastKnown || status === "paused" || status === "stale"
+                          ? "Last known location"
+                          : "Current location"}
                       </p>
-                      <p className="text-xs text-muted-foreground">{agent.email}</p>
-                    </div>
-                    <div className="flex flex-wrap gap-2">
-                      <Button asChild variant="outline" size="sm">
-                        <Link href={`/locations/history?userId=${encodeURIComponent(agent.id)}`}>
-                          <MapPin className="mr-1.5 h-3.5 w-3.5" />
-                          Travel
-                        </Link>
-                      </Button>
-                      <Button asChild variant="outline" size="sm">
-                        <Link
-                          href={`/locations/history?userId=${encodeURIComponent(agent.id)}#calls`}
-                        >
-                          <Phone className="mr-1.5 h-3.5 w-3.5" />
-                          Calls
-                        </Link>
-                      </Button>
-                    </div>
-                  </li>
+                      <p className="text-muted-foreground">
+                        {agent.capturedAt
+                          ? `Last seen ${minutesAgo(agent.capturedAt)}`
+                          : "No location yet"}
+                      </p>
+                      <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                        Status: {status.toUpperCase()}
+                        {agent.batteryLevel != null ? ` · Battery ${agent.batteryLevel}%` : ""}
+                      </p>
+                      {agent.lastSeenAt ? (
+                        <p className="text-xs text-muted-foreground">
+                          Last communication {minutesAgo(agent.lastSeenAt)}
+                        </p>
+                      ) : null}
+                      <p className="font-mono text-xs">
+                        {agent.latitude != null && agent.longitude != null
+                          ? `${agent.latitude.toFixed(5)}, ${agent.longitude.toFixed(5)}`
+                          : "—"}
+                        {agent.accuracy != null ? ` · ±${Math.round(agent.accuracy)}m` : ""}
+                      </p>
+                      <div className="flex flex-wrap gap-2">
+                        {agent.latitude != null && agent.longitude != null ? (
+                          <Button asChild variant="outline" size="sm">
+                            <a
+                              href={`https://www.google.com/maps?q=${agent.latitude},${agent.longitude}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <MapPin className="mr-1.5 h-3.5 w-3.5" />
+                              Open map
+                            </a>
+                          </Button>
+                        ) : null}
+                        <Button asChild variant="outline" size="sm">
+                          <Link
+                            href={`/locations/history?userId=${encodeURIComponent(agent.userId)}`}
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            Travel & calls
+                          </Link>
+                        </Button>
+                      </div>
+                    </CardContent>
+                  </Card>
                 );
               })}
-            </ul>
+            </div>
           )}
-        </CardContent>
-      </Card>
+
+          <Card>
+            <CardHeader className="pb-2">
+              <CardTitle className="text-base">All agents</CardTitle>
+              <CardDescription>
+                Green Live = GPS within {missingAlertMinutes} min during hours. Yellow Paused =
+                overnight (20:30–09:30 IST). Red STALE = likely uninstalled (24h+ no ping). Grey =
+                tracking disabled.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              {teamAgents.length === 0 ? (
+                <p className="text-sm text-muted-foreground">No active agents found.</p>
+              ) : (
+                <ul className="divide-y divide-border">
+                  {teamAgents.map((agent) => {
+                    const label = agentTrackLabel(agent.id, agentsById, devicesByUser);
+                    if (showOnlyStale && label.status !== "stale") return null;
+                    return (
+                      <li
+                        key={agent.id}
+                        className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm"
+                      >
+                        <div>
+                          <p className="font-medium">
+                            {agent.name}
+                            <AgentStatusBadge status={label.status} />
+                            <span
+                              className={
+                                label.tone === "live"
+                                  ? "ml-2 text-xs font-normal text-emerald-600 dark:text-emerald-400"
+                                  : label.tone === "stale"
+                                    ? "ml-2 text-xs font-normal text-red-600 dark:text-red-400"
+                                    : label.tone === "paused" || label.tone === "device"
+                                      ? "ml-2 text-xs font-normal text-amber-600 dark:text-amber-400"
+                                      : "ml-2 text-xs font-normal text-muted-foreground"
+                              }
+                            >
+                              {label.text}
+                            </span>
+                          </p>
+                          <p className="text-xs text-muted-foreground">{agent.email}</p>
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                          <Button asChild variant="outline" size="sm">
+                            <Link
+                              href={`/locations/history?userId=${encodeURIComponent(agent.id)}`}
+                            >
+                              <MapPin className="mr-1.5 h-3.5 w-3.5" />
+                              Travel
+                            </Link>
+                          </Button>
+                          <Button asChild variant="outline" size="sm">
+                            <Link
+                              href={`/locations/history?userId=${encodeURIComponent(agent.id)}#calls`}
+                            >
+                              <Phone className="mr-1.5 h-3.5 w-3.5" />
+                              Calls
+                            </Link>
+                          </Button>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </CardContent>
+          </Card>
+        </div>
+      </PagePanel>
     </div>
   );
 }

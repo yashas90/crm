@@ -8,10 +8,11 @@ import {
   pipelineStageLabel,
   sumPipelineColumnValue,
 } from "@/lib/pipeline";
+import { useTheme } from "@/providers/theme-provider";
 import { colors, radii, spacing, typography } from "@/theme";
 import { Ionicons } from "@expo/vector-icons";
 import type { LeadStatus } from "@propninja/types/enums";
-import { memo } from "react";
+import { memo, useMemo } from "react";
 import { FlatList, Pressable, StyleSheet, Text, View } from "react-native";
 
 const COLUMN_WIDTH = 272;
@@ -39,6 +40,8 @@ export const PipelineColumn = memo(function PipelineColumn({
   onLeadLongPress,
   onQuickMove,
 }: PipelineColumnProps) {
+  const { colors, styles } = useScreenTheme();
+
   const headerColorStyle = pipelineStageHeaderStyle(stage);
   const totalValue = formatPipelineValue(sumPipelineColumnValue(leads));
 
@@ -97,49 +100,57 @@ export const PipelineColumn = memo(function PipelineColumn({
   );
 });
 
-const styles = StyleSheet.create({
-  column: {
-    width: COLUMN_WIDTH,
-    marginRight: spacing.sm,
-    maxHeight: "100%",
-  },
-  header: {
-    borderRadius: radii.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.card,
-    padding: spacing.sm,
-    marginBottom: spacing.sm,
-  },
-  headerRow: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
-  headerTitle: { ...typography.subheading, color: colors.text, fontSize: 14, flex: 1 },
-  valueText: { color: colors.textMuted, fontSize: 11, fontWeight: "600", marginTop: 4 },
-  countBadge: {
-    minWidth: 24,
-    height: 24,
-    borderRadius: radii.pill,
-    backgroundColor: colors.background,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: 8,
-  },
-  countText: { color: colors.primary, fontSize: 12, fontWeight: "800" },
-  list: { flex: 1 },
-  listContent: { paddingBottom: spacing.md },
-  empty: {
-    color: colors.textMuted,
-    fontSize: 12,
-    textAlign: "center",
-    paddingVertical: spacing.lg,
-  },
-  collapsedHint: {
-    padding: spacing.md,
-    borderRadius: radii.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderStyle: "dashed",
-  },
-  collapsedText: { color: colors.textMuted, fontSize: 12, textAlign: "center" },
-});
+function createStyles(colors: { [key: string]: string }) {
+  return StyleSheet.create({
+    column: {
+      width: COLUMN_WIDTH,
+      marginRight: spacing.sm,
+      maxHeight: "100%",
+    },
+    header: {
+      borderRadius: radii.md,
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.card,
+      padding: spacing.sm,
+      marginBottom: spacing.sm,
+    },
+    headerRow: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
+    headerTitle: { ...typography.subheading, color: colors.text, fontSize: 14, flex: 1 },
+    valueText: { color: colors.textMuted, fontSize: 11, fontWeight: "600", marginTop: 4 },
+    countBadge: {
+      minWidth: 24,
+      height: 24,
+      borderRadius: radii.pill,
+      backgroundColor: colors.background,
+      alignItems: "center",
+      justifyContent: "center",
+      paddingHorizontal: 8,
+    },
+    countText: { color: colors.primary, fontSize: 12, fontWeight: "800" },
+    list: { flex: 1 },
+    listContent: { paddingBottom: spacing.md },
+    empty: {
+      color: colors.textMuted,
+      fontSize: 12,
+      textAlign: "center",
+      paddingVertical: spacing.lg,
+    },
+    collapsedHint: {
+      padding: spacing.md,
+      borderRadius: radii.md,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderStyle: "dashed",
+    },
+    collapsedText: { color: colors.textMuted, fontSize: 12, textAlign: "center" },
+  });
+}
+
+function useScreenTheme() {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  return { colors, styles };
+}
 
 export const PIPELINE_COLUMN_WIDTH = COLUMN_WIDTH;

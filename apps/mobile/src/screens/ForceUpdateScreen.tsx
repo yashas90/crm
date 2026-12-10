@@ -1,6 +1,8 @@
 import { Button } from "@/components/ui/Button";
+import { useTheme } from "@/providers/theme-provider";
 import { colors, spacing, typography } from "@/theme";
 import { Ionicons } from "@expo/vector-icons";
+import { useMemo } from "react";
 import { Linking, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -12,6 +14,8 @@ type Props = {
 };
 
 export function ForceUpdateScreen({ currentVersion, minVersion, updateUrl, onRetry }: Props) {
+  const { colors, styles } = useScreenTheme();
+
   return (
     <SafeAreaView style={styles.safe} edges={["top", "bottom"]}>
       <View style={styles.wrap}>
@@ -41,41 +45,49 @@ export function ForceUpdateScreen({ currentVersion, minVersion, updateUrl, onRet
   );
 }
 
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.background },
-  wrap: {
-    flex: 1,
-    justifyContent: "center",
-    paddingHorizontal: spacing.lg,
-    gap: spacing.md,
-  },
-  iconWrap: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
-    backgroundColor: colors.card,
-    alignItems: "center",
-    justifyContent: "center",
-    alignSelf: "center",
-    marginBottom: spacing.sm,
-  },
-  title: {
-    ...typography.heading,
-    color: colors.text,
-    textAlign: "center",
-  },
-  body: {
-    color: colors.textMuted,
-    fontSize: 15,
-    lineHeight: 22,
-    textAlign: "center",
-  },
-  hint: {
-    color: colors.textMuted,
-    fontSize: 13,
-    lineHeight: 20,
-    textAlign: "center",
-    marginBottom: spacing.sm,
-  },
-  primaryBtn: { marginTop: spacing.sm },
-});
+function createStyles(colors: { [key: string]: string }) {
+  return StyleSheet.create({
+    safe: { flex: 1, backgroundColor: colors.background },
+    wrap: {
+      flex: 1,
+      justifyContent: "center",
+      paddingHorizontal: spacing.lg,
+      gap: spacing.md,
+    },
+    iconWrap: {
+      width: 72,
+      height: 72,
+      borderRadius: 36,
+      backgroundColor: colors.card,
+      alignItems: "center",
+      justifyContent: "center",
+      alignSelf: "center",
+      marginBottom: spacing.sm,
+    },
+    title: {
+      ...typography.heading,
+      color: colors.text,
+      textAlign: "center",
+    },
+    body: {
+      color: colors.textMuted,
+      fontSize: 15,
+      lineHeight: 22,
+      textAlign: "center",
+    },
+    hint: {
+      color: colors.textMuted,
+      fontSize: 13,
+      lineHeight: 20,
+      textAlign: "center",
+      marginBottom: spacing.sm,
+    },
+    primaryBtn: { marginTop: spacing.sm },
+  });
+}
+
+function useScreenTheme() {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  return { colors, styles };
+}

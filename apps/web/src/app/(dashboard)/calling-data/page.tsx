@@ -1,6 +1,7 @@
 "use client";
 
 import { AccessDeniedEmptyState } from "@/components/common/access-denied-empty-state";
+import { PageHeader, PagePanel } from "@/components/layout/page-header";
 import { usePermissions } from "@/hooks/use-permissions";
 import { apiDelete, apiDownload, apiGet, apiPost, apiPut, apiUpload } from "@/lib/apiClient";
 import { getErrorMessage } from "@/lib/errors";
@@ -117,33 +118,34 @@ export default function CallingDataPage() {
   ];
 
   return (
-    <div className="space-y-6 p-6">
-      <div>
-        <h1 className="text-2xl font-semibold text-slate-900">Calling data</h1>
-        <p className="text-sm text-slate-500">
-          Upload the shared pool, then agents pull a locked calling list. Interested contacts become
-          leads. Everything else leaves the calling list.
-        </p>
-      </div>
-      <div className="flex flex-wrap gap-2">
-        {tabs.map((item) => (
-          <Button
-            key={item.id}
-            variant={tab === item.id ? "default" : "outline"}
-            size="sm"
-            onClick={() => setTab(item.id)}
-          >
-            {item.label}
-          </Button>
-        ))}
-      </div>
-      {tab === "overview" ? <Overview /> : null}
-      {tab === "upload" ? <UploadPanel /> : null}
-      {tab === "batches" ? <Batches /> : null}
-      {tab === "pool" ? <PoolTable /> : null}
-      {tab === "agents" ? <Agents /> : null}
-      {tab === "leads" ? <LeadsPanel /> : null}
-      {tab === "controls" ? <Controls /> : null}
+    <div className="space-y-6">
+      <PageHeader
+        title="Calling data"
+        description="Upload the shared pool, then agents pull a locked calling list. Interested contacts become leads. Everything else leaves the calling list."
+      />
+      <PagePanel title="Sections" description="Choose which part of the calling pool to work.">
+        <div className="flex flex-wrap gap-2">
+          {tabs.map((item) => (
+            <Button
+              key={item.id}
+              variant={tab === item.id ? "default" : "outline"}
+              size="sm"
+              onClick={() => setTab(item.id)}
+            >
+              {item.label}
+            </Button>
+          ))}
+        </div>
+      </PagePanel>
+      <PagePanel title={tabs.find((item) => item.id === tab)?.label ?? "Calling data"}>
+        {tab === "overview" ? <Overview /> : null}
+        {tab === "upload" ? <UploadPanel /> : null}
+        {tab === "batches" ? <Batches /> : null}
+        {tab === "pool" ? <PoolTable /> : null}
+        {tab === "agents" ? <Agents /> : null}
+        {tab === "leads" ? <LeadsPanel /> : null}
+        {tab === "controls" ? <Controls /> : null}
+      </PagePanel>
     </div>
   );
 }
@@ -204,13 +206,15 @@ function Overview() {
         <Stat label="Removed" value={totals?.removed} />
       </div>
       <div>
-        <div className="mb-1 text-sm text-slate-600">Pool consumed {pct}%</div>
+        <div className="mb-1 text-sm text-muted-foreground">
+          Pool consumed {data ? `${pct}%` : "—"}.
+        </div>
         <div className="h-3 overflow-hidden rounded-full bg-slate-200">
           <div className="h-full bg-[#204060]" style={{ width: `${pct}%` }} />
         </div>
-        <p className="mt-2 text-sm text-slate-600">
-          Pool remaining {pool.data?.unassigned ?? data?.unassigned ?? 0}. Assigned in the last 7
-          days {pool.data?.assignedLast7Days ?? 0}.
+        <p className="mt-2 text-sm text-muted-foreground">
+          Pool remaining {pool.data?.unassigned ?? data?.unassigned ?? "—"}. Assigned in the last 7
+          days {pool.data?.assignedLast7Days ?? "—"}.
           {pool.data?.daysUntilEmpty == null
             ? " Not enough assignment pace to estimate when the pool runs out."
             : ` About ${pool.data.daysUntilEmpty} days until the pool is empty.`}
@@ -232,18 +236,19 @@ function Overview() {
             ))}
           </div>
         </div>
-        <p className="text-sm text-slate-600">
-          {totals?.attempts ?? 0} call attempts logged in total, across{" "}
-          {totals?.calledContacts ?? 0} contacts. This {range}: {activity.data?.totalCalls ?? 0}{" "}
-          calls, {activity.data?.totalInterested ?? 0} interested, average duration{" "}
-          {activity.data?.averageDurationSeconds ?? 0}s
+        <p className="text-sm text-muted-foreground">
+          {totals ? totals.attempts : "—"} call attempts logged in total, across{" "}
+          {totals ? totals.calledContacts : "—"} contacts. This {range}:{" "}
+          {activity.data ? activity.data.totalCalls : "—"} calls,{" "}
+          {activity.data ? activity.data.totalInterested : "—"} interested, average duration{" "}
+          {activity.data ? `${activity.data.averageDurationSeconds}s` : "—"}
           {activity.data?.costPerLead != null ? `, cost per lead ${activity.data.costPerLead}` : ""}
           .
         </p>
         <ul className="mt-3 grid gap-1 text-sm sm:grid-cols-2 lg:grid-cols-4">
           {OUTCOME_LABELS.map((item) => (
             <li key={item.key}>
-              {item.label}: {totals?.outcomes?.[item.key] ?? 0}
+              {item.label}: {totals ? (totals.outcomes?.[item.key] ?? 0) : "—"}
             </li>
           ))}
         </ul>
@@ -299,9 +304,10 @@ function Overview() {
       </section>
       <section className="rounded-xl border border-slate-200 p-4">
         <h2 className="font-semibold">Qualified leads</h2>
-        <p className="text-sm text-slate-600">
-          {leads.data?.leads ?? 0} qualified · {leads.data?.hot ?? 0} hot ·{" "}
-          {leads.data?.conversionPercent ?? 0}% of assigned contacts converted
+        <p className="text-sm text-muted-foreground">
+          {leads.data
+            ? `${leads.data.leads} qualified · ${leads.data.hot} hot · ${leads.data.conversionPercent}% of assigned contacts converted`
+            : "Qualified totals are not loaded yet."}
         </p>
         {(leads.data?.stages ?? []).length > 0 ? (
           <ul className="mt-3 text-sm">

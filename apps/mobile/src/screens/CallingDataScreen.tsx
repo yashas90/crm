@@ -8,6 +8,7 @@ import {
 } from "@/lib/callingQueueList";
 import { FLAT_LIST_PERF } from "@/lib/flatList";
 import { dialPhoneNumber } from "@/lib/phoneActions";
+import { useTheme } from "@/providers/theme-provider";
 import { colors, radii, spacing, typography } from "@/theme";
 import { TAB_BAR_SCROLL_PADDING } from "@/theme/layout";
 import DateTimePicker from "@react-native-community/datetimepicker";
@@ -114,6 +115,8 @@ function CallingDataListHeader() {
 
 /** Navigation props are unused; accept object so React Navigation and unit tests both type-check. */
 export function CallingDataScreen(_props: object = {}) {
+  const { colors, styles } = useScreenTheme();
+
   const insets = useSafeAreaInsets();
   const queryClient = useQueryClient();
   const [search, setSearch] = useState("");
@@ -336,7 +339,7 @@ export function CallingDataScreen(_props: object = {}) {
         tintColor={colors.primary}
       />
     ),
-    [onRefresh, userRefreshing],
+    [colors.primary, onRefresh, userRefreshing],
   );
 
   const onListScroll = useCallback((event: NativeSyntheticEvent<NativeScrollEvent>) => {
@@ -485,6 +488,8 @@ function statsFromRows(
 }
 
 function CallingListEmpty() {
+  const { styles } = useScreenTheme();
+
   return <Text style={styles.sub}>No calling contacts yet. Request data above.</Text>;
 }
 
@@ -525,6 +530,8 @@ function CallingListHeader({
   onRequest: () => void;
   message: string | null;
 }) {
+  const { colors, styles } = useScreenTheme();
+
   const requested = contactsRequestedToday;
   const limit = maxDailyLimit || 200;
   return (
@@ -586,6 +593,8 @@ function CallingRowCard({
   item: CallingRow;
   onCall: (item: CallingRow) => void;
 }) {
+  const { styles } = useScreenTheme();
+
   // Freeze the relative time so a parent re-render cannot change row height and shove the list.
   const [assignedLabel] = useState(() => timeSince(item.assignedAt));
   return (
@@ -606,6 +615,8 @@ function CallingRowCard({
 }
 
 function DailyResetCountdown({ resetsAt }: { resetsAt: string }) {
+  const { styles } = useScreenTheme();
+
   const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
@@ -645,70 +656,81 @@ function formatCountdown(ms: number) {
   return `${pad(hours)}h ${pad(minutes)}m ${pad(seconds)}s`;
 }
 
-const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.background },
-  pendingBanner: {
-    marginHorizontal: spacing.md,
-    marginBottom: spacing.sm,
-    borderRadius: radii.md,
-    backgroundColor: colors.primary,
-    paddingVertical: 12,
-    paddingHorizontal: spacing.md,
-  },
-  pendingBannerText: {
-    color: "#fff",
-    fontSize: 14,
-    fontWeight: "600",
-    textAlign: "center",
-  },
-  header: { gap: spacing.sm, marginBottom: spacing.md },
-  title: { ...typography.h2, color: colors.text },
-  name: { ...typography.h3, color: colors.text },
-  phone: { color: colors.text, fontSize: 16, marginTop: 2 },
-  sub: { color: colors.textMuted, fontSize: 13 },
-  warn: { color: colors.warning, fontSize: 14 },
-  card: {
-    backgroundColor: colors.card,
-    borderRadius: radii.lg,
-    padding: spacing.md,
-    marginBottom: spacing.sm,
-    gap: 4,
-  },
-  badge: { color: colors.primaryLight, fontSize: 12, fontWeight: "600" },
-  primary: {
-    backgroundColor: colors.primary,
-    borderRadius: radii.md,
-    paddingVertical: 14,
-    alignItems: "center",
-  },
-  call: {
-    marginTop: spacing.sm,
-    backgroundColor: colors.primary,
-    borderRadius: radii.md,
-    paddingVertical: 10,
-    alignItems: "center",
-  },
-  primaryText: { color: "#fff", fontWeight: "700" },
-  disabled: { opacity: 0.4 },
-  input: {
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radii.md,
-    color: colors.text,
-    padding: spacing.sm,
-  },
-  row: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
-  chip: {
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radii.pill,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-  },
-  chipText: { color: colors.text, fontSize: 13 },
-  selected: { color: colors.primaryLight, fontWeight: "700" },
-  track: { height: 8, backgroundColor: colors.border, borderRadius: 99, overflow: "hidden" },
-  fill: { height: 8, backgroundColor: colors.primary },
-  modal: { flex: 1, backgroundColor: colors.background, padding: spacing.md, gap: spacing.sm },
-  option: { paddingVertical: 8 },
-});
+function createStyles(colors: { [key: string]: string }) {
+  return StyleSheet.create({
+    screen: { flex: 1, backgroundColor: colors.background },
+    pendingBanner: {
+      marginHorizontal: spacing.md,
+      marginBottom: spacing.sm,
+      borderRadius: radii.md,
+      backgroundColor: colors.primary,
+      paddingVertical: 12,
+      paddingHorizontal: spacing.md,
+    },
+    pendingBannerText: {
+      color: "#fff",
+      fontSize: 14,
+      fontWeight: "600",
+      textAlign: "center",
+    },
+    header: { gap: spacing.sm, marginBottom: spacing.md },
+    title: { ...typography.h2, color: colors.text },
+    name: { ...typography.h3, color: colors.text },
+    phone: { color: colors.text, fontSize: 18, fontWeight: "700", marginTop: 2 },
+    sub: { color: colors.textMuted, fontSize: 13 },
+    warn: { color: colors.warning, fontSize: 14 },
+    card: {
+      backgroundColor: colors.card,
+      borderRadius: radii.lg,
+      padding: spacing.md,
+      marginBottom: spacing.sm,
+      gap: 4,
+    },
+    badge: { color: colors.primaryLight, fontSize: 12, fontWeight: "600" },
+    primary: {
+      backgroundColor: colors.primary,
+      borderRadius: radii.md,
+      minHeight: 48,
+      paddingVertical: 14,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    call: {
+      marginTop: spacing.sm,
+      backgroundColor: colors.primary,
+      borderRadius: radii.md,
+      minHeight: 48,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    primaryText: { color: "#fff", fontWeight: "700" },
+    disabled: { opacity: 0.4 },
+    input: {
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: radii.md,
+      color: colors.text,
+      padding: spacing.sm,
+    },
+    row: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
+    chip: {
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: radii.pill,
+      paddingHorizontal: 10,
+      paddingVertical: 6,
+    },
+    chipText: { color: colors.text, fontSize: 13 },
+    selected: { color: colors.primaryLight, fontWeight: "700" },
+    track: { height: 8, backgroundColor: colors.border, borderRadius: 99, overflow: "hidden" },
+    fill: { height: 8, backgroundColor: colors.primary },
+    modal: { flex: 1, backgroundColor: colors.background, padding: spacing.md, gap: spacing.sm },
+    option: { paddingVertical: 8 },
+  });
+}
+
+function useScreenTheme() {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  return { colors, styles };
+}

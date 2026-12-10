@@ -1,3 +1,4 @@
+import { PageHeader, PagePanel } from "@/components/layout/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@propninja/ui/card";
 import type { Metadata } from "next";
@@ -86,89 +87,92 @@ export default async function StatusPage() {
   return (
     <main className="min-h-screen bg-muted/30 px-4 py-12">
       <div className="mx-auto flex w-full max-w-lg flex-col gap-6">
-        <div className="space-y-1 text-center">
-          <h1 className="text-2xl font-semibold tracking-tight">PropNinja CRM Status</h1>
-          <p className="text-sm text-muted-foreground">Live service health for operators</p>
-        </div>
+        <PageHeader title="PropNinja CRM Status" description="Live service health for operators" />
 
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center justify-between gap-2">
-              API
-              <StatusBadge ok={apiOk} label={apiOk ? "Operational" : "Degraded"} />
-            </CardTitle>
-            <CardDescription>{resolveApiBaseUrl() ?? "API URL not configured"}</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-3 text-sm">
-            {health.error ? (
-              <p className="text-destructive">{health.error}</p>
-            ) : (
-              <>
+        <PagePanel title="Services">
+          <div className="space-y-6">
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center justify-between gap-2">
+                  API
+                  <StatusBadge ok={apiOk} label={apiOk ? "Operational" : "Degraded"} />
+                </CardTitle>
+                <CardDescription>{resolveApiBaseUrl() ?? "API URL not configured"}</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-3 text-sm">
+                {health.error ? (
+                  <p className="text-destructive">{health.error}</p>
+                ) : (
+                  <>
+                    <div className="flex justify-between gap-4">
+                      <span className="text-muted-foreground">HTTP status</span>
+                      <span>{health.httpStatus ?? "—"}</span>
+                    </div>
+                    <div className="flex justify-between gap-4">
+                      <span className="text-muted-foreground">API version</span>
+                      <span>{health.payload?.version ?? "—"}</span>
+                    </div>
+                    <div className="flex justify-between gap-4">
+                      <span className="text-muted-foreground">Last checked</span>
+                      <span>{formatTimestamp(health.payload?.timestamp)}</span>
+                    </div>
+                  </>
+                )}
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center justify-between gap-2">
+                  Database
+                  <StatusBadge
+                    ok={dbOk}
+                    label={dbOk ? "Connected" : health.payload ? "Error" : "Unknown"}
+                  />
+                </CardTitle>
+                <CardDescription>From API /health response</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-3 text-sm">
                 <div className="flex justify-between gap-4">
-                  <span className="text-muted-foreground">HTTP status</span>
-                  <span>{health.httpStatus ?? "—"}</span>
+                  <span className="text-muted-foreground">DB status</span>
+                  <span>{health.payload?.db ?? "—"}</span>
+                </div>
+                {health.payload?.message ? (
+                  <p className="text-muted-foreground">{health.payload.message}</p>
+                ) : null}
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle>Web deploy</CardTitle>
+                <CardDescription>Vercel build metadata</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-3 text-sm">
+                <div className="flex justify-between gap-4">
+                  <span className="text-muted-foreground">Last deploy</span>
+                  <span>{formatTimestamp(deployTime)}</span>
                 </div>
                 <div className="flex justify-between gap-4">
-                  <span className="text-muted-foreground">API version</span>
-                  <span>{health.payload?.version ?? "—"}</span>
+                  <span className="text-muted-foreground">Git commit</span>
+                  <span className="font-mono text-xs">
+                    {commitSha ? commitSha.slice(0, 7) : "—"}
+                  </span>
                 </div>
-                <div className="flex justify-between gap-4">
-                  <span className="text-muted-foreground">Last checked</span>
-                  <span>{formatTimestamp(health.payload?.timestamp)}</span>
-                </div>
-              </>
-            )}
-          </CardContent>
-        </Card>
+              </CardContent>
+            </Card>
 
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center justify-between gap-2">
-              Database
-              <StatusBadge
-                ok={dbOk}
-                label={dbOk ? "Connected" : health.payload ? "Error" : "Unknown"}
-              />
-            </CardTitle>
-            <CardDescription>From API /health response</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-3 text-sm">
-            <div className="flex justify-between gap-4">
-              <span className="text-muted-foreground">DB status</span>
-              <span>{health.payload?.db ?? "—"}</span>
-            </div>
-            {health.payload?.message ? (
-              <p className="text-muted-foreground">{health.payload.message}</p>
-            ) : null}
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle>Web deploy</CardTitle>
-            <CardDescription>Vercel build metadata</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-3 text-sm">
-            <div className="flex justify-between gap-4">
-              <span className="text-muted-foreground">Last deploy</span>
-              <span>{formatTimestamp(deployTime)}</span>
-            </div>
-            <div className="flex justify-between gap-4">
-              <span className="text-muted-foreground">Git commit</span>
-              <span className="font-mono text-xs">{commitSha ? commitSha.slice(0, 7) : "—"}</span>
-            </div>
-          </CardContent>
-        </Card>
-
-        <p className="text-center text-sm text-muted-foreground">
-          <Link href="/login" className="underline underline-offset-4 hover:text-foreground">
-            Sign in to dashboard
-          </Link>
-          <span className="mx-2">·</span>
-          <Link href="/download" className="underline underline-offset-4 hover:text-foreground">
-            Mobile app
-          </Link>
-        </p>
+            <p className="text-center text-sm text-muted-foreground">
+              <Link href="/login" className="underline underline-offset-4 hover:text-foreground">
+                Sign in to dashboard
+              </Link>
+              <span className="mx-2">·</span>
+              <Link href="/download" className="underline underline-offset-4 hover:text-foreground">
+                Mobile app
+              </Link>
+            </p>
+          </div>
+        </PagePanel>
       </div>
     </main>
   );

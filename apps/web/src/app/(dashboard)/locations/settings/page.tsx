@@ -1,5 +1,6 @@
 "use client";
 
+import { PageHeader, PagePanel } from "@/components/layout/page-header";
 import { useSession } from "@/hooks/use-session";
 import { apiGet, apiPatch } from "@/lib/apiClient";
 import { Button } from "@propninja/ui/button";
@@ -70,137 +71,135 @@ export default function TrackingSettingsPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <Button asChild variant="ghost" size="sm" className="mb-2 -ml-2">
-          <Link href="/settings">
-            <ArrowLeft className="mr-2 h-4 w-4" />
-            Settings
-          </Link>
-        </Button>
-        <div className="flex items-center gap-2">
-          <MapPin className="h-6 w-6 text-primary" />
-          <h1 className="text-2xl font-bold tracking-tight">Agent tracking settings</h1>
-        </div>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Admin-only schedule and alert thresholds. Defaults come from API env; saving stores org
-          overrides.
-        </p>
-      </div>
+      <PageHeader
+        title="Agent tracking settings"
+        description="Admin-only schedule and alert thresholds. Defaults come from API env; saving stores org overrides."
+        actions={
+          <Button asChild variant="outline" size="sm">
+            <Link href="/settings">
+              <ArrowLeft className="mr-2 h-4 w-4" />
+              Settings
+            </Link>
+          </Button>
+        }
+      />
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Schedule & retention</CardTitle>
-          <CardDescription>{settings.data?.scheduleLabel ?? "Loading…"}</CardDescription>
-        </CardHeader>
-        <CardContent className="grid max-w-xl gap-4 sm:grid-cols-2">
-          <label className="space-y-1 text-sm sm:col-span-2" htmlFor="tracking-enabled">
-            <span className="text-muted-foreground">Tracking enabled</span>
-            <select
-              id="tracking-enabled"
-              className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm"
-              value={form.enabled === false ? "false" : "true"}
-              onChange={(e) => setForm((f) => ({ ...f, enabled: e.target.value === "true" }))}
-            >
-              <option value="true">ON</option>
-              <option value="false">OFF</option>
-            </select>
-          </label>
-          <label className="space-y-1 text-sm" htmlFor="tracking-start">
-            <span className="text-muted-foreground">Start (HH:MM)</span>
-            <Input
-              id="tracking-start"
-              value={form.startTime ?? ""}
-              onChange={(e) => setForm((f) => ({ ...f, startTime: e.target.value }))}
-            />
-          </label>
-          <label className="space-y-1 text-sm" htmlFor="tracking-end">
-            <span className="text-muted-foreground">End (HH:MM)</span>
-            <Input
-              id="tracking-end"
-              value={form.endTime ?? ""}
-              onChange={(e) => setForm((f) => ({ ...f, endTime: e.target.value }))}
-            />
-          </label>
-          <label className="space-y-1 text-sm" htmlFor="tracking-interval">
-            <span className="text-muted-foreground">Interval (minutes)</span>
-            <Input
-              id="tracking-interval"
-              type="number"
-              value={form.intervalMinutes ?? 30}
-              onChange={(e) =>
-                setForm((f) => ({ ...f, intervalMinutes: Number(e.target.value) || 30 }))
-              }
-            />
-          </label>
-          <label className="space-y-1 text-sm" htmlFor="tracking-retention">
-            <span className="text-muted-foreground">Retention (days)</span>
-            <Input
-              id="tracking-retention"
-              type="number"
-              value={form.retentionDays ?? 14}
-              onChange={(e) =>
-                setForm((f) => ({ ...f, retentionDays: Number(e.target.value) || 14 }))
-              }
-            />
-          </label>
-          <label className="space-y-1 text-sm" htmlFor="tracking-missing-alert">
-            <span className="text-muted-foreground">Missing location alert (min)</span>
-            <Input
-              id="tracking-missing-alert"
-              type="number"
-              value={form.missingAlertMinutes ?? 45}
-              onChange={(e) =>
-                setForm((f) => ({ ...f, missingAlertMinutes: Number(e.target.value) || 45 }))
-              }
-            />
-          </label>
-          <label className="space-y-1 text-sm" htmlFor="tracking-heartbeat">
-            <span className="text-muted-foreground">Heartbeat offline threshold (min)</span>
-            <Input
-              id="tracking-heartbeat"
-              type="number"
-              value={form.heartbeatThresholdMinutes ?? 60}
-              onChange={(e) =>
-                setForm((f) => ({
-                  ...f,
-                  heartbeatThresholdMinutes: Number(e.target.value) || 60,
-                }))
-              }
-            />
-          </label>
-          <label className="space-y-1 text-sm sm:col-span-2" htmlFor="tracking-uninstall">
-            <span className="text-muted-foreground">
-              Likely-uninstalled / STALE threshold (min, default 1440 = 24h)
-            </span>
-            <Input
-              id="tracking-uninstall"
-              type="number"
-              value={form.possibleUninstallMinutes ?? 1440}
-              onChange={(e) =>
-                setForm((f) => ({
-                  ...f,
-                  possibleUninstallMinutes: Number(e.target.value) || 1440,
-                }))
-              }
-            />
-          </label>
-          <div className="sm:col-span-2">
-            <Button
-              type="button"
-              disabled={save.isPending || settings.isLoading}
-              onClick={() => save.mutate()}
-            >
-              {save.isPending ? "Saving…" : "Save settings"}
-            </Button>
-            {save.isSuccess ? (
-              <p className="mt-2 text-xs text-emerald-600">Saved. Audit log recorded.</p>
-            ) : null}
-            {save.isError ? (
-              <p className="mt-2 text-xs text-destructive">Could not save settings.</p>
-            ) : null}
-          </div>
-        </CardContent>
-      </Card>
+      <PagePanel title="Schedule and retention">
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Schedule & retention</CardTitle>
+            <CardDescription>{settings.data?.scheduleLabel ?? "Loading…"}</CardDescription>
+          </CardHeader>
+          <CardContent className="grid max-w-xl gap-4 sm:grid-cols-2">
+            <label className="space-y-1 text-sm sm:col-span-2" htmlFor="tracking-enabled">
+              <span className="text-muted-foreground">Tracking enabled</span>
+              <select
+                id="tracking-enabled"
+                className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm"
+                value={form.enabled === false ? "false" : "true"}
+                onChange={(e) => setForm((f) => ({ ...f, enabled: e.target.value === "true" }))}
+              >
+                <option value="true">ON</option>
+                <option value="false">OFF</option>
+              </select>
+            </label>
+            <label className="space-y-1 text-sm" htmlFor="tracking-start">
+              <span className="text-muted-foreground">Start (HH:MM)</span>
+              <Input
+                id="tracking-start"
+                value={form.startTime ?? ""}
+                onChange={(e) => setForm((f) => ({ ...f, startTime: e.target.value }))}
+              />
+            </label>
+            <label className="space-y-1 text-sm" htmlFor="tracking-end">
+              <span className="text-muted-foreground">End (HH:MM)</span>
+              <Input
+                id="tracking-end"
+                value={form.endTime ?? ""}
+                onChange={(e) => setForm((f) => ({ ...f, endTime: e.target.value }))}
+              />
+            </label>
+            <label className="space-y-1 text-sm" htmlFor="tracking-interval">
+              <span className="text-muted-foreground">Interval (minutes)</span>
+              <Input
+                id="tracking-interval"
+                type="number"
+                value={form.intervalMinutes ?? 30}
+                onChange={(e) =>
+                  setForm((f) => ({ ...f, intervalMinutes: Number(e.target.value) || 30 }))
+                }
+              />
+            </label>
+            <label className="space-y-1 text-sm" htmlFor="tracking-retention">
+              <span className="text-muted-foreground">Retention (days)</span>
+              <Input
+                id="tracking-retention"
+                type="number"
+                value={form.retentionDays ?? 14}
+                onChange={(e) =>
+                  setForm((f) => ({ ...f, retentionDays: Number(e.target.value) || 14 }))
+                }
+              />
+            </label>
+            <label className="space-y-1 text-sm" htmlFor="tracking-missing-alert">
+              <span className="text-muted-foreground">Missing location alert (min)</span>
+              <Input
+                id="tracking-missing-alert"
+                type="number"
+                value={form.missingAlertMinutes ?? 45}
+                onChange={(e) =>
+                  setForm((f) => ({ ...f, missingAlertMinutes: Number(e.target.value) || 45 }))
+                }
+              />
+            </label>
+            <label className="space-y-1 text-sm" htmlFor="tracking-heartbeat">
+              <span className="text-muted-foreground">Heartbeat offline threshold (min)</span>
+              <Input
+                id="tracking-heartbeat"
+                type="number"
+                value={form.heartbeatThresholdMinutes ?? 60}
+                onChange={(e) =>
+                  setForm((f) => ({
+                    ...f,
+                    heartbeatThresholdMinutes: Number(e.target.value) || 60,
+                  }))
+                }
+              />
+            </label>
+            <label className="space-y-1 text-sm sm:col-span-2" htmlFor="tracking-uninstall">
+              <span className="text-muted-foreground">
+                Likely-uninstalled / STALE threshold (min, default 1440 = 24h)
+              </span>
+              <Input
+                id="tracking-uninstall"
+                type="number"
+                value={form.possibleUninstallMinutes ?? 1440}
+                onChange={(e) =>
+                  setForm((f) => ({
+                    ...f,
+                    possibleUninstallMinutes: Number(e.target.value) || 1440,
+                  }))
+                }
+              />
+            </label>
+            <div className="sm:col-span-2">
+              <Button
+                type="button"
+                disabled={save.isPending || settings.isLoading}
+                onClick={() => save.mutate()}
+              >
+                {save.isPending ? "Saving…" : "Save settings"}
+              </Button>
+              {save.isSuccess ? (
+                <p className="mt-2 text-xs text-emerald-600">Saved. Audit log recorded.</p>
+              ) : null}
+              {save.isError ? (
+                <p className="mt-2 text-xs text-destructive">Could not save settings.</p>
+              ) : null}
+            </div>
+          </CardContent>
+        </Card>
+      </PagePanel>
     </div>
   );
 }

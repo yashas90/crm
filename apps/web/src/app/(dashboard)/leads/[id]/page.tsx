@@ -1,6 +1,7 @@
 "use client";
 
 import { LeadSharedDocumentsPanel } from "@/components/documents/lead-shared-documents-panel";
+import { PageHeader, PagePanel } from "@/components/layout/page-header";
 import { InlineEstimatedValue } from "@/components/leads/inline-estimated-value";
 import { LeadActivityTimeline } from "@/components/leads/lead-activity-timeline";
 import { LeadAdInfoPanel } from "@/components/leads/lead-ad-info-panel";
@@ -133,7 +134,7 @@ export default function LeadDetailPage() {
     );
   }
 
-  const totalCalls = lead.leadSummary?.totalCalls ?? callsData?.total ?? 0;
+  const reportedCalls = lead.leadSummary?.totalCalls ?? callsData?.total;
 
   function saveNote() {
     const text = noteText.trim();
@@ -147,251 +148,203 @@ export default function LeadDetailPage() {
 
   return (
     <div className="mx-auto max-w-[1400px] space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <Button variant="outline" size="sm" asChild>
-          <Link href="/leads">← Back to leads</Link>
-        </Button>
-        <div className="flex gap-2">
-          {ready && isAdmin ? (
-            <LeadShamanthBackfillButton
-              leadId={leadId}
-              firstName={lead.firstName}
-              lastName={lead.lastName}
-              phone={lead.phone}
-              totalCalls={totalCalls}
-              onApplied={() => {
-                void refetchLead();
-                void refetchCalls();
-              }}
-            />
-          ) : null}
-          {canAssignLead ? (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                setShowAssign((v) => {
-                  const next = !v;
-                  if (next) {
-                    setAssignWithHistory(true);
-                    setApplyNewStatus(false);
-                    setAssignUserId("");
-                  }
-                  return next;
-                });
-              }}
-            >
-              {isAgent ? "Return to admin" : "Assign"}
+      <PageHeader
+        eyebrow={lead.leadCode}
+        title={`${lead.firstName} ${lead.lastName}`}
+        description={`Customer workspace. Created ${formatDaysAgo(lead.createdAt)}. Last contacted ${formatRelativeTime(lead.lastContactedAt)}.`}
+        actions={
+          <>
+            <Button variant="outline" size="sm" asChild>
+              <Link href="/leads">← Back to leads</Link>
             </Button>
-          ) : null}
-          <Button variant="outline" size="sm" onClick={() => setShowEdit((v) => !v)}>
-            Edit
-          </Button>
-          {ready && canDeleteLead ? (
-            <div className="relative">
+            {ready && isAdmin ? (
+              <LeadShamanthBackfillButton
+                leadId={leadId}
+                firstName={lead.firstName}
+                lastName={lead.lastName}
+                phone={lead.phone}
+                totalCalls={reportedCalls ?? 0}
+                onApplied={() => {
+                  void refetchLead();
+                  void refetchCalls();
+                }}
+              />
+            ) : null}
+            {canAssignLead ? (
               <Button
                 variant="outline"
                 size="sm"
-                aria-label="More actions"
-                onClick={() => setMenuOpen((v) => !v)}
+                onClick={() => {
+                  setShowAssign((v) => {
+                    const next = !v;
+                    if (next) {
+                      setAssignWithHistory(true);
+                      setApplyNewStatus(false);
+                      setAssignUserId("");
+                    }
+                    return next;
+                  });
+                }}
               >
-                <MoreHorizontal className="h-4 w-4" />
+                {isAgent ? "Return to admin" : "Assign"}
               </Button>
-              {menuOpen ? (
-                <div className="absolute right-0 z-10 mt-1 min-w-[160px] rounded-xl border border-slate-200 bg-white py-1 shadow-lg dark:border-white/10 dark:bg-[#0f1623]">
-                  <button
-                    type="button"
-                    className="flex w-full items-center gap-2 px-3 py-2 text-sm font-bold text-[#C02020] hover:bg-neutral-50"
-                    onClick={() => {
-                      setMenuOpen(false);
-                      setShowDelete(true);
-                    }}
-                  >
-                    <Trash2 className="h-4 w-4" />
-                    Delete lead
-                  </button>
-                </div>
-              ) : null}
-            </div>
-          ) : null}
-        </div>
-      </div>
-
-      {/* Hero header */}
-      <div className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm dark:border-white/10 dark:bg-white/5">
-        <div className="h-1.5 w-full bg-gradient-to-r from-[#204060] to-[#2d5a8a]" />
-        <div className="flex flex-col gap-6 p-6 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex items-start gap-4">
-            <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#204060] to-[#2d5a8a] text-lg font-bold text-white shadow-md">
-              {avatarInitials(`${lead.firstName} ${lead.lastName}`)}
-            </div>
-            <div className="space-y-3">
-              <p className="font-mono text-sm font-bold tracking-wide text-primary">
-                {lead.leadCode}
-              </p>
-              <h1 className="text-2xl font-bold tracking-tight text-slate-900 md:text-3xl dark:text-white">
-                {lead.firstName} {lead.lastName}
-              </h1>
-              <div className="flex flex-wrap items-center gap-2">
-                <StatusChip status={lead.leadStatus} />
-                <TemperatureChip temperature={lead.temperature} />
-                {typeof lead.score === "number" ? (
-                  <LeadScoreBreakdownTooltip
-                    factors={leadScore.data?.factors ?? []}
-                    score={leadScore.data?.score ?? lead.score}
-                  >
-                    <LeadScoreBadge score={leadScore.data?.score ?? lead.score} showPoints />
-                  </LeadScoreBreakdownTooltip>
+            ) : null}
+            <Button variant="outline" size="sm" onClick={() => setShowEdit((v) => !v)}>
+              Edit
+            </Button>
+            {ready && canDeleteLead ? (
+              <div className="relative">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  aria-label="More actions"
+                  onClick={() => setMenuOpen((v) => !v)}
+                >
+                  <MoreHorizontal className="h-4 w-4" />
+                </Button>
+                {menuOpen ? (
+                  <div className="absolute right-0 z-10 mt-1 min-w-[160px] rounded-xl border border-border bg-card py-1 shadow-lg">
+                    <button
+                      type="button"
+                      className="flex w-full items-center gap-2 px-3 py-2 text-sm font-bold text-[#C02020] hover:bg-muted"
+                      onClick={() => {
+                        setMenuOpen(false);
+                        setShowDelete(true);
+                      }}
+                    >
+                      <Trash2 className="h-4 w-4" />
+                      Delete lead
+                    </button>
+                  </div>
                 ) : null}
-                {lead.projectName ? <ProjectChip name={lead.projectName} /> : null}
-                <LeadSlaBadge lead={lead} />
-                <ComplianceChip callConsent={callConsent} />
               </div>
-              <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
-                <span>Created {formatDaysAgo(lead.createdAt)}</span>
-                <span>•</span>
-                <span>Last contacted {formatRelativeTime(lead.lastContactedAt)}</span>
-                <span>•</span>
-                <span className="inline-flex items-center gap-1.5">
-                  Owner:
-                  {lead.assignedUser ? (
-                    <>
-                      <span className="flex h-6 w-6 items-center justify-center rounded-full bg-gradient-to-br from-[#204060] to-[#2d5a8a] text-[10px] font-bold text-white shadow-sm">
-                        {avatarInitials(lead.assignedUser.name)}
-                      </span>
-                      {lead.assignedUser.name}
-                    </>
-                  ) : (
-                    <span className="text-foreground/80">Unassigned</span>
-                  )}
-                </span>
-              </p>
-              <LeadEngagementSummary
-                leadId={leadId}
-                ownerName={lead.assignedUser?.name ?? null}
-                createdAt={lead.createdAt}
-                followUpCount={lead.followUpCount}
-                activities={lead.activities ?? []}
-              />
-            </div>
-          </div>
+            ) : null}
+          </>
+        }
+      />
 
-          <div className="flex flex-wrap gap-3 lg:justify-end">
-            <div className="min-w-[120px] rounded-xl border border-slate-200/80 bg-slate-50 px-4 py-3 dark:border-white/10 dark:bg-white/5">
-              <p className="text-2xl font-bold text-slate-900 dark:text-white">{totalCalls}</p>
-              <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">
-                Total calls
-              </p>
-            </div>
-            <div className="min-w-[140px] rounded-xl border border-slate-200/80 bg-slate-50 px-4 py-3 dark:border-white/10 dark:bg-white/5">
-              <p className="text-lg font-bold text-slate-900 dark:text-white">
-                {lead.estimatedValue ? (
-                  <>₹{Number(lead.estimatedValue).toLocaleString("en-IN")}</>
-                ) : (
-                  <span className="text-slate-400">Not set</span>
-                )}
-              </p>
-              <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">
-                Estimated value
-              </p>
-            </div>
-            <div
-              className={cn(
-                "min-w-[160px] rounded-xl border px-4 py-3",
-                lead.nextFollowupAt && isOverdue(lead.nextFollowupAt)
-                  ? "border-rose-200 bg-rose-50 dark:border-rose-500/30 dark:bg-rose-500/10"
-                  : "border-slate-200/80 bg-slate-50 dark:border-white/10 dark:bg-white/5",
-              )}
-            >
-              <div
-                className={cn(
-                  "flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide",
-                  lead.nextFollowupAt && isOverdue(lead.nextFollowupAt)
-                    ? "text-rose-600 dark:text-rose-400"
-                    : "text-slate-400",
-                )}
-              >
-                <CalendarClock className="h-3.5 w-3.5" />
-                Next follow-up
-              </div>
-              <p
-                className={cn(
-                  "mt-1 text-sm font-bold",
-                  lead.nextFollowupAt && isOverdue(lead.nextFollowupAt)
-                    ? "text-rose-700 dark:text-rose-300"
-                    : "text-slate-900 dark:text-white",
-                )}
-              >
-                {lead.nextFollowupAt
-                  ? new Date(lead.nextFollowupAt).toLocaleString("en-IN", {
-                      dateStyle: "medium",
-                      timeStyle: "short",
-                    })
-                  : "Not scheduled"}
-              </p>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <section
-        aria-label="Customer overview"
-        className="grid gap-3 rounded-xl border border-border bg-card p-4 sm:grid-cols-2 lg:grid-cols-3"
+      <PagePanel
+        title="Customer summary"
+        description="Identity, source, and the numbers already stored on this lead."
       >
         <div>
-          <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-            Current status
-          </p>
-          <div className="mt-1">
-            <StatusChip status={lead.leadStatus} />
+          <div className="h-1.5 w-full bg-gradient-to-r from-[#204060] to-[#2d5a8a]" />
+          <div className="flex flex-col gap-6 p-6 lg:flex-row lg:items-center lg:justify-between">
+            <div className="flex items-start gap-4">
+              <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#204060] to-[#2d5a8a] text-lg font-bold text-white shadow-md">
+                {avatarInitials(`${lead.firstName} ${lead.lastName}`)}
+              </div>
+              <div className="space-y-3">
+                <p className="font-mono text-sm font-bold tracking-wide text-primary">
+                  {lead.leadCode}
+                </p>
+                <p className="text-2xl font-bold tracking-tight text-foreground md:text-3xl">
+                  {lead.firstName} {lead.lastName}
+                </p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <StatusChip status={lead.leadStatus} />
+                  <TemperatureChip temperature={lead.temperature} />
+                  {typeof lead.score === "number" ? (
+                    <LeadScoreBreakdownTooltip
+                      factors={leadScore.data?.factors ?? []}
+                      score={leadScore.data?.score ?? lead.score}
+                    >
+                      <LeadScoreBadge score={leadScore.data?.score ?? lead.score} showPoints />
+                    </LeadScoreBreakdownTooltip>
+                  ) : null}
+                  {lead.projectName ? <ProjectChip name={lead.projectName} /> : null}
+                  <LeadSlaBadge lead={lead} />
+                  <ComplianceChip callConsent={callConsent} />
+                </div>
+                <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
+                  <span>Created {formatDaysAgo(lead.createdAt)}</span>
+                  <span>•</span>
+                  <span>Last contacted {formatRelativeTime(lead.lastContactedAt)}</span>
+                  <span>•</span>
+                  <span className="inline-flex items-center gap-1.5">
+                    Owner:
+                    {lead.assignedUser ? (
+                      <>
+                        <span className="flex h-6 w-6 items-center justify-center rounded-full bg-gradient-to-br from-[#204060] to-[#2d5a8a] text-[10px] font-bold text-white shadow-sm">
+                          {avatarInitials(lead.assignedUser.name)}
+                        </span>
+                        {lead.assignedUser.name}
+                      </>
+                    ) : (
+                      <span className="text-foreground/80">Unassigned</span>
+                    )}
+                  </span>
+                </p>
+                <LeadEngagementSummary
+                  leadId={leadId}
+                  ownerName={lead.assignedUser?.name ?? null}
+                  createdAt={lead.createdAt}
+                  followUpCount={lead.followUpCount}
+                  activities={lead.activities ?? []}
+                />
+              </div>
+            </div>
+
+            <div className="flex flex-wrap gap-3 lg:justify-end">
+              {typeof reportedCalls === "number" ? (
+                <div className="min-w-[120px] rounded-xl border border-border bg-background px-4 py-3">
+                  <p className="text-2xl font-bold text-foreground">{reportedCalls}</p>
+                  <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                    Total calls
+                  </p>
+                </div>
+              ) : null}
+              <div className="min-w-[140px] rounded-xl border border-slate-200/80 bg-slate-50 px-4 py-3 dark:border-white/10 dark:bg-white/5">
+                <p className="text-lg font-bold text-slate-900 dark:text-white">
+                  {lead.estimatedValue ? (
+                    <>₹{Number(lead.estimatedValue).toLocaleString("en-IN")}</>
+                  ) : (
+                    <span className="text-slate-400">Not set</span>
+                  )}
+                </p>
+                <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">
+                  Estimated value
+                </p>
+              </div>
+              <div
+                className={cn(
+                  "min-w-[160px] rounded-xl border px-4 py-3",
+                  lead.nextFollowupAt && isOverdue(lead.nextFollowupAt)
+                    ? "border-rose-200 bg-rose-50 dark:border-rose-500/30 dark:bg-rose-500/10"
+                    : "border-slate-200/80 bg-slate-50 dark:border-white/10 dark:bg-white/5",
+                )}
+              >
+                <div
+                  className={cn(
+                    "flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide",
+                    lead.nextFollowupAt && isOverdue(lead.nextFollowupAt)
+                      ? "text-rose-600 dark:text-rose-400"
+                      : "text-slate-400",
+                  )}
+                >
+                  <CalendarClock className="h-3.5 w-3.5" />
+                  Next follow-up
+                </div>
+                <p
+                  className={cn(
+                    "mt-1 text-sm font-bold",
+                    lead.nextFollowupAt && isOverdue(lead.nextFollowupAt)
+                      ? "text-rose-700 dark:text-rose-300"
+                      : "text-slate-900 dark:text-white",
+                  )}
+                >
+                  {lead.nextFollowupAt
+                    ? new Date(lead.nextFollowupAt).toLocaleString("en-IN", {
+                        dateStyle: "medium",
+                        timeStyle: "short",
+                      })
+                    : "Not scheduled"}
+                </p>
+              </div>
+            </div>
           </div>
         </div>
-        <div>
-          <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-            Assigned executive
-          </p>
-          <p className="mt-1 text-sm font-medium text-foreground">
-            {lead.assignedUser?.name ?? "Unassigned"}
-          </p>
-        </div>
-        <div>
-          <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-            Source
-          </p>
-          <p className="mt-1 text-sm font-medium text-foreground">
-            {formatLeadSourceDisplay(lead.leadSource)}
-          </p>
-        </div>
-        <div>
-          <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-            Project interest
-          </p>
-          <p className="mt-1 text-sm font-medium text-foreground">
-            {lead.projectName ?? "No project selected"}
-          </p>
-        </div>
-        <div>
-          <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-            Next action
-          </p>
-          <p className="mt-1 text-sm font-medium text-foreground">
-            {lead.nextFollowupAt
-              ? new Date(lead.nextFollowupAt).toLocaleString("en-IN", {
-                  dateStyle: "medium",
-                  timeStyle: "short",
-                })
-              : "No follow-up scheduled"}
-          </p>
-        </div>
-        <div>
-          <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-            Location
-          </p>
-          <p className="mt-1 text-sm font-medium text-foreground">
-            {[lead.city, lead.state].filter(Boolean).join(", ") || "Not recorded"}
-          </p>
-        </div>
-      </section>
+      </PagePanel>
 
       {showEdit ? (
         <Card className="rounded-xl ">
@@ -516,12 +469,11 @@ export default function LeadDetailPage() {
         </Card>
       ) : null}
 
-      <div className="grid gap-6 lg:grid-cols-5">
-        {/* Left column ~40% */}
-        <div className="space-y-4 lg:col-span-2">
+      <div className="space-y-6">
+        <div className="space-y-4">
           <Card className="rounded-xl  transition-all duration-200 hover:shadow-md">
             <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0">
-              <CardTitle className="text-base">Contact details</CardTitle>
+              <CardTitle className="text-base">Contact actions</CardTitle>
               {lead.phone ? (
                 <div className="flex gap-2">
                   <Button size="sm" variant="outline" asChild>
@@ -569,6 +521,70 @@ export default function LeadDetailPage() {
             </CardContent>
           </Card>
 
+          <PagePanel
+            title="Status and assigned executive"
+            description="Pipeline status and the executive who owns this customer."
+          >
+            <section
+              aria-label="Customer overview"
+              className="grid gap-3 rounded-xl border border-border bg-card p-4 sm:grid-cols-2 lg:grid-cols-3"
+            >
+              <div>
+                <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                  Current status
+                </p>
+                <div className="mt-1">
+                  <StatusChip status={lead.leadStatus} />
+                </div>
+              </div>
+              <div>
+                <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                  Assigned executive
+                </p>
+                <p className="mt-1 text-sm font-medium text-foreground">
+                  {lead.assignedUser?.name ?? "Unassigned"}
+                </p>
+              </div>
+              <div>
+                <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                  Source
+                </p>
+                <p className="mt-1 text-sm font-medium text-foreground">
+                  {formatLeadSourceDisplay(lead.leadSource)}
+                </p>
+              </div>
+              <div>
+                <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                  Project interest
+                </p>
+                <p className="mt-1 text-sm font-medium text-foreground">
+                  {lead.projectName ?? "No project selected"}
+                </p>
+              </div>
+              <div>
+                <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                  Next action
+                </p>
+                <p className="mt-1 text-sm font-medium text-foreground">
+                  {lead.nextFollowupAt
+                    ? new Date(lead.nextFollowupAt).toLocaleString("en-IN", {
+                        dateStyle: "medium",
+                        timeStyle: "short",
+                      })
+                    : "No follow-up scheduled"}
+                </p>
+              </div>
+              <div>
+                <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                  Location
+                </p>
+                <p className="mt-1 text-sm font-medium text-foreground">
+                  {[lead.city, lead.state].filter(Boolean).join(", ") || "Not recorded"}
+                </p>
+              </div>
+            </section>
+          </PagePanel>
+
           <LeadAdInfoPanel
             leadSource={lead.leadSource}
             tags={lead.tags}
@@ -583,46 +599,23 @@ export default function LeadDetailPage() {
             leadStatus={lead.leadStatus}
             lastContactedAt={lead.lastContactedAt}
             nextFollowupAt={lead.nextFollowupAt ?? null}
-            followUpCount={lead.followUpCount ?? 0}
+            followUpCount={lead.followUpCount}
           />
 
-          <LeadLinkedUnitPanel linkedUnit={linkedUnit} isLoading={linkedUnitLoading} />
+          <PagePanel
+            title="Activity timeline"
+            description="Notes, status changes, and other activity already recorded."
+          >
+            <LeadActivityTimeline activities={lead.activities} />
+          </PagePanel>
 
-          <Card className="rounded-xl  transition-all duration-200 hover:shadow-md">
-            <CardHeader>
-              <CardTitle className="text-base">Ownership history</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <LeadOwnershipHistory
-                assignments={assignmentsData?.items ?? []}
-                isLoading={assignmentsLoading}
-              />
-            </CardContent>
-          </Card>
-
-          <Card className="rounded-xl  transition-all duration-200 hover:shadow-md">
-            <CardHeader>
-              <CardTitle className="text-base">Lead info</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4 text-sm">
-              <div className="flex justify-between gap-2">
-                <span className="text-muted-foreground">Source</span>
-                <span className="font-medium">{formatLeadSourceDisplay(lead.leadSource)}</span>
-              </div>
-              <div>
-                <span className="text-muted-foreground">Estimated value</span>
-                <div className="mt-1">
-                  <InlineEstimatedValue lead={lead} />
-                </div>
-              </div>
-              <div>
-                <span className="text-muted-foreground">Tags</span>
-                <div className="mt-1">
-                  <LeadTagsEditor lead={lead} />
-                </div>
-              </div>
-            </CardContent>
-          </Card>
+          <PagePanel title="Calls" description="Calls already logged against this customer.">
+            {callsData ? (
+              <LeadCallsPanel calls={callsData.items} />
+            ) : (
+              <p className="text-sm text-muted-foreground">Loading calls...</p>
+            )}
+          </PagePanel>
 
           <Card
             id="notes"
@@ -659,84 +652,117 @@ export default function LeadDetailPage() {
               ) : null}
             </CardContent>
           </Card>
-        </div>
+          <PagePanel
+            title="Site visits"
+            description="Visits scheduled or completed for this customer."
+          >
+            <LeadSiteVisitsPanel leadId={leadId} />
+          </PagePanel>
 
-        {/* Right column ~60% */}
-        <div className="lg:col-span-3">
-          <Card className="rounded-xl ">
-            <CardContent className="p-4">
-              <Tabs defaultValue="timeline">
-                <TabsList>
-                  <TabsTrigger value="timeline">Timeline</TabsTrigger>
-                  <TabsTrigger value="tasks">Tasks</TabsTrigger>
-                  <TabsTrigger value="calls">Calls</TabsTrigger>
-                  <TabsTrigger value="site-visits">Site Visits</TabsTrigger>
-                  <TabsTrigger value="documents">Documents</TabsTrigger>
-                  <TabsTrigger value="email">Email</TabsTrigger>
-                  <TabsTrigger value="sms">SMS</TabsTrigger>
-                  <TabsTrigger value="whatsapp">WhatsApp</TabsTrigger>
-                  <TabsTrigger value="activity">Activity chart</TabsTrigger>
-                  <TabsTrigger value="compliance">Compliance</TabsTrigger>
-                </TabsList>
-                <TabsContent value="timeline">
-                  <LeadActivityTimeline activities={lead.activities} />
-                </TabsContent>
-                <TabsContent value="tasks" className="pt-4">
-                  <TasksPanel leadId={leadId} assignedTo={lead.assignedUser?.id} />
-                </TabsContent>
-                <TabsContent value="calls">
-                  {callsData ? (
-                    <LeadCallsPanel calls={callsData.items} />
-                  ) : (
-                    <p className="text-sm text-muted-foreground">Loading calls...</p>
-                  )}
-                </TabsContent>
-                <TabsContent value="site-visits" className="pt-4">
-                  <LeadSiteVisitsPanel leadId={leadId} />
-                </TabsContent>
-                <TabsContent value="documents" className="pt-4">
-                  <LeadSharedDocumentsPanel
-                    leadId={leadId}
-                    leadName={`${lead.firstName} ${lead.lastName}`}
-                    leadPhone={lead.phone}
-                  />
-                </TabsContent>
-                <TabsContent value="email" className="pt-4">
-                  <LeadEmailPanel leadId={leadId} leadEmail={lead.email} />
-                </TabsContent>
-                <TabsContent value="sms" className="space-y-4 pt-4">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <p className="text-sm text-muted-foreground">
-                      {smsConsent
-                        ? "SMS consent granted — outbound messages are allowed."
-                        : "SMS consent required before sending messages."}
-                    </p>
-                    <Button size="sm" onClick={() => setShowSmsSend(true)} disabled={!lead.phone}>
-                      Send SMS
-                    </Button>
-                  </div>
-                </TabsContent>
-                <TabsContent value="whatsapp" className="space-y-4 pt-4">
-                  <div className="flex justify-end">
-                    <Button size="sm" onClick={() => setShowWhatsAppSend(true)}>
-                      Send template
-                    </Button>
-                  </div>
-                  <LeadWhatsAppPanel leadId={leadId} />
-                </TabsContent>
-                <TabsContent value="activity">
-                  {callsData ? (
-                    <LeadCallsChart calls={callsData.items} />
-                  ) : (
-                    <p className="text-sm text-muted-foreground">Loading chart...</p>
-                  )}
-                </TabsContent>
-                <TabsContent value="compliance">
-                  <TcfConsentPanel leadId={leadId} data={tcfData} isLoading={tcfLoading} />
-                </TabsContent>
-              </Tabs>
+          <PagePanel
+            title="Bookings"
+            description="The unit linked to this customer, when one exists."
+          >
+            <LeadLinkedUnitPanel linkedUnit={linkedUnit} isLoading={linkedUnitLoading} />
+          </PagePanel>
+
+          <Card className="rounded-xl  transition-all duration-200 hover:shadow-md">
+            <CardHeader>
+              <CardTitle className="text-base">Ownership history</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <LeadOwnershipHistory
+                assignments={assignmentsData?.items ?? []}
+                isLoading={assignmentsLoading}
+              />
             </CardContent>
           </Card>
+
+          <Card className="rounded-xl  transition-all duration-200 hover:shadow-md">
+            <CardHeader>
+              <CardTitle className="text-base">Lead info</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4 text-sm">
+              <div className="flex justify-between gap-2">
+                <span className="text-muted-foreground">Source</span>
+                <span className="font-medium">{formatLeadSourceDisplay(lead.leadSource)}</span>
+              </div>
+              <div>
+                <span className="text-muted-foreground">Estimated value</span>
+                <div className="mt-1">
+                  <InlineEstimatedValue lead={lead} />
+                </div>
+              </div>
+              <div>
+                <span className="text-muted-foreground">Tags</span>
+                <div className="mt-1">
+                  <LeadTagsEditor lead={lead} />
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+
+        <div>
+          <PagePanel
+            title="Messages and records"
+            description="Tasks, documents, email, SMS, WhatsApp, and compliance."
+          >
+            <Tabs defaultValue="compliance">
+              <TabsList>
+                <TabsTrigger value="tasks">Tasks</TabsTrigger>
+                <TabsTrigger value="documents">Documents</TabsTrigger>
+                <TabsTrigger value="email">Email</TabsTrigger>
+                <TabsTrigger value="sms">SMS</TabsTrigger>
+                <TabsTrigger value="whatsapp">WhatsApp</TabsTrigger>
+                <TabsTrigger value="activity">Activity chart</TabsTrigger>
+                <TabsTrigger value="compliance">Compliance</TabsTrigger>
+              </TabsList>
+              <TabsContent value="tasks" className="pt-4">
+                <TasksPanel leadId={leadId} assignedTo={lead.assignedUser?.id} />
+              </TabsContent>
+              <TabsContent value="documents" className="pt-4">
+                <LeadSharedDocumentsPanel
+                  leadId={leadId}
+                  leadName={`${lead.firstName} ${lead.lastName}`}
+                  leadPhone={lead.phone}
+                />
+              </TabsContent>
+              <TabsContent value="email" className="pt-4">
+                <LeadEmailPanel leadId={leadId} leadEmail={lead.email} />
+              </TabsContent>
+              <TabsContent value="sms" className="space-y-4 pt-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-sm text-muted-foreground">
+                    {smsConsent
+                      ? "SMS consent granted — outbound messages are allowed."
+                      : "SMS consent required before sending messages."}
+                  </p>
+                  <Button size="sm" onClick={() => setShowSmsSend(true)} disabled={!lead.phone}>
+                    Send SMS
+                  </Button>
+                </div>
+              </TabsContent>
+              <TabsContent value="whatsapp" className="space-y-4 pt-4">
+                <div className="flex justify-end">
+                  <Button size="sm" onClick={() => setShowWhatsAppSend(true)}>
+                    Send template
+                  </Button>
+                </div>
+                <LeadWhatsAppPanel leadId={leadId} />
+              </TabsContent>
+              <TabsContent value="activity">
+                {callsData ? (
+                  <LeadCallsChart calls={callsData.items} />
+                ) : (
+                  <p className="text-sm text-muted-foreground">Loading chart...</p>
+                )}
+              </TabsContent>
+              <TabsContent value="compliance">
+                <TcfConsentPanel leadId={leadId} data={tcfData} isLoading={tcfLoading} />
+              </TabsContent>
+            </Tabs>
+          </PagePanel>
         </div>
       </div>
 

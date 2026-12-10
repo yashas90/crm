@@ -10,6 +10,7 @@ import { useRefreshOnFocus } from "@/hooks/useRefreshOnFocus";
 import { isForbiddenError } from "@/lib/query-errors";
 import type { TeamStackParamList } from "@/navigation/types";
 import { useAuth } from "@/providers/auth-provider";
+import { useTheme } from "@/providers/theme-provider";
 import { colors, radii, spacing, typography } from "@/theme";
 import { TAB_BAR_SCROLL_PADDING } from "@/theme/layout";
 import { Ionicons } from "@expo/vector-icons";
@@ -36,6 +37,8 @@ function greeting() {
 }
 
 function TeamHomeContent({ navigation }: Props) {
+  const { colors, styles } = useScreenTheme();
+
   const insets = useSafeAreaInsets();
   const role = useRole();
   const { user } = useAuth();
@@ -196,6 +199,8 @@ function TeamHomeContent({ navigation }: Props) {
 }
 
 function MemberStat({ label, value }: { label: string; value: number }) {
+  const { styles } = useScreenTheme();
+
   return (
     <View style={styles.memberStat}>
       <Text style={styles.memberStatValue}>{value}</Text>
@@ -217,6 +222,8 @@ function StatCard({
   accent: string;
   onPress: () => void;
 }) {
+  const { styles } = useScreenTheme();
+
   return (
     <Pressable
       style={({ pressed }) => [styles.statCard, pressed && styles.pressed]}
@@ -237,86 +244,99 @@ export function ManagerHomeScreen(props: Props) {
   );
 }
 
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.background },
-  content: { padding: spacing.md },
-  hero: {
-    marginBottom: spacing.lg,
-    padding: spacing.lg,
-    borderRadius: radii.lg,
-    backgroundColor: colors.primaryDark,
-    borderWidth: 1,
-    borderColor: "#204060",
-  },
-  heroTop: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between" },
-  heroText: { flex: 1 },
-  bellButton: {
-    width: 44,
-    height: 44,
-    borderRadius: radii.md,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "rgba(15, 23, 42, 0.35)",
-    borderWidth: 1,
-    borderColor: "rgba(248, 250, 252, 0.12)",
-  },
-  bellBadge: {
-    position: "absolute",
-    top: 2,
-    right: 2,
-    minWidth: 18,
-    height: 18,
-    borderRadius: radii.pill,
-    backgroundColor: colors.danger,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: 4,
-  },
-  bellBadgeText: { color: colors.text, fontSize: 10, fontWeight: "800" },
-  greeting: { ...typography.heading, color: colors.text, fontSize: 26 },
-  heroSub: { color: "rgba(248, 250, 252, 0.8)", marginTop: 6, fontSize: 15 },
-  statsGrid: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm, marginBottom: spacing.lg },
-  statCard: {
-    width: "48%",
-    flexGrow: 1,
-    backgroundColor: colors.card,
-    borderRadius: radii.lg,
-    padding: spacing.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    minWidth: "46%",
-  },
-  pressed: { opacity: 0.88 },
-  statValue: { fontSize: 28, fontWeight: "800", marginTop: 8 },
-  statLabel: { color: colors.textMuted, fontSize: 13, marginTop: 4 },
-  sectionTitle: { ...typography.subheading, color: colors.text, marginBottom: spacing.sm },
-  memberCard: { marginBottom: spacing.sm, padding: spacing.md },
-  memberHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.md,
-    marginBottom: spacing.sm,
-  },
-  memberAvatar: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: colors.primary,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  memberAvatarText: { color: "#fff", fontWeight: "700" },
-  memberBody: { flex: 1 },
-  memberName: { color: colors.text, fontSize: 16, fontWeight: "700" },
-  memberEmail: { color: colors.textMuted, fontSize: 12, marginTop: 2 },
-  memberStats: { flexDirection: "row", gap: spacing.sm },
-  memberStat: {
-    flex: 1,
-    backgroundColor: colors.background,
-    borderRadius: radii.sm,
-    padding: spacing.sm,
-    alignItems: "center",
-  },
-  memberStatValue: { color: colors.primary, fontSize: 18, fontWeight: "800" },
-  memberStatLabel: { color: colors.textMuted, fontSize: 11, marginTop: 2 },
-});
+function createStyles(colors: { [key: string]: string }) {
+  return StyleSheet.create({
+    safe: { flex: 1, backgroundColor: colors.background },
+    content: { padding: spacing.md },
+    hero: {
+      marginBottom: spacing.lg,
+      padding: spacing.lg,
+      borderRadius: radii.lg,
+      backgroundColor: colors.primaryDark,
+      borderWidth: 1,
+      borderColor: "#204060",
+    },
+    heroTop: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between" },
+    heroText: { flex: 1 },
+    bellButton: {
+      width: 44,
+      height: 44,
+      borderRadius: radii.md,
+      alignItems: "center",
+      justifyContent: "center",
+      backgroundColor: "rgba(15, 23, 42, 0.35)",
+      borderWidth: 1,
+      borderColor: "rgba(248, 250, 252, 0.12)",
+    },
+    bellBadge: {
+      position: "absolute",
+      top: 2,
+      right: 2,
+      minWidth: 18,
+      height: 18,
+      borderRadius: radii.pill,
+      backgroundColor: colors.danger,
+      alignItems: "center",
+      justifyContent: "center",
+      paddingHorizontal: 4,
+    },
+    bellBadgeText: { color: colors.text, fontSize: 10, fontWeight: "800" },
+    greeting: { ...typography.heading, color: colors.text, fontSize: 26 },
+    heroSub: { color: "rgba(248, 250, 252, 0.8)", marginTop: 6, fontSize: 15 },
+    statsGrid: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      gap: spacing.sm,
+      marginBottom: spacing.lg,
+    },
+    statCard: {
+      width: "48%",
+      flexGrow: 1,
+      backgroundColor: colors.card,
+      borderRadius: radii.lg,
+      padding: spacing.md,
+      borderWidth: 1,
+      borderColor: colors.border,
+      minWidth: "46%",
+    },
+    pressed: { opacity: 0.88 },
+    statValue: { fontSize: 28, fontWeight: "800", marginTop: 8 },
+    statLabel: { color: colors.textMuted, fontSize: 13, marginTop: 4 },
+    sectionTitle: { ...typography.subheading, color: colors.text, marginBottom: spacing.sm },
+    memberCard: { marginBottom: spacing.sm, padding: spacing.md },
+    memberHeader: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: spacing.md,
+      marginBottom: spacing.sm,
+    },
+    memberAvatar: {
+      width: 44,
+      height: 44,
+      borderRadius: 22,
+      backgroundColor: colors.primary,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    memberAvatarText: { color: "#fff", fontWeight: "700" },
+    memberBody: { flex: 1 },
+    memberName: { color: colors.text, fontSize: 16, fontWeight: "700" },
+    memberEmail: { color: colors.textMuted, fontSize: 12, marginTop: 2 },
+    memberStats: { flexDirection: "row", gap: spacing.sm },
+    memberStat: {
+      flex: 1,
+      backgroundColor: colors.background,
+      borderRadius: radii.sm,
+      padding: spacing.sm,
+      alignItems: "center",
+    },
+    memberStatValue: { color: colors.primary, fontSize: 18, fontWeight: "800" },
+    memberStatLabel: { color: colors.textMuted, fontSize: 11, marginTop: 2 },
+  });
+}
+
+function useScreenTheme() {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  return { colors, styles };
+}

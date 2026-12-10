@@ -7,9 +7,10 @@ import {
   startLocationTracking,
 } from "@/lib/locationTracking";
 import { requestIgnoreBatteryOptimizations } from "@/lib/trackingNative";
+import { useTheme } from "@/providers/theme-provider";
 import { colors, spacing, typography } from "@/theme";
 import { Ionicons } from "@expo/vector-icons";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { AppState, Platform, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -23,6 +24,8 @@ type Props = {
  * “While using the app” is blocked. No skip.
  */
 export function LocationConsentScreen({ onDone }: Props) {
+  const { colors, styles } = useScreenTheme();
+
   const [loading, setLoading] = useState(false);
   const [status, setStatus] = useState<RequiredWorkPermissions | null>(null);
   const [attempted, setAttempted] = useState(false);
@@ -139,62 +142,70 @@ export function LocationConsentScreen({ onDone }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.background },
-  wrap: {
-    flex: 1,
-    justifyContent: "center",
-    paddingHorizontal: spacing.lg,
-    gap: spacing.md,
-  },
-  iconWrap: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
-    backgroundColor: colors.card,
-    alignItems: "center",
-    justifyContent: "center",
-    alignSelf: "center",
-    marginBottom: spacing.sm,
-  },
-  title: {
-    ...typography.heading,
-    color: colors.text,
-    textAlign: "center",
-  },
-  body: {
-    color: colors.textMuted,
-    fontSize: 15,
-    lineHeight: 22,
-    textAlign: "center",
-  },
-  hint: {
-    color: colors.textMuted,
-    fontSize: 13,
-    textAlign: "center",
-    marginBottom: spacing.sm,
-  },
-  missingBox: {
-    backgroundColor: colors.card,
-    borderRadius: 12,
-    padding: spacing.md,
-    gap: 4,
-  },
-  missingTitle: {
-    color: colors.text,
-    fontWeight: "600",
-    marginBottom: 4,
-  },
-  missingItem: {
-    color: colors.textMuted,
-    fontSize: 14,
-    lineHeight: 20,
-  },
-  missingHint: {
-    color: colors.textMuted,
-    fontSize: 12,
-    lineHeight: 18,
-    marginTop: 8,
-  },
-  primaryBtn: { marginTop: spacing.sm },
-});
+function createStyles(colors: { [key: string]: string }) {
+  return StyleSheet.create({
+    safe: { flex: 1, backgroundColor: colors.background },
+    wrap: {
+      flex: 1,
+      justifyContent: "center",
+      paddingHorizontal: spacing.lg,
+      gap: spacing.md,
+    },
+    iconWrap: {
+      width: 72,
+      height: 72,
+      borderRadius: 36,
+      backgroundColor: colors.card,
+      alignItems: "center",
+      justifyContent: "center",
+      alignSelf: "center",
+      marginBottom: spacing.sm,
+    },
+    title: {
+      ...typography.heading,
+      color: colors.text,
+      textAlign: "center",
+    },
+    body: {
+      color: colors.textMuted,
+      fontSize: 15,
+      lineHeight: 22,
+      textAlign: "center",
+    },
+    hint: {
+      color: colors.textMuted,
+      fontSize: 13,
+      textAlign: "center",
+      marginBottom: spacing.sm,
+    },
+    missingBox: {
+      backgroundColor: colors.card,
+      borderRadius: 12,
+      padding: spacing.md,
+      gap: 4,
+    },
+    missingTitle: {
+      color: colors.text,
+      fontWeight: "600",
+      marginBottom: 4,
+    },
+    missingItem: {
+      color: colors.textMuted,
+      fontSize: 14,
+      lineHeight: 20,
+    },
+    missingHint: {
+      color: colors.textMuted,
+      fontSize: 12,
+      lineHeight: 18,
+      marginTop: 8,
+    },
+    primaryBtn: { marginTop: spacing.sm },
+  });
+}
+
+function useScreenTheme() {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  return { colors, styles };
+}

@@ -52,6 +52,7 @@ import { dialLeadPhone } from "@/lib/leadDialPhone";
 import { scoreBadgeStyle } from "@/lib/leadScore";
 import { openPersonalSimSession } from "@/lib/personalSimDial";
 import type { LeadsStackParamList } from "@/navigation/types";
+import { useTheme } from "@/providers/theme-provider";
 import { colors, radii, shadows, spacing, typography } from "@/theme";
 import { neuCard } from "@/theme/neubrutal";
 import { statusStyle } from "@/theme/status";
@@ -82,6 +83,8 @@ function activityBody(activity: LeadActivity): string {
 }
 
 export function LeadDetailScreen({ route, navigation }: Props) {
+  const { colors, styles } = useScreenTheme();
+
   const { leadId } = route.params;
   const {
     hasNext,
@@ -317,7 +320,17 @@ export function LeadDetailScreen({ route, navigation }: Props) {
         </View>
       ),
     });
-  }, [navigation, hasNext, hasPrevious, goToNextLead, goToPreviousLead, leadIds.length, leadIndex]);
+  }, [
+    navigation,
+    hasNext,
+    hasPrevious,
+    goToNextLead,
+    goToPreviousLead,
+    leadIds.length,
+    leadIndex,
+    colors,
+    styles,
+  ]);
 
   function setCallConsent(consented: boolean) {
     upsertTcf.mutate(
@@ -398,7 +411,10 @@ export function LeadDetailScreen({ route, navigation }: Props) {
       <View style={styles.container} {...panResponder.panHandlers}>
         <ScrollView
           style={styles.scroll}
-          contentContainerStyle={[styles.content, { paddingBottom: spacing.xl + insets.bottom }]}
+          contentContainerStyle={[
+            styles.content,
+            { paddingBottom: spacing.xl + insets.bottom + 72 },
+          ]}
         >
           <View style={styles.profileCard}>
             <View style={styles.profileCardInner}>
@@ -624,6 +640,22 @@ export function LeadDetailScreen({ route, navigation }: Props) {
             />
           </View>
 
+          <View style={styles.noteBlock}>
+            <Text style={styles.noteBlockTitle}>Activity</Text>
+            {(lead.activities ?? []).length === 0 ? (
+              <Text style={styles.empty}>No activity yet.</Text>
+            ) : (
+              lead.activities!.map((activity) => (
+                <View key={`timeline-${activity.id}`} style={styles.activityRow}>
+                  <Text style={styles.activityMeta}>
+                    {activity.userName ?? "Agent"} · {formatRelativeTime(activity.createdAt)}
+                  </Text>
+                  <Text style={styles.activityText}>{activityBody(activity)}</Text>
+                </View>
+              ))
+            )}
+          </View>
+
           <LeadSourceBadge leadSource={lead.leadSource} adAttribution={lead.adAttribution} />
 
           <View style={styles.tabs}>
@@ -809,6 +841,11 @@ export function LeadDetailScreen({ route, navigation }: Props) {
             />
           ) : null}
         </ScrollView>
+        <View style={[styles.bottomActions, { paddingBottom: Math.max(insets.bottom, 8) }]}>
+          <Pressable style={styles.bottomCall} onPress={() => void dialWithConsentCheck("primary")}>
+            <Text style={styles.bottomCallText}>Call</Text>
+          </Pressable>
+        </View>
         {canSwipe ? (
           <View style={[styles.swipeHint, { bottom: 12 + insets.bottom }]}>
             <Ionicons name="arrow-back" size={14} color={colors.textMuted} />
@@ -924,6 +961,8 @@ function LeadSourceBadge({
   leadSource: string | null | undefined;
   adAttribution: LeadDetail["adAttribution"];
 }) {
+  const { colors, styles } = useScreenTheme();
+
   const hasAttribution = Boolean(
     adAttribution &&
       (adAttribution.campaignName ||
@@ -992,6 +1031,8 @@ function TcfConsentSection({
   isSaving: boolean;
   onSetCallConsent: (consented: boolean) => void;
 }) {
+  const { styles } = useScreenTheme();
+
   const sms = channelStatusLabel(smsConsent);
   const email = channelStatusLabel(emailConsent);
 
@@ -1053,6 +1094,8 @@ function TcfConsentSection({
 }
 
 function Badge({ label }: { label: string }) {
+  const { styles } = useScreenTheme();
+
   return (
     <View style={styles.badge}>
       <Text style={styles.badgeText}>{label}</Text>
@@ -1061,6 +1104,8 @@ function Badge({ label }: { label: string }) {
 }
 
 function SummaryCard({ label, value }: { label: string; value: string }) {
+  const { styles } = useScreenTheme();
+
   return (
     <View style={styles.summaryCard}>
       <Text style={styles.summaryValue}>{value}</Text>
@@ -1069,454 +1114,482 @@ function SummaryCard({ label, value }: { label: string; value: string }) {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.background },
-  scroll: { flex: 1 },
-  content: { padding: spacing.md },
-  center: {
-    flex: 1,
-    backgroundColor: colors.background,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  profileCard: {
-    backgroundColor: colors.sticky,
-    borderWidth: 2,
-    borderColor: colors.border,
-    padding: spacing.sm,
-    marginBottom: spacing.md,
-    ...shadows.neu,
-  },
-  profileCardInner: {
-    backgroundColor: colors.card,
-    borderWidth: 2,
-    borderColor: colors.border,
-    padding: spacing.md,
-  },
-  titleRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    flexWrap: "wrap",
-    gap: 8,
-    marginBottom: 8,
-  },
-  leadCode: {
-    color: colors.primary,
-    fontSize: 13,
-    fontWeight: "800",
-    letterSpacing: 0.6,
-    marginBottom: 4,
-  },
-  title: { ...typography.subheading, color: colors.text, flexShrink: 1 },
-  projectEnquiry: {
-    marginTop: 4,
-    marginBottom: 10,
-    paddingVertical: 8,
-    paddingHorizontal: 10,
-    borderWidth: 2,
-    borderColor: colors.border,
-    backgroundColor: "#E7F0FF",
-  },
-  projectEnquiryLabel: {
-    color: colors.textMuted,
-    fontSize: 11,
-    fontWeight: "700",
-    letterSpacing: 0.4,
-    textTransform: "uppercase",
-  },
-  projectEnquiryValue: { color: colors.text, fontSize: 16, fontWeight: "800", marginTop: 2 },
-  statusChip: {
-    backgroundColor: "#dbeafe",
-    borderWidth: 2,
-    borderColor: colors.border,
-    borderRadius: radii.pill,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-  },
-  statusChipText: {
-    color: colors.primary,
-    fontSize: 12,
-    fontWeight: "800",
-    textTransform: "uppercase",
-  },
-  changeStatusBtn: {
-    backgroundColor: colors.primary,
-    borderRadius: radii.pill,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-  },
-  changeStatusBtnText: {
-    color: "#fff",
-    fontSize: 12,
-    fontWeight: "700",
-  },
-  tempChip: {
-    alignSelf: "flex-start",
-    backgroundColor: colors.sticky,
-    borderWidth: 2,
-    borderColor: colors.border,
-    borderRadius: radii.pill,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    marginBottom: spacing.sm,
-  },
-  tempChipText: {
-    color: colors.text,
-    fontSize: 12,
-    fontWeight: "800",
-    textTransform: "uppercase",
-  },
-  infoRow: { marginBottom: 8 },
-  infoLabel: {
-    color: colors.textMuted,
-    fontSize: 11,
-    fontWeight: "800",
-    textTransform: "uppercase",
-    letterSpacing: 0.5,
-  },
-  infoValue: { color: colors.text, fontSize: 16, fontWeight: "600", marginTop: 2 },
-  assignedRow: { flexDirection: "row", alignItems: "center", gap: 10, marginTop: 2 },
-  claimButton: {
-    backgroundColor: colors.primary,
-    borderRadius: radii.sm,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderWidth: 2,
-    borderColor: colors.border,
-    ...shadows.neuSm,
-  },
-  claimButtonText: { color: "#fff", fontSize: 12, fontWeight: "800" },
-  badgesRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 8 },
-  badge: {
-    backgroundColor: colors.card,
-    borderRadius: radii.pill,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderWidth: 2,
-    borderColor: colors.border,
-  },
-  badgeText: { color: colors.text, fontSize: 12, fontWeight: "700" },
-  callHint: {
-    color: colors.textMuted,
-    fontSize: 12,
-    lineHeight: 18,
-    marginBottom: spacing.md,
-    marginTop: -4,
-  },
-  consentCard: {
-    ...neuCard,
-    padding: spacing.md,
-    marginBottom: spacing.md,
-  },
-  consentTitle: {
-    ...typography.subheading,
-    color: colors.text,
-    fontSize: 16,
-  },
-  consentSubtitle: {
-    color: colors.textMuted,
-    fontSize: 12,
-    marginTop: 4,
-    marginBottom: spacing.sm,
-  },
-  consentChannelLabel: {
-    color: colors.textMuted,
-    fontSize: 11,
-    fontWeight: "800",
-    textTransform: "uppercase",
-    letterSpacing: 0.5,
-    marginBottom: spacing.sm,
-  },
-  consentActions: {
-    flexDirection: "row",
-    gap: spacing.sm,
-    marginBottom: spacing.md,
-  },
-  consentButton: {
-    flex: 1,
-    borderRadius: radii.sm,
-    borderWidth: 2,
-    borderColor: colors.border,
-    paddingVertical: 10,
-    paddingHorizontal: spacing.sm,
-    alignItems: "center",
-    backgroundColor: colors.card,
-    ...shadows.neuSm,
-  },
-  consentButtonActiveOk: {
-    borderColor: colors.border,
-    backgroundColor: "#dcfce7",
-  },
-  consentButtonActiveBlock: {
-    borderColor: colors.border,
-    backgroundColor: "#fee2e2",
-  },
-  consentButtonDisabled: { opacity: 0.6 },
-  consentButtonText: {
-    color: colors.textMuted,
-    fontSize: 13,
-    fontWeight: "800",
-    textAlign: "center",
-  },
-  consentButtonTextActiveOk: { color: colors.success },
-  consentButtonTextActiveBlock: { color: colors.danger },
-  consentReadRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    paddingVertical: 8,
-    borderTopWidth: 2,
-    borderTopColor: colors.border,
-  },
-  consentReadLabel: { color: colors.text, fontSize: 14, fontWeight: "700" },
-  consentReadValue: { fontSize: 13, fontWeight: "700" },
-  summaryRow: { flexDirection: "row", gap: spacing.sm, marginBottom: spacing.md },
-  summaryCard: {
-    flex: 1,
-    ...neuCard,
-    padding: spacing.sm,
-  },
-  summaryValue: { color: colors.text, fontSize: 16, fontWeight: "800" },
-  summaryLabel: {
-    color: colors.textMuted,
-    fontSize: 10,
-    fontWeight: "800",
-    textTransform: "uppercase",
-    marginTop: 4,
-  },
-  sourceCard: {
-    marginTop: spacing.md,
-    marginBottom: spacing.sm,
-    backgroundColor: colors.card,
-    borderRadius: radii.md,
-    borderWidth: 2,
-    borderColor: colors.border,
-    borderLeftWidth: 4,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    gap: 2,
-  },
-  sourceCardMeta: { borderLeftColor: META_BLUE },
-  sourceCardOther: { borderLeftColor: colors.textMuted },
-  sourceHeader: { flexDirection: "row", alignItems: "center", gap: 8 },
-  sourceHeaderText: { color: colors.text, fontWeight: "800", fontSize: 13 },
-  sourceCampaign: { color: colors.text, fontWeight: "700", fontSize: 14, marginTop: 4 },
-  sourceMuted: { color: colors.textMuted, fontSize: 12, fontWeight: "600" },
-  tabs: {
-    flexDirection: "row",
-    backgroundColor: colors.card,
-    borderWidth: 2,
-    borderColor: colors.border,
-    padding: 4,
-    marginBottom: spacing.sm,
-    ...shadows.neuSm,
-  },
-  tab: { flex: 1, paddingVertical: 10, alignItems: "center", borderRadius: radii.sm },
-  tabActive: {
-    backgroundColor: colors.primary,
-    borderWidth: 2,
-    borderColor: colors.border,
-  },
-  tabText: { color: colors.textMuted, fontWeight: "700", fontSize: 12, textTransform: "uppercase" },
-  tabTextActive: { color: "#fff", fontWeight: "800" },
-  panel: {
-    ...neuCard,
-    padding: spacing.md,
-  },
-  callRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    gap: 12,
-    paddingVertical: 10,
-    borderBottomWidth: 2,
-    borderBottomColor: colors.border,
-  },
-  callTitle: { color: colors.text, fontWeight: "700", textTransform: "capitalize" },
-  callMeta: { color: colors.textMuted, fontSize: 12, marginTop: 2 },
-  callTime: { color: colors.textMuted, fontSize: 12, fontWeight: "600" },
-  empty: { color: colors.textMuted, textAlign: "center", fontWeight: "600" },
-  noteInput: {
-    minHeight: 120,
-    borderRadius: radii.sm,
-    borderWidth: 2,
-    borderColor: colors.border,
-    padding: spacing.sm,
-    color: colors.text,
-    backgroundColor: colors.card,
-    textAlignVertical: "top",
-    ...shadows.neuSm,
-  },
-  noteSave: {
-    marginTop: spacing.sm,
-    alignSelf: "flex-start",
-    backgroundColor: colors.primary,
-    borderRadius: radii.sm,
-    borderWidth: 2,
-    borderColor: colors.border,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    ...shadows.neuSm,
-  },
-  noteSaveText: { color: "#fff", fontWeight: "800" },
-  noteToast: {
-    marginTop: spacing.sm,
-    color: colors.primary,
-    fontSize: 13,
-    fontWeight: "700",
-  },
-  callLoggedToast: {
-    position: "absolute",
-    alignSelf: "center",
-    backgroundColor: colors.text,
-    borderWidth: 2,
-    borderColor: colors.border,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderRadius: radii.sm,
-    zIndex: 100,
-    ...shadows.neu,
-  },
-  callLoggedToastText: { color: colors.sticky, fontWeight: "800", fontSize: 14 },
-  noteBlock: { marginTop: spacing.md },
-  noteBlockTitle: {
-    color: colors.textMuted,
-    fontSize: 11,
-    fontWeight: "800",
-    textTransform: "uppercase",
-    letterSpacing: 0.5,
-    marginBottom: spacing.sm,
-  },
-  existingNote: { color: colors.text, fontSize: 14, lineHeight: 20, fontWeight: "500" },
-  activityRow: {
-    paddingVertical: spacing.sm,
-    borderBottomWidth: 2,
-    borderBottomColor: colors.border,
-  },
-  activityMeta: { color: colors.textMuted, fontSize: 12, marginBottom: 4, fontWeight: "600" },
-  activityText: { color: colors.text, fontSize: 14, lineHeight: 20 },
-  scoreChip: {
-    alignSelf: "flex-start",
-    borderRadius: radii.pill,
-    borderWidth: 2,
-    borderColor: colors.border,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    marginTop: spacing.xs,
-  },
-  scoreChipText: { fontSize: 12, fontWeight: "800" },
-  linkedUnitCard: {
-    ...neuCard,
-    padding: spacing.md,
-    marginBottom: spacing.md,
-  },
-  linkedUnitHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: spacing.xs,
-  },
-  linkedUnitTitle: {
-    color: colors.text,
-    fontSize: 14,
-    fontWeight: "800",
-    textTransform: "uppercase",
-  },
-  linkedUnitStatus: {
-    color: colors.primary,
-    fontSize: 12,
-    fontWeight: "700",
-    textTransform: "capitalize",
-  },
-  linkedUnitProject: {
-    color: colors.text,
-    fontSize: 16,
-    fontWeight: "700",
-  },
-  linkedUnitMeta: {
-    color: colors.textMuted,
-    fontSize: 13,
-    marginTop: 2,
-  },
-  linkedUnitRef: {
-    color: colors.primary,
-    fontSize: 12,
-    fontWeight: "600",
-    marginTop: spacing.xs,
-    fontFamily: "monospace",
-  },
-  followUpCard: {
-    ...neuCard,
-    padding: spacing.md,
-    marginBottom: spacing.md,
-  },
-  followUpTitle: {
-    color: colors.text,
-    fontSize: 14,
-    fontWeight: "800",
-    textTransform: "uppercase",
-    marginBottom: spacing.sm,
-  },
-  followUpHint: {
-    color: colors.textMuted,
-    fontSize: 12,
-    marginBottom: spacing.sm,
-  },
-  scheduleVisitBtn: {
-    alignSelf: "flex-start",
-    backgroundColor: colors.primary,
-    borderRadius: radii.sm,
-    borderWidth: 2,
-    borderColor: colors.border,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    marginBottom: spacing.md,
-    ...shadows.neuSm,
-  },
-  scheduleVisitBtnText: { color: "#fff", fontWeight: "800" },
-  visitRow: {
-    paddingVertical: spacing.sm,
-    borderBottomWidth: 2,
-    borderBottomColor: colors.border,
-    gap: 4,
-  },
-  visitRowHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: spacing.sm,
-  },
-  visitStatusBadge: { borderRadius: radii.pill, paddingHorizontal: 8, paddingVertical: 3 },
-  visitStatusText: { fontSize: 10, fontWeight: "800", textTransform: "capitalize" },
-  visitTitle: { color: colors.text, fontWeight: "700", flex: 1 },
-  visitMeta: {
-    color: colors.textMuted,
-    fontSize: 12,
-    marginTop: 2,
-    textTransform: "capitalize",
-    fontWeight: "600",
-  },
-  errorText: { color: colors.danger, fontWeight: "700" },
-  headerActions: { flexDirection: "row", alignItems: "center", gap: 4, marginRight: 4 },
-  headerNavBtn: { padding: 4 },
-  swipeHint: {
-    position: "absolute",
-    left: spacing.md,
-    right: spacing.md,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    borderRadius: radii.pill,
-    backgroundColor: colors.card,
-    borderWidth: 2,
-    borderColor: colors.border,
-    ...shadows.neuSm,
-  },
-  swipeHintText: {
-    color: colors.textMuted,
-    fontSize: 12,
-    fontWeight: "700",
-  },
-});
+function createStyles(colors: { [key: string]: string }) {
+  return StyleSheet.create({
+    container: { flex: 1, backgroundColor: colors.background },
+    bottomActions: {
+      paddingHorizontal: spacing.md,
+      paddingTop: spacing.sm,
+      borderTopWidth: 1,
+      borderTopColor: colors.border,
+      backgroundColor: colors.card,
+    },
+    bottomCall: {
+      minHeight: 48,
+      borderRadius: 12,
+      backgroundColor: colors.primary,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    bottomCallText: { color: "#fff", fontWeight: "700", fontSize: 16 },
+    scroll: { flex: 1 },
+    content: { padding: spacing.md },
+    center: {
+      flex: 1,
+      backgroundColor: colors.background,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    profileCard: {
+      backgroundColor: colors.sticky,
+      borderWidth: 2,
+      borderColor: colors.border,
+      padding: spacing.sm,
+      marginBottom: spacing.md,
+      ...shadows.neu,
+    },
+    profileCardInner: {
+      backgroundColor: colors.card,
+      borderWidth: 2,
+      borderColor: colors.border,
+      padding: spacing.md,
+    },
+    titleRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      flexWrap: "wrap",
+      gap: 8,
+      marginBottom: 8,
+    },
+    leadCode: {
+      color: colors.primary,
+      fontSize: 13,
+      fontWeight: "800",
+      letterSpacing: 0.6,
+      marginBottom: 4,
+    },
+    title: { ...typography.subheading, color: colors.text, flexShrink: 1, fontSize: 22 },
+    projectEnquiry: {
+      marginTop: 4,
+      marginBottom: 10,
+      paddingVertical: 8,
+      paddingHorizontal: 10,
+      borderWidth: 2,
+      borderColor: colors.border,
+      backgroundColor: "#E7F0FF",
+    },
+    projectEnquiryLabel: {
+      color: colors.textMuted,
+      fontSize: 11,
+      fontWeight: "700",
+      letterSpacing: 0.4,
+      textTransform: "uppercase",
+    },
+    projectEnquiryValue: { color: colors.text, fontSize: 16, fontWeight: "800", marginTop: 2 },
+    statusChip: {
+      backgroundColor: "#dbeafe",
+      borderWidth: 2,
+      borderColor: colors.border,
+      borderRadius: radii.pill,
+      paddingHorizontal: 10,
+      paddingVertical: 4,
+    },
+    statusChipText: {
+      color: colors.primary,
+      fontSize: 12,
+      fontWeight: "800",
+      textTransform: "uppercase",
+    },
+    changeStatusBtn: {
+      backgroundColor: colors.primary,
+      borderRadius: radii.pill,
+      paddingHorizontal: 12,
+      paddingVertical: 6,
+    },
+    changeStatusBtnText: {
+      color: "#fff",
+      fontSize: 12,
+      fontWeight: "700",
+    },
+    tempChip: {
+      alignSelf: "flex-start",
+      backgroundColor: colors.sticky,
+      borderWidth: 2,
+      borderColor: colors.border,
+      borderRadius: radii.pill,
+      paddingHorizontal: 10,
+      paddingVertical: 4,
+      marginBottom: spacing.sm,
+    },
+    tempChipText: {
+      color: colors.text,
+      fontSize: 12,
+      fontWeight: "800",
+      textTransform: "uppercase",
+    },
+    infoRow: { marginBottom: 8 },
+    infoLabel: {
+      color: colors.textMuted,
+      fontSize: 11,
+      fontWeight: "800",
+      textTransform: "uppercase",
+      letterSpacing: 0.5,
+    },
+    infoValue: { color: colors.text, fontSize: 20, fontWeight: "700", marginTop: 2 },
+    assignedRow: { flexDirection: "row", alignItems: "center", gap: 10, marginTop: 2 },
+    claimButton: {
+      backgroundColor: colors.primary,
+      borderRadius: radii.sm,
+      paddingHorizontal: 10,
+      paddingVertical: 4,
+      borderWidth: 2,
+      borderColor: colors.border,
+      ...shadows.neuSm,
+    },
+    claimButtonText: { color: "#fff", fontSize: 12, fontWeight: "800" },
+    badgesRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 8 },
+    badge: {
+      backgroundColor: colors.card,
+      borderRadius: radii.pill,
+      paddingHorizontal: 10,
+      paddingVertical: 4,
+      borderWidth: 2,
+      borderColor: colors.border,
+    },
+    badgeText: { color: colors.text, fontSize: 12, fontWeight: "700" },
+    callHint: {
+      color: colors.textMuted,
+      fontSize: 12,
+      lineHeight: 18,
+      marginBottom: spacing.md,
+      marginTop: -4,
+    },
+    consentCard: {
+      ...neuCard,
+      padding: spacing.md,
+      marginBottom: spacing.md,
+    },
+    consentTitle: {
+      ...typography.subheading,
+      color: colors.text,
+      fontSize: 16,
+    },
+    consentSubtitle: {
+      color: colors.textMuted,
+      fontSize: 12,
+      marginTop: 4,
+      marginBottom: spacing.sm,
+    },
+    consentChannelLabel: {
+      color: colors.textMuted,
+      fontSize: 11,
+      fontWeight: "800",
+      textTransform: "uppercase",
+      letterSpacing: 0.5,
+      marginBottom: spacing.sm,
+    },
+    consentActions: {
+      flexDirection: "row",
+      gap: spacing.sm,
+      marginBottom: spacing.md,
+    },
+    consentButton: {
+      flex: 1,
+      borderRadius: radii.sm,
+      borderWidth: 2,
+      borderColor: colors.border,
+      paddingVertical: 10,
+      paddingHorizontal: spacing.sm,
+      alignItems: "center",
+      backgroundColor: colors.card,
+      ...shadows.neuSm,
+    },
+    consentButtonActiveOk: {
+      borderColor: colors.border,
+      backgroundColor: "#dcfce7",
+    },
+    consentButtonActiveBlock: {
+      borderColor: colors.border,
+      backgroundColor: "#fee2e2",
+    },
+    consentButtonDisabled: { opacity: 0.6 },
+    consentButtonText: {
+      color: colors.textMuted,
+      fontSize: 13,
+      fontWeight: "800",
+      textAlign: "center",
+    },
+    consentButtonTextActiveOk: { color: colors.success },
+    consentButtonTextActiveBlock: { color: colors.danger },
+    consentReadRow: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+      paddingVertical: 8,
+      borderTopWidth: 2,
+      borderTopColor: colors.border,
+    },
+    consentReadLabel: { color: colors.text, fontSize: 14, fontWeight: "700" },
+    consentReadValue: { fontSize: 13, fontWeight: "700" },
+    summaryRow: { flexDirection: "row", gap: spacing.sm, marginBottom: spacing.md },
+    summaryCard: {
+      flex: 1,
+      ...neuCard,
+      padding: spacing.sm,
+    },
+    summaryValue: { color: colors.text, fontSize: 16, fontWeight: "800" },
+    summaryLabel: {
+      color: colors.textMuted,
+      fontSize: 10,
+      fontWeight: "800",
+      textTransform: "uppercase",
+      marginTop: 4,
+    },
+    sourceCard: {
+      marginTop: spacing.md,
+      marginBottom: spacing.sm,
+      backgroundColor: colors.card,
+      borderRadius: radii.md,
+      borderWidth: 2,
+      borderColor: colors.border,
+      borderLeftWidth: 4,
+      paddingHorizontal: spacing.md,
+      paddingVertical: spacing.sm,
+      gap: 2,
+    },
+    sourceCardMeta: { borderLeftColor: META_BLUE },
+    sourceCardOther: { borderLeftColor: colors.textMuted },
+    sourceHeader: { flexDirection: "row", alignItems: "center", gap: 8 },
+    sourceHeaderText: { color: colors.text, fontWeight: "800", fontSize: 13 },
+    sourceCampaign: { color: colors.text, fontWeight: "700", fontSize: 14, marginTop: 4 },
+    sourceMuted: { color: colors.textMuted, fontSize: 12, fontWeight: "600" },
+    tabs: {
+      flexDirection: "row",
+      backgroundColor: colors.card,
+      borderWidth: 2,
+      borderColor: colors.border,
+      padding: 4,
+      marginBottom: spacing.sm,
+      ...shadows.neuSm,
+    },
+    tab: { flex: 1, paddingVertical: 10, alignItems: "center", borderRadius: radii.sm },
+    tabActive: {
+      backgroundColor: colors.primary,
+      borderWidth: 2,
+      borderColor: colors.border,
+    },
+    tabText: {
+      color: colors.textMuted,
+      fontWeight: "700",
+      fontSize: 12,
+      textTransform: "uppercase",
+    },
+    tabTextActive: { color: "#fff", fontWeight: "800" },
+    panel: {
+      ...neuCard,
+      padding: spacing.md,
+    },
+    callRow: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      gap: 12,
+      paddingVertical: 10,
+      borderBottomWidth: 2,
+      borderBottomColor: colors.border,
+    },
+    callTitle: { color: colors.text, fontWeight: "700", textTransform: "capitalize" },
+    callMeta: { color: colors.textMuted, fontSize: 12, marginTop: 2 },
+    callTime: { color: colors.textMuted, fontSize: 12, fontWeight: "600" },
+    empty: { color: colors.textMuted, textAlign: "center", fontWeight: "600" },
+    noteInput: {
+      minHeight: 120,
+      borderRadius: radii.sm,
+      borderWidth: 2,
+      borderColor: colors.border,
+      padding: spacing.sm,
+      color: colors.text,
+      backgroundColor: colors.card,
+      textAlignVertical: "top",
+      ...shadows.neuSm,
+    },
+    noteSave: {
+      marginTop: spacing.sm,
+      alignSelf: "flex-start",
+      backgroundColor: colors.primary,
+      borderRadius: radii.sm,
+      borderWidth: 2,
+      borderColor: colors.border,
+      paddingHorizontal: 14,
+      paddingVertical: 10,
+      ...shadows.neuSm,
+    },
+    noteSaveText: { color: "#fff", fontWeight: "800" },
+    noteToast: {
+      marginTop: spacing.sm,
+      color: colors.primary,
+      fontSize: 13,
+      fontWeight: "700",
+    },
+    callLoggedToast: {
+      position: "absolute",
+      alignSelf: "center",
+      backgroundColor: colors.text,
+      borderWidth: 2,
+      borderColor: colors.border,
+      paddingHorizontal: 16,
+      paddingVertical: 10,
+      borderRadius: radii.sm,
+      zIndex: 100,
+      ...shadows.neu,
+    },
+    callLoggedToastText: { color: colors.sticky, fontWeight: "800", fontSize: 14 },
+    noteBlock: { marginTop: spacing.md },
+    noteBlockTitle: {
+      color: colors.textMuted,
+      fontSize: 11,
+      fontWeight: "800",
+      textTransform: "uppercase",
+      letterSpacing: 0.5,
+      marginBottom: spacing.sm,
+    },
+    existingNote: { color: colors.text, fontSize: 14, lineHeight: 20, fontWeight: "500" },
+    activityRow: {
+      paddingVertical: spacing.sm,
+      borderBottomWidth: 2,
+      borderBottomColor: colors.border,
+    },
+    activityMeta: { color: colors.textMuted, fontSize: 12, marginBottom: 4, fontWeight: "600" },
+    activityText: { color: colors.text, fontSize: 14, lineHeight: 20 },
+    scoreChip: {
+      alignSelf: "flex-start",
+      borderRadius: radii.pill,
+      borderWidth: 2,
+      borderColor: colors.border,
+      paddingHorizontal: 10,
+      paddingVertical: 4,
+      marginTop: spacing.xs,
+    },
+    scoreChipText: { fontSize: 12, fontWeight: "800" },
+    linkedUnitCard: {
+      ...neuCard,
+      padding: spacing.md,
+      marginBottom: spacing.md,
+    },
+    linkedUnitHeader: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+      marginBottom: spacing.xs,
+    },
+    linkedUnitTitle: {
+      color: colors.text,
+      fontSize: 14,
+      fontWeight: "800",
+      textTransform: "uppercase",
+    },
+    linkedUnitStatus: {
+      color: colors.primary,
+      fontSize: 12,
+      fontWeight: "700",
+      textTransform: "capitalize",
+    },
+    linkedUnitProject: {
+      color: colors.text,
+      fontSize: 16,
+      fontWeight: "700",
+    },
+    linkedUnitMeta: {
+      color: colors.textMuted,
+      fontSize: 13,
+      marginTop: 2,
+    },
+    linkedUnitRef: {
+      color: colors.primary,
+      fontSize: 12,
+      fontWeight: "600",
+      marginTop: spacing.xs,
+      fontFamily: "monospace",
+    },
+    followUpCard: {
+      ...neuCard,
+      padding: spacing.md,
+      marginBottom: spacing.md,
+    },
+    followUpTitle: {
+      color: colors.text,
+      fontSize: 14,
+      fontWeight: "800",
+      textTransform: "uppercase",
+      marginBottom: spacing.sm,
+    },
+    followUpHint: {
+      color: colors.textMuted,
+      fontSize: 12,
+      marginBottom: spacing.sm,
+    },
+    scheduleVisitBtn: {
+      alignSelf: "flex-start",
+      backgroundColor: colors.primary,
+      borderRadius: radii.sm,
+      borderWidth: 2,
+      borderColor: colors.border,
+      paddingHorizontal: spacing.md,
+      paddingVertical: spacing.sm,
+      marginBottom: spacing.md,
+      ...shadows.neuSm,
+    },
+    scheduleVisitBtnText: { color: "#fff", fontWeight: "800" },
+    visitRow: {
+      paddingVertical: spacing.sm,
+      borderBottomWidth: 2,
+      borderBottomColor: colors.border,
+      gap: 4,
+    },
+    visitRowHeader: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: spacing.sm,
+    },
+    visitStatusBadge: { borderRadius: radii.pill, paddingHorizontal: 8, paddingVertical: 3 },
+    visitStatusText: { fontSize: 10, fontWeight: "800", textTransform: "capitalize" },
+    visitTitle: { color: colors.text, fontWeight: "700", flex: 1 },
+    visitMeta: {
+      color: colors.textMuted,
+      fontSize: 12,
+      marginTop: 2,
+      textTransform: "capitalize",
+      fontWeight: "600",
+    },
+    errorText: { color: colors.danger, fontWeight: "700" },
+    headerActions: { flexDirection: "row", alignItems: "center", gap: 4, marginRight: 4 },
+    headerNavBtn: { padding: 4 },
+    swipeHint: {
+      position: "absolute",
+      left: spacing.md,
+      right: spacing.md,
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 8,
+      paddingVertical: 8,
+      paddingHorizontal: 12,
+      borderRadius: radii.pill,
+      backgroundColor: colors.card,
+      borderWidth: 2,
+      borderColor: colors.border,
+      ...shadows.neuSm,
+    },
+    swipeHintText: {
+      color: colors.textMuted,
+      fontSize: 12,
+      fontWeight: "700",
+    },
+  });
+}
+
+function useScreenTheme() {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  return { colors, styles };
+}

@@ -1,3 +1,4 @@
+import { useTheme } from "@/providers/theme-provider";
 import { colors, radii, spacing } from "@/theme";
 import {
   followUpAtIstDaysFromNow,
@@ -81,6 +82,8 @@ function formatDisplayTime(timeHm: string): string {
 }
 
 export function FollowUpQuickPicker({ value, onChange }: FollowUpQuickPickerProps) {
+  const { styles } = useScreenTheme();
+
   const [customDate, setCustomDate] = useState(() => getIstDateKey());
   const [customTime, setCustomTime] = useState(() => {
     const { hour } = getIstHourMinute();
@@ -198,48 +201,56 @@ export function FollowUpQuickPicker({ value, onChange }: FollowUpQuickPickerProp
   );
 }
 
-const styles = StyleSheet.create({
-  wrap: { gap: spacing.sm },
-  current: { color: colors.textMuted, fontSize: 13 },
-  groupLabel: {
-    color: colors.text,
-    fontSize: 12,
-    fontWeight: "700",
-    marginTop: spacing.xs,
-  },
-  row: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  chip: {
-    backgroundColor: colors.primary,
-    borderRadius: radii.pill,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-  },
-  chipMuted: {
-    backgroundColor: colors.card,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  chipText: { color: "#fff", fontSize: 12, fontWeight: "600" },
-  chipTextMuted: { color: colors.text },
-  customRow: { flexDirection: "row", gap: 8, alignItems: "center" },
-  input: {
-    backgroundColor: colors.background,
-    borderRadius: radii.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 10,
-    justifyContent: "center",
-  },
-  inputText: { color: colors.text, fontSize: 14, fontWeight: "600" },
-  dateInput: { flex: 1.4 },
-  timeInput: { flex: 0.9 },
-  applyBtn: {
-    backgroundColor: colors.primary,
-    borderRadius: radii.md,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-  },
-  applyBtnText: { color: "#fff", fontWeight: "700", fontSize: 13 },
-  hint: { color: colors.textMuted, fontSize: 11, lineHeight: 16 },
-});
+function createStyles(colors: { [key: string]: string }) {
+  return StyleSheet.create({
+    wrap: { gap: spacing.sm },
+    current: { color: colors.textMuted, fontSize: 13 },
+    groupLabel: {
+      color: colors.text,
+      fontSize: 12,
+      fontWeight: "700",
+      marginTop: spacing.xs,
+    },
+    row: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+    chip: {
+      backgroundColor: colors.primary,
+      borderRadius: radii.pill,
+      paddingHorizontal: 12,
+      paddingVertical: 8,
+    },
+    chipMuted: {
+      backgroundColor: colors.card,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    chipText: { color: "#fff", fontSize: 12, fontWeight: "600" },
+    chipTextMuted: { color: colors.text },
+    customRow: { flexDirection: "row", gap: 8, alignItems: "center" },
+    input: {
+      backgroundColor: colors.background,
+      borderRadius: radii.md,
+      borderWidth: 1,
+      borderColor: colors.border,
+      paddingHorizontal: spacing.sm,
+      paddingVertical: 10,
+      justifyContent: "center",
+    },
+    inputText: { color: colors.text, fontSize: 14, fontWeight: "600" },
+    dateInput: { flex: 1.4 },
+    timeInput: { flex: 0.9 },
+    applyBtn: {
+      backgroundColor: colors.primary,
+      borderRadius: radii.md,
+      paddingHorizontal: 14,
+      paddingVertical: 10,
+    },
+    applyBtnText: { color: "#fff", fontWeight: "700", fontSize: 13 },
+    hint: { color: colors.textMuted, fontSize: 11, lineHeight: 16 },
+  });
+}
+
+function useScreenTheme() {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  return { colors, styles };
+}

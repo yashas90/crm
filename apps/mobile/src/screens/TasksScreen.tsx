@@ -5,6 +5,7 @@ import { type Task, useMyOpenTasks } from "@/hooks/use-tasks";
 import { useRefreshOnFocus } from "@/hooks/useRefreshOnFocus";
 import { FLAT_LIST_PERF } from "@/lib/flatList";
 import type { LeadsStackParamList, MainTabParamList } from "@/navigation/types";
+import { useTheme } from "@/providers/theme-provider";
 import { colors, spacing, typography } from "@/theme";
 import { TAB_BAR_HEIGHT } from "@/theme/layout";
 import { screenStyles } from "@/theme/screen";
@@ -12,7 +13,7 @@ import { Ionicons } from "@expo/vector-icons";
 import type { BottomTabScreenProps } from "@react-navigation/bottom-tabs";
 import { CommonActions, type CompositeScreenProps } from "@react-navigation/native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
-import { memo, useState } from "react";
+import { memo, useMemo, useState } from "react";
 import { FlatList, Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -28,6 +29,8 @@ const TaskListRow = memo(function TaskListRow({
   task: Task;
   onPress: () => void;
 }) {
+  const { colors, styles } = useScreenTheme();
+
   const overdue = isTaskOverdue(task);
 
   return (
@@ -56,6 +59,8 @@ const TaskListRow = memo(function TaskListRow({
 });
 
 export function TasksScreen({ navigation }: Props) {
+  const { colors, styles } = useScreenTheme();
+
   const insets = useSafeAreaInsets();
   const { data, isLoading, isError, error, refetch, isRefetching } = useMyOpenTasks();
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
@@ -139,40 +144,48 @@ export function TasksScreen({ navigation }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.background },
-  header: {
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.lg,
-    paddingBottom: spacing.md,
-    borderBottomWidth: 2,
-    borderBottomColor: colors.border,
-    backgroundColor: colors.sticky,
-  },
-  headerTitle: { ...typography.heading, color: colors.text, fontSize: 22 },
-  headerSubtitle: { color: colors.textMuted, fontSize: 13, marginTop: 4, fontWeight: "600" },
-  list: { padding: spacing.md, gap: spacing.sm },
-  rowOverdue: {
-    borderColor: colors.danger,
-    backgroundColor: "rgba(255, 107, 107, 0.12)",
-  },
-  rowBody: { flex: 1 },
-  rowTitle: { color: colors.text, fontSize: 15, fontWeight: "700" },
-  rowMeta: {
-    color: colors.textMuted,
-    fontSize: 12,
-    marginTop: 4,
-    textTransform: "capitalize",
-  },
-  rowLead: { color: colors.primary, fontSize: 12, marginTop: 4, fontWeight: "600" },
-  overdueText: { color: colors.danger },
-  empty: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    padding: spacing.xl,
-    gap: spacing.sm,
-  },
-  emptyTitle: { color: colors.text, fontSize: 18, fontWeight: "800", textTransform: "uppercase" },
-  emptyText: { color: colors.textMuted, fontSize: 14, textAlign: "center" },
-});
+function createStyles(colors: { [key: string]: string }) {
+  return StyleSheet.create({
+    container: { flex: 1, backgroundColor: colors.background },
+    header: {
+      paddingHorizontal: spacing.lg,
+      paddingTop: spacing.lg,
+      paddingBottom: spacing.md,
+      borderBottomWidth: 2,
+      borderBottomColor: colors.border,
+      backgroundColor: colors.sticky,
+    },
+    headerTitle: { ...typography.heading, color: colors.text, fontSize: 22 },
+    headerSubtitle: { color: colors.textMuted, fontSize: 13, marginTop: 4, fontWeight: "600" },
+    list: { padding: spacing.md, gap: spacing.sm },
+    rowOverdue: {
+      borderColor: colors.danger,
+      backgroundColor: "rgba(255, 107, 107, 0.12)",
+    },
+    rowBody: { flex: 1 },
+    rowTitle: { color: colors.text, fontSize: 15, fontWeight: "700" },
+    rowMeta: {
+      color: colors.textMuted,
+      fontSize: 12,
+      marginTop: 4,
+      textTransform: "capitalize",
+    },
+    rowLead: { color: colors.primary, fontSize: 12, marginTop: 4, fontWeight: "600" },
+    overdueText: { color: colors.danger },
+    empty: {
+      flex: 1,
+      alignItems: "center",
+      justifyContent: "center",
+      padding: spacing.xl,
+      gap: spacing.sm,
+    },
+    emptyTitle: { color: colors.text, fontSize: 18, fontWeight: "800", textTransform: "uppercase" },
+    emptyText: { color: colors.textMuted, fontSize: 14, textAlign: "center" },
+  });
+}
+
+function useScreenTheme() {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  return { colors, styles };
+}

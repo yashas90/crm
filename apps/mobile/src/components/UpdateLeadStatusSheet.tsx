@@ -1,9 +1,10 @@
 import { FollowUpQuickPicker } from "@/components/FollowUpQuickPicker";
 import type { OrgUser } from "@/hooks/use-users";
 import { MOBILE_LEAD_STATUS_OPTIONS, formatLeadStatusLabel } from "@/lib/lead-status-options";
+import { useTheme } from "@/providers/theme-provider";
 import { colors, radii, shadows, spacing } from "@/theme";
 import type { LeadStatus } from "@propninja/types/enums";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -64,6 +65,8 @@ export function UpdateLeadStatusSheet({
   assigneeLabel = "Assign to",
   isSaving = false,
 }: UpdateLeadStatusSheetProps) {
+  const { colors, styles } = useScreenTheme();
+
   const [selectedLabel, setSelectedLabel] = useState<string | null>(null);
   const [notes, setNotes] = useState("");
   const [assigneeId, setAssigneeId] = useState<string | null>(null);
@@ -273,136 +276,144 @@ export function UpdateLeadStatusSheet({
   );
 }
 
-const styles = StyleSheet.create({
-  overlay: {
-    flex: 1,
-    justifyContent: "flex-end",
-    backgroundColor: "rgba(0,0,0,0.45)",
-  },
-  sheetSafe: { maxHeight: "92%" },
-  sheet: {
-    backgroundColor: colors.card,
-    borderTopLeftRadius: radii.lg,
-    borderTopRightRadius: radii.lg,
-    maxHeight: "100%",
-    ...shadows.neu,
-  },
-  content: { padding: spacing.lg, gap: spacing.sm, paddingBottom: spacing.xl },
-  title: {
-    color: colors.text,
-    fontSize: 22,
-    fontWeight: "800",
-    textTransform: "capitalize",
-  },
-  subtitle: {
-    color: colors.textMuted,
-    fontSize: 14,
-    lineHeight: 20,
-    marginBottom: spacing.xs,
-  },
-  previousBanner: {
-    backgroundColor: "#1e293b",
-    borderRadius: radii.md,
-    paddingVertical: 12,
-    paddingHorizontal: spacing.md,
-    marginVertical: spacing.xs,
-  },
-  previousBannerText: {
-    color: "#94a3b8",
-    fontSize: 14,
-    textAlign: "center",
-  },
-  sectionLabel: {
-    color: colors.text,
-    fontSize: 13,
-    fontWeight: "700",
-    marginTop: spacing.sm,
-    textTransform: "capitalize",
-  },
-  chipGrid: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 8,
-    marginTop: 4,
-  },
-  chip: {
-    borderWidth: 1.5,
-    borderColor: colors.border,
-    borderRadius: radii.pill,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    backgroundColor: colors.background,
-  },
-  chipActive: {
-    backgroundColor: colors.primary,
-    borderColor: colors.primary,
-  },
-  chipText: {
-    color: colors.text,
-    fontSize: 13,
-    fontWeight: "600",
-  },
-  chipTextActive: { color: "#fff" },
-  assignSelect: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radii.md,
-    paddingHorizontal: spacing.md,
-    paddingVertical: 12,
-    backgroundColor: colors.background,
-  },
-  assignSelectText: { color: colors.text, fontSize: 15, fontWeight: "600" },
-  assignChevron: { color: colors.textMuted, fontSize: 12 },
-  assignList: {
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radii.md,
-    overflow: "hidden",
-    marginTop: 4,
-  },
-  assignOption: {
-    paddingHorizontal: spacing.md,
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-  },
-  assignOptionActive: { backgroundColor: `${colors.primary}15` },
-  assignOptionText: { color: colors.text, fontSize: 14 },
-  assignOptionTextActive: { color: colors.primary, fontWeight: "700" },
-  notesInput: {
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radii.md,
-    paddingHorizontal: spacing.md,
-    paddingVertical: 12,
-    minHeight: 96,
-    color: colors.text,
-    fontSize: 15,
-    backgroundColor: colors.background,
-  },
-  actions: {
-    flexDirection: "row",
-    gap: spacing.sm,
-    marginTop: spacing.lg,
-  },
-  cancelButton: {
-    flex: 1,
-    backgroundColor: "#1e293b",
-    borderRadius: radii.pill,
-    paddingVertical: 14,
-    alignItems: "center",
-  },
-  cancelButtonText: { color: "#fff", fontWeight: "700", fontSize: 15 },
-  saveButton: {
-    flex: 1,
-    backgroundColor: colors.primary,
-    borderRadius: radii.pill,
-    paddingVertical: 14,
-    alignItems: "center",
-  },
-  saveButtonDisabled: { opacity: 0.5 },
-  saveButtonText: { color: "#fff", fontWeight: "700", fontSize: 15 },
-});
+function createStyles(colors: { [key: string]: string }) {
+  return StyleSheet.create({
+    overlay: {
+      flex: 1,
+      justifyContent: "flex-end",
+      backgroundColor: "rgba(0,0,0,0.45)",
+    },
+    sheetSafe: { maxHeight: "92%" },
+    sheet: {
+      backgroundColor: colors.card,
+      borderTopLeftRadius: radii.lg,
+      borderTopRightRadius: radii.lg,
+      maxHeight: "100%",
+      ...shadows.neu,
+    },
+    content: { padding: spacing.lg, gap: spacing.sm, paddingBottom: spacing.xl },
+    title: {
+      color: colors.text,
+      fontSize: 22,
+      fontWeight: "800",
+      textTransform: "capitalize",
+    },
+    subtitle: {
+      color: colors.textMuted,
+      fontSize: 14,
+      lineHeight: 20,
+      marginBottom: spacing.xs,
+    },
+    previousBanner: {
+      backgroundColor: "#1e293b",
+      borderRadius: radii.md,
+      paddingVertical: 12,
+      paddingHorizontal: spacing.md,
+      marginVertical: spacing.xs,
+    },
+    previousBannerText: {
+      color: "#94a3b8",
+      fontSize: 14,
+      textAlign: "center",
+    },
+    sectionLabel: {
+      color: colors.text,
+      fontSize: 13,
+      fontWeight: "700",
+      marginTop: spacing.sm,
+      textTransform: "capitalize",
+    },
+    chipGrid: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      gap: 8,
+      marginTop: 4,
+    },
+    chip: {
+      borderWidth: 1.5,
+      borderColor: colors.border,
+      borderRadius: radii.pill,
+      paddingHorizontal: 14,
+      paddingVertical: 10,
+      backgroundColor: colors.background,
+    },
+    chipActive: {
+      backgroundColor: colors.primary,
+      borderColor: colors.primary,
+    },
+    chipText: {
+      color: colors.text,
+      fontSize: 13,
+      fontWeight: "600",
+    },
+    chipTextActive: { color: "#fff" },
+    assignSelect: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: radii.md,
+      paddingHorizontal: spacing.md,
+      paddingVertical: 12,
+      backgroundColor: colors.background,
+    },
+    assignSelectText: { color: colors.text, fontSize: 15, fontWeight: "600" },
+    assignChevron: { color: colors.textMuted, fontSize: 12 },
+    assignList: {
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: radii.md,
+      overflow: "hidden",
+      marginTop: 4,
+    },
+    assignOption: {
+      paddingHorizontal: spacing.md,
+      paddingVertical: 12,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.border,
+    },
+    assignOptionActive: { backgroundColor: `${colors.primary}15` },
+    assignOptionText: { color: colors.text, fontSize: 14 },
+    assignOptionTextActive: { color: colors.primary, fontWeight: "700" },
+    notesInput: {
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: radii.md,
+      paddingHorizontal: spacing.md,
+      paddingVertical: 12,
+      minHeight: 96,
+      color: colors.text,
+      fontSize: 15,
+      backgroundColor: colors.background,
+    },
+    actions: {
+      flexDirection: "row",
+      gap: spacing.sm,
+      marginTop: spacing.lg,
+    },
+    cancelButton: {
+      flex: 1,
+      backgroundColor: "#1e293b",
+      borderRadius: radii.pill,
+      paddingVertical: 14,
+      alignItems: "center",
+    },
+    cancelButtonText: { color: "#fff", fontWeight: "700", fontSize: 15 },
+    saveButton: {
+      flex: 1,
+      backgroundColor: colors.primary,
+      borderRadius: radii.pill,
+      paddingVertical: 14,
+      alignItems: "center",
+    },
+    saveButtonDisabled: { opacity: 0.5 },
+    saveButtonText: { color: "#fff", fontWeight: "700", fontSize: 15 },
+  });
+}
+
+function useScreenTheme() {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  return { colors, styles };
+}

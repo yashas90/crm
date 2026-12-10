@@ -10,6 +10,7 @@ import { ApiRequestError, apiPost } from "@/lib/apiClient";
 import { dialLeadPhone } from "@/lib/leadDialPhone";
 import { openLeadWhatsApp } from "@/lib/leadDialPhone";
 import { enqueueVisitPayload } from "@/lib/siteVisitOfflineQueue";
+import { useTheme } from "@/providers/theme-provider";
 import { colors, spacing } from "@/theme";
 import {
   FEEDBACK_QUESTIONS,
@@ -59,6 +60,8 @@ export function VisitLiveSheet({
   onClose: () => void;
   onChanged: () => void;
 }) {
+  const { styles } = useScreenTheme();
+
   const [step, setStep] = useState<Step>("checkin");
   const [busy, setBusy] = useState(false);
   const [outside, setOutside] = useState<string | null>(null);
@@ -481,41 +484,49 @@ export function VisitLiveSheet({
   );
 }
 
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.background },
-  body: { padding: spacing.md, gap: 8 },
-  title: { fontSize: 20, fontWeight: "800", color: colors.text },
-  meta: { color: colors.textMuted },
-  warn: { color: "#b45309" },
-  row: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  block: { gap: 8, marginTop: 8 },
-  question: { gap: 6 },
-  prompt: { fontWeight: "700", color: colors.text },
-  primary: { backgroundColor: colors.primary, borderRadius: 8, padding: 12 },
-  primaryText: { color: "#fff", fontWeight: "800", textAlign: "center" },
-  secondary: { borderWidth: 1, borderColor: colors.border, borderRadius: 8, padding: 10 },
-  disabled: { opacity: 0.5 },
-  chip: {
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 16,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-  },
-  chipOn: { backgroundColor: "#dbeafe" },
-  input: {
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 8,
-    padding: 8,
-    color: colors.text,
-  },
-  notes: {
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 8,
-    minHeight: 80,
-    padding: 8,
-    color: colors.text,
-  },
-});
+function createStyles(colors: { [key: string]: string }) {
+  return StyleSheet.create({
+    safe: { flex: 1, backgroundColor: colors.background },
+    body: { padding: spacing.md, gap: 8 },
+    title: { fontSize: 20, fontWeight: "800", color: colors.text },
+    meta: { color: colors.textMuted },
+    warn: { color: "#b45309" },
+    row: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+    block: { gap: 8, marginTop: 8 },
+    question: { gap: 6 },
+    prompt: { fontWeight: "700", color: colors.text },
+    primary: { backgroundColor: colors.primary, borderRadius: 8, padding: 12 },
+    primaryText: { color: "#fff", fontWeight: "800", textAlign: "center" },
+    secondary: { borderWidth: 1, borderColor: colors.border, borderRadius: 8, padding: 10 },
+    disabled: { opacity: 0.5 },
+    chip: {
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: 16,
+      paddingHorizontal: 8,
+      paddingVertical: 4,
+    },
+    chipOn: { backgroundColor: "#dbeafe" },
+    input: {
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: 8,
+      padding: 8,
+      color: colors.text,
+    },
+    notes: {
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: 8,
+      minHeight: 80,
+      padding: 8,
+      color: colors.text,
+    },
+  });
+}
+
+function useScreenTheme() {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  return { colors, styles };
+}

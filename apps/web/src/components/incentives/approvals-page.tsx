@@ -1,6 +1,7 @@
 "use client";
 
 import { QuarterlyDisbursement } from "@/components/incentives/quarterly-disbursement";
+import { PageHeader, PagePanel } from "@/components/layout/page-header";
 import {
   type AppraisalApproval,
   type ApprovalFilters,
@@ -157,14 +158,16 @@ export function ApprovalsPageContent() {
 
   return (
     <div className="space-y-4">
-      <div>
-        <h1 className="text-xl font-semibold">Approvals</h1>
-        <p className="max-w-3xl text-sm text-slate-500">
-          Only an admin can approve incentives and appraisals. Amounts use Indian rupee grouping.
+      <PageHeader
+        title="Approvals"
+        description="Only an admin can approve incentives and appraisals. Amounts use Indian rupee grouping."
+      />
+      <PagePanel title="What approval does">
+        <p className="max-w-3xl text-sm text-muted-foreground">
           Disbursement stays a record. It does not transfer money. An appraisal approval does not
           change salary.
         </p>
-      </div>
+      </PagePanel>
 
       <div className="grid gap-3 md:grid-cols-4">
         <SummaryCard
@@ -213,111 +216,115 @@ export function ApprovalsPageContent() {
         />
       </div>
 
-      <div className="flex gap-2">
-        <Button
-          type="button"
-          variant={tab === "incentives" ? "default" : "outline"}
-          onClick={() => {
-            setTab("incentives");
-            setStatus("pending_admin_approval");
-          }}
-        >
-          Incentives
-          {pendingIncentiveCount > 0 ? ` (${pendingIncentiveCount})` : ""}
-        </Button>
-        <Button
-          type="button"
-          variant={tab === "appraisals" ? "default" : "outline"}
-          onClick={() => {
-            setTab("appraisals");
-            setStatus("pending_admin_approval");
-          }}
-        >
-          Appraisals
-          {pendingAppraisalCount > 0 ? ` (${pendingAppraisalCount})` : ""}
-        </Button>
-      </div>
-
-      <div className="flex flex-wrap gap-2">
-        {(tab === "incentives" ? INCENTIVE_TABS : APPRAISAL_TABS).map((item) => (
-          <button
-            key={item.status}
-            type="button"
-            className={`rounded-full border px-3 py-1 text-sm ${status === item.status ? "bg-slate-900 text-white" : ""}`}
-            onClick={() => setStatus(item.status)}
-          >
-            {item.label}
-            {item.status === "pending_admin_approval"
-              ? ` (${tab === "incentives" ? pendingIncentiveCount : pendingAppraisalCount})`
-              : ""}
-          </button>
-        ))}
-      </div>
-
-      <div className="flex flex-wrap items-end gap-2">
-        <label className="text-sm">
-          Search
-          <input
-            className="mt-1 block h-9 rounded-md border bg-transparent px-2"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder="Employee name"
-          />
-        </label>
-        <label className="text-sm">
-          Grade
-          <select
-            className="mt-1 block h-9 rounded-md border bg-transparent px-2"
-            value={grade}
-            onChange={(event) => setGrade(event.target.value)}
-          >
-            <option value="">All</option>
-            {GRADES.map((item) => (
-              <option key={item} value={item}>
-                {item}
-              </option>
-            ))}
-          </select>
-        </label>
-        {tab === "incentives" ? (
-          <label className="text-sm">
-            Month
-            <select
-              className="mt-1 block h-9 rounded-md border bg-transparent px-2"
-              value={month}
-              onChange={(event) => setMonth(event.target.value)}
+      <PagePanel title="Filters">
+        <div className="space-y-3">
+          <div className="flex gap-2">
+            <Button
+              type="button"
+              variant={tab === "incentives" ? "default" : "outline"}
+              onClick={() => {
+                setTab("incentives");
+                setStatus("pending_admin_approval");
+              }}
             >
-              {months.map((item) => (
-                <option key={item} value={item}>
-                  {item}
-                </option>
-              ))}
-            </select>
-          </label>
-        ) : null}
-        <label className="text-sm">
-          Quarter
-          <select
-            className="mt-1 block h-9 rounded-md border bg-transparent px-2"
-            value={quarter}
-            onChange={(event) => setQuarter(event.target.value)}
-          >
-            {quarters.map((item) => (
-              <option key={item} value={item}>
-                {item}
-              </option>
+              Incentives
+              {pendingIncentiveCount > 0 ? ` (${pendingIncentiveCount})` : ""}
+            </Button>
+            <Button
+              type="button"
+              variant={tab === "appraisals" ? "default" : "outline"}
+              onClick={() => {
+                setTab("appraisals");
+                setStatus("pending_admin_approval");
+              }}
+            >
+              Appraisals
+              {pendingAppraisalCount > 0 ? ` (${pendingAppraisalCount})` : ""}
+            </Button>
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            {(tab === "incentives" ? INCENTIVE_TABS : APPRAISAL_TABS).map((item) => (
+              <button
+                key={item.status}
+                type="button"
+                className={`rounded-full border px-3 py-1 text-sm ${status === item.status ? "bg-slate-900 text-white" : ""}`}
+                onClick={() => setStatus(item.status)}
+              >
+                {item.label}
+                {item.status === "pending_admin_approval"
+                  ? ` (${tab === "incentives" ? pendingIncentiveCount : pendingAppraisalCount})`
+                  : ""}
+              </button>
             ))}
-          </select>
-        </label>
-        <label className="flex items-center gap-2 text-sm">
-          <input
-            type="checkbox"
-            checked={eligibleOnly}
-            onChange={(event) => setEligibleOnly(event.target.checked)}
-          />
-          Eligible only
-        </label>
-      </div>
+          </div>
+
+          <div className="flex flex-wrap items-end gap-2">
+            <label className="text-sm">
+              Search
+              <input
+                className="mt-1 block h-9 rounded-md border bg-transparent px-2"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder="Employee name"
+              />
+            </label>
+            <label className="text-sm">
+              Grade
+              <select
+                className="mt-1 block h-9 rounded-md border bg-transparent px-2"
+                value={grade}
+                onChange={(event) => setGrade(event.target.value)}
+              >
+                <option value="">All</option>
+                {GRADES.map((item) => (
+                  <option key={item} value={item}>
+                    {item}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {tab === "incentives" ? (
+              <label className="text-sm">
+                Month
+                <select
+                  className="mt-1 block h-9 rounded-md border bg-transparent px-2"
+                  value={month}
+                  onChange={(event) => setMonth(event.target.value)}
+                >
+                  {months.map((item) => (
+                    <option key={item} value={item}>
+                      {item}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : null}
+            <label className="text-sm">
+              Quarter
+              <select
+                className="mt-1 block h-9 rounded-md border bg-transparent px-2"
+                value={quarter}
+                onChange={(event) => setQuarter(event.target.value)}
+              >
+                {quarters.map((item) => (
+                  <option key={item} value={item}>
+                    {item}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={eligibleOnly}
+                onChange={(event) => setEligibleOnly(event.target.checked)}
+              />
+              Eligible only
+            </label>
+          </div>
+        </div>
+      </PagePanel>
 
       <div className="flex flex-wrap gap-2">
         {tab === "incentives" ? (
@@ -419,41 +426,43 @@ export function ApprovalsPageContent() {
         </form>
       ) : null}
 
-      {tab === "incentives" ? (
-        <IncentiveTable
-          rows={incentives.data ?? []}
-          error={incentives.isError ? getErrorMessage(incentives.error) : null}
-          openId={openId}
-          onToggle={(id) => setOpenId(openId === id ? null : id)}
-          onApprove={(id) =>
-            void actions.approveIncentive
-              .mutateAsync(id)
-              .then(() => toast.success("Approved"))
-              .catch(onError)
-          }
-          onReject={(id) => {
-            setRejecting({ kind: "incentive", id });
-            setReason("");
-          }}
-        />
-      ) : (
-        <AppraisalTable
-          rows={appraisals.data ?? []}
-          error={appraisals.isError ? getErrorMessage(appraisals.error) : null}
-          openId={openId}
-          onToggle={(id) => setOpenId(openId === id ? null : id)}
-          onApprove={(id) =>
-            void actions.approveAppraisal
-              .mutateAsync(id)
-              .then(() => toast.success("Hike approved"))
-              .catch(onError)
-          }
-          onReject={(id) => {
-            setRejecting({ kind: "appraisal", id });
-            setReason("");
-          }}
-        />
-      )}
+      <PagePanel title={tab === "incentives" ? "Incentive approvals" : "Appraisal approvals"}>
+        {tab === "incentives" ? (
+          <IncentiveTable
+            rows={incentives.data ?? []}
+            error={incentives.isError ? getErrorMessage(incentives.error) : null}
+            openId={openId}
+            onToggle={(id) => setOpenId(openId === id ? null : id)}
+            onApprove={(id) =>
+              void actions.approveIncentive
+                .mutateAsync(id)
+                .then(() => toast.success("Approved"))
+                .catch(onError)
+            }
+            onReject={(id) => {
+              setRejecting({ kind: "incentive", id });
+              setReason("");
+            }}
+          />
+        ) : (
+          <AppraisalTable
+            rows={appraisals.data ?? []}
+            error={appraisals.isError ? getErrorMessage(appraisals.error) : null}
+            openId={openId}
+            onToggle={(id) => setOpenId(openId === id ? null : id)}
+            onApprove={(id) =>
+              void actions.approveAppraisal
+                .mutateAsync(id)
+                .then(() => toast.success("Hike approved"))
+                .catch(onError)
+            }
+            onReject={(id) => {
+              setRejecting({ kind: "appraisal", id });
+              setReason("");
+            }}
+          />
+        )}
+      </PagePanel>
 
       {tab === "incentives" ? <QuarterlyDisbursement quarter={quarter} /> : null}
     </div>

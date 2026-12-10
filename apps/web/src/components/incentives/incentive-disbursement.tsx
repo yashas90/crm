@@ -2,6 +2,7 @@
 
 import { QuarterSwitcher } from "@/components/incentives/quarter-switcher";
 import { QuarterlyDisbursement } from "@/components/incentives/quarterly-disbursement";
+import { PageHeader, PagePanel } from "@/components/layout/page-header";
 import { useSession } from "@/hooks/use-session";
 import { currentQuarterKey } from "@/lib/tcf-form";
 import { useState } from "react";
@@ -17,8 +18,16 @@ export function IncentiveDisbursement() {
 
   return (
     <div className="space-y-4">
-      <QuarterSwitcher quarter={quarter} onChange={setQuarter} />
-      <QuarterlyDisbursement quarter={quarter} />
+      <PageHeader
+        title="Quarterly disbursement"
+        description="Bundles the approved months in the selected quarter. Marking disbursed records that payroll has paid the quarter."
+      />
+      <PagePanel title="Quarter">
+        <QuarterSwitcher quarter={quarter} onChange={setQuarter} />
+      </PagePanel>
+      <PagePanel title="Disbursement register">
+        <QuarterlyDisbursement quarter={quarter} />
+      </PagePanel>
     </div>
   );
 }

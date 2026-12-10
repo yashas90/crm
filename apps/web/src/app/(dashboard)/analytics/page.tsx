@@ -2,6 +2,7 @@
 
 import { AnalyticsBookedUnits } from "@/components/analytics/analytics-booked-units";
 import { AnalyticsDateFilter } from "@/components/analytics/analytics-date-filter";
+import { PageHeader, PagePanel } from "@/components/layout/page-header";
 import dynamic from "next/dynamic";
 const AnalyticsCharts = dynamic(
   () =>
@@ -44,12 +45,10 @@ export default function AnalyticsPage() {
   if (ready && !canViewReports) {
     return (
       <div className="space-y-6">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">Analytics</h1>
-          <p className="text-muted-foreground">
-            Team performance overview for managers and admins.
-          </p>
-        </div>
+        <PageHeader
+          title="Analytics"
+          description="Team performance overview for managers and admins."
+        />
         <AccessDeniedEmptyState description="Analytics is limited to managers and admins." />
       </div>
     );
@@ -57,65 +56,65 @@ export default function AnalyticsPage() {
 
   return (
     <div className="space-y-8">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">Analytics</h1>
-          <p className="text-muted-foreground">
-            Team performance — {rangeLabel} ({labelFrom} → {labelTo})
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={refresh.isPending || overview.isFetching}
-            onClick={() => {
-              refresh.mutate(
-                { dateFrom, dateTo },
-                {
-                  onSuccess: () => toast.success("Analytics refreshed"),
-                  onError: () => toast.error("Could not refresh analytics"),
-                },
-              );
-            }}
-          >
-            <RefreshCw
-              className={cn(
-                "mr-2 h-4 w-4",
-                (refresh.isPending || overview.isFetching) && "animate-spin",
-              )}
-            />
-            Refresh
-          </Button>
-          <Button type="button" variant="outline" size="sm" asChild>
-            <Link href="/reports">
-              <BarChart3 className="mr-2 h-4 w-4" />
-              Reports
-            </Link>
-          </Button>
-          <Button type="button" variant="outline" size="sm" asChild>
-            <Link href="/reports/team">
-              <Users className="mr-2 h-4 w-4" />
-              Team
-            </Link>
-          </Button>
-          <Button type="button" variant="outline" size="sm" asChild>
-            <Link href="/reports/revenue">
-              <LineChart className="mr-2 h-4 w-4" />
-              Revenue
-            </Link>
-          </Button>
-          <Button type="button" variant="outline" size="sm" asChild>
-            <Link href="/bookings">
-              <BookMarked className="mr-2 h-4 w-4" />
-              Bookings
-            </Link>
-          </Button>
-        </div>
-      </div>
+      <PageHeader
+        title="Analytics"
+        description={`Team performance — ${rangeLabel} (${labelFrom} → ${labelTo})`}
+        actions={
+          <>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={refresh.isPending || overview.isFetching}
+              onClick={() => {
+                refresh.mutate(
+                  { dateFrom, dateTo },
+                  {
+                    onSuccess: () => toast.success("Analytics refreshed"),
+                    onError: () => toast.error("Could not refresh analytics"),
+                  },
+                );
+              }}
+            >
+              <RefreshCw
+                className={cn(
+                  "mr-2 h-4 w-4",
+                  (refresh.isPending || overview.isFetching) && "animate-spin",
+                )}
+              />
+              Refresh
+            </Button>
+            <Button type="button" variant="outline" size="sm" asChild>
+              <Link href="/reports">
+                <BarChart3 className="mr-2 h-4 w-4" />
+                Reports
+              </Link>
+            </Button>
+            <Button type="button" variant="outline" size="sm" asChild>
+              <Link href="/reports/team">
+                <Users className="mr-2 h-4 w-4" />
+                Team
+              </Link>
+            </Button>
+            <Button type="button" variant="outline" size="sm" asChild>
+              <Link href="/reports/revenue">
+                <LineChart className="mr-2 h-4 w-4" />
+                Revenue
+              </Link>
+            </Button>
+            <Button type="button" variant="outline" size="sm" asChild>
+              <Link href="/bookings">
+                <BookMarked className="mr-2 h-4 w-4" />
+                Bookings
+              </Link>
+            </Button>
+          </>
+        }
+      />
 
-      <AnalyticsDateFilter value={filters} onChange={setFilters} />
+      <PagePanel title="Date range">
+        <AnalyticsDateFilter value={filters} onChange={setFilters} />
+      </PagePanel>
 
       {overview.isLoading ? (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -144,42 +143,48 @@ export default function AnalyticsPage() {
       ) : !overview.data ? (
         <p className="text-muted-foreground">Unable to load analytics.</p>
       ) : (
-        <>
-          <section className="space-y-4">
-            <h2 className="text-lg font-semibold">Key metrics</h2>
-            <AnalyticsKpiCards kpis={overview.data.kpis} />
-          </section>
+        <PagePanel title="Overview">
+          <div className="space-y-8">
+            <section className="space-y-4">
+              <h2 className="text-lg font-semibold">Key metrics</h2>
+              <AnalyticsKpiCards kpis={overview.data.kpis} />
+            </section>
 
-          <section className="space-y-4">
-            <div className="flex items-center justify-between gap-3">
-              <h2 className="text-lg font-semibold">Bookings in period</h2>
-              <Link href="/bookings" className="text-sm text-primary hover:underline">
-                All bookings →
-              </Link>
-            </div>
-            <AnalyticsBookedUnits dateFrom={dateFrom} dateTo={dateTo} />
-          </section>
+            <section className="space-y-4">
+              <div className="flex items-center justify-between gap-3">
+                <h2 className="text-lg font-semibold">Bookings in period</h2>
+                <Link href="/bookings" className="text-sm text-primary hover:underline">
+                  All bookings →
+                </Link>
+              </div>
+              <AnalyticsBookedUnits dateFrom={dateFrom} dateTo={dateTo} />
+            </section>
 
-          <section className="space-y-4">
-            <h2 className="text-lg font-semibold">Charts</h2>
-            <AnalyticsCharts charts={overview.data.charts} dateFrom={labelFrom} dateTo={labelTo} />
-          </section>
+            <section className="space-y-4">
+              <h2 className="text-lg font-semibold">Charts</h2>
+              <AnalyticsCharts
+                charts={overview.data.charts}
+                dateFrom={labelFrom}
+                dateTo={labelTo}
+              />
+            </section>
 
-          <section className="space-y-4">
-            <h2 className="text-lg font-semibold">Team leaderboard</h2>
-            <AnalyticsLeaderboard rows={overview.data.leaderboard} />
-          </section>
+            <section className="space-y-4">
+              <h2 className="text-lg font-semibold">Team leaderboard</h2>
+              <AnalyticsLeaderboard rows={overview.data.leaderboard} />
+            </section>
 
-          <section className="space-y-4">
-            <h2 className="text-lg font-semibold">Lead health</h2>
-            <AnalyticsHealth
-              health={overview.data.health}
-              onAssignComplete={() =>
-                queryClient.invalidateQueries({ queryKey: ["analytics", "overview"] })
-              }
-            />
-          </section>
-        </>
+            <section className="space-y-4">
+              <h2 className="text-lg font-semibold">Lead health</h2>
+              <AnalyticsHealth
+                health={overview.data.health}
+                onAssignComplete={() =>
+                  queryClient.invalidateQueries({ queryKey: ["analytics", "overview"] })
+                }
+              />
+            </section>
+          </div>
+        </PagePanel>
       )}
     </div>
   );

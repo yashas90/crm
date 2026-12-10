@@ -3,6 +3,7 @@
 import { AccessDeniedEmptyState } from "@/components/common/access-denied-empty-state";
 import { EmptyState } from "@/components/common/empty-state";
 import { QuickFilterTabs } from "@/components/common/quick-filter-tabs";
+import { PageHeader, PagePanel } from "@/components/layout/page-header";
 import { UserCreateDialog } from "@/components/users/user-create-dialog";
 import { UserDeleteDialog } from "@/components/users/user-delete-dialog";
 import { UserEditDialog } from "@/components/users/user-edit-dialog";
@@ -108,12 +109,10 @@ export default function UsersPage() {
   if (ready && !canViewUsers) {
     return (
       <div className="space-y-4">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">Manage Users</h1>
-          <p className="text-sm text-muted-foreground">
-            Team members and roles for your organization.
-          </p>
-        </div>
+        <PageHeader
+          title="Manage Users"
+          description="Team members and roles for your organization."
+        />
         <AccessDeniedEmptyState />
       </div>
     );
@@ -121,52 +120,54 @@ export default function UsersPage() {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">Manage Users</h1>
-          <p className="text-sm text-muted-foreground">
-            Team members and roles for your organization.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {listEnabled ? (
-            <Button
-              type="button"
-              variant="outline"
-              disabled={isExporting}
-              onClick={() => void handleExport()}
-            >
-              <Download className="mr-2 h-4 w-4" />
-              {isExporting ? "Exporting..." : "Export"}
-            </Button>
-          ) : null}
-          {ready && isAdmin ? (
-            <Button type="button" onClick={() => setCreateOpen(true)}>
-              <UserPlus className="mr-2 h-4 w-4" />
-              Add user
-            </Button>
-          ) : null}
-        </div>
-      </div>
-
-      <QuickFilterTabs
-        tabs={STATUS_TABS}
-        value={status}
-        onChange={setStatus}
-        counts={scopeTabCounts}
-        isLoadingCounts={scopeCounts.isLoading && !scopeCounts.data}
-        variant="pill"
-        ariaLabel="User status"
+      <PageHeader
+        title="Manage Users"
+        description="Team members and roles for your organization."
+        actions={
+          <>
+            {listEnabled ? (
+              <Button
+                type="button"
+                variant="outline"
+                disabled={isExporting}
+                onClick={() => void handleExport()}
+              >
+                <Download className="mr-2 h-4 w-4" />
+                {isExporting ? "Exporting..." : "Export"}
+              </Button>
+            ) : null}
+            {ready && isAdmin ? (
+              <Button type="button" onClick={() => setCreateOpen(true)}>
+                <UserPlus className="mr-2 h-4 w-4" />
+                Add user
+              </Button>
+            ) : null}
+          </>
+        }
       />
 
-      <UsersListToolbar
-        searchDraft={searchDraft}
-        onSearchDraftChange={setSearchDraft}
-        onSearchSubmit={handleSearchSubmit}
-        pageSize={pageSize}
-        onPageSizeChange={(size) => setPageSize(size as UsersPageSize)}
-        pageSizeOptions={USERS_PAGE_SIZES}
-      />
+      <PagePanel title="Filters">
+        <div className="space-y-4">
+          <QuickFilterTabs
+            tabs={STATUS_TABS}
+            value={status}
+            onChange={setStatus}
+            counts={scopeTabCounts}
+            isLoadingCounts={scopeCounts.isLoading && !scopeCounts.data}
+            variant="pill"
+            ariaLabel="User status"
+          />
+
+          <UsersListToolbar
+            searchDraft={searchDraft}
+            onSearchDraftChange={setSearchDraft}
+            onSearchSubmit={handleSearchSubmit}
+            pageSize={pageSize}
+            onPageSizeChange={(size) => setPageSize(size as UsersPageSize)}
+            pageSizeOptions={USERS_PAGE_SIZES}
+          />
+        </div>
+      </PagePanel>
 
       <UsersBulkActionsBar
         selectedIds={selectedIds}
@@ -187,22 +188,24 @@ export default function UsersPage() {
           />
         )
       ) : (
-        <UsersTable
-          users={users}
-          isLoading={tableLoading}
-          canUpdate={canUpdateUser}
-          canDelete={canDeleteUser}
-          currentUserId={session?.id}
-          page={page}
-          pageSize={pageSize}
-          total={total}
-          onPageChange={setPage}
-          selectedIds={selectedIds}
-          onSelectionChange={setSelectedIds}
-          onAddUser={isAdmin ? () => setCreateOpen(true) : undefined}
-          onEditUser={canUpdateUser ? (user) => setEditingUser(user) : undefined}
-          onDeleteUser={canDeleteUser ? (user) => setDeletingUser(user) : undefined}
-        />
+        <PagePanel title="Users">
+          <UsersTable
+            users={users}
+            isLoading={tableLoading}
+            canUpdate={canUpdateUser}
+            canDelete={canDeleteUser}
+            currentUserId={session?.id}
+            page={page}
+            pageSize={pageSize}
+            total={total}
+            onPageChange={setPage}
+            selectedIds={selectedIds}
+            onSelectionChange={setSelectedIds}
+            onAddUser={isAdmin ? () => setCreateOpen(true) : undefined}
+            onEditUser={canUpdateUser ? (user) => setEditingUser(user) : undefined}
+            onDeleteUser={canDeleteUser ? (user) => setDeletingUser(user) : undefined}
+          />
+        </PagePanel>
       )}
 
       <UserCreateDialog open={createOpen} onOpenChange={setCreateOpen} />

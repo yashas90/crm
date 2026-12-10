@@ -6,9 +6,10 @@ import {
   registerTrackingDevice,
   startLocationTracking,
 } from "@/lib/locationTracking";
+import { useTheme } from "@/providers/theme-provider";
 import { colors, spacing, typography } from "@/theme";
 import { Ionicons } from "@expo/vector-icons";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { AppState, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -46,6 +47,8 @@ function formatTime(iso: string | null | undefined): string {
 }
 
 export function TrackingStatusScreen() {
+  const { colors, styles } = useScreenTheme();
+
   const [status, setStatus] = useState<MeStatus | null>(null);
   const [perms, setPerms] = useState<{ locationGranted: boolean; callLogGranted: boolean } | null>(
     null,
@@ -219,39 +222,47 @@ export function TrackingStatusScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.background },
-  content: { padding: spacing.lg, gap: spacing.sm },
-  title: { ...typography.heading, color: colors.text },
-  value: { ...typography.h2, marginBottom: spacing.md },
-  ok: { color: colors.success },
-  warn: { color: colors.warning },
-  stale: { color: "#D97706" },
-  staleBadge: {
-    alignSelf: "flex-start",
-    backgroundColor: "#FEF3C7",
-    borderColor: "#F59E0B",
-    borderWidth: 1,
-    borderRadius: 6,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    marginBottom: spacing.md,
-  },
-  staleBadgeText: { ...typography.caption, color: "#B45309", fontWeight: "700" },
-  card: {
-    paddingVertical: spacing.sm,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.border,
-  },
-  label: { ...typography.caption, color: colors.textMuted, marginBottom: 2 },
-  body: { ...typography.body, color: colors.text },
-  warnBox: {
-    flexDirection: "row",
-    gap: spacing.sm,
-    marginTop: spacing.md,
-    padding: spacing.md,
-    backgroundColor: colors.card,
-    borderRadius: 8,
-  },
-  warnTitle: { ...typography.caption, color: colors.warning, marginBottom: 2 },
-});
+function createStyles(colors: { [key: string]: string }) {
+  return StyleSheet.create({
+    safe: { flex: 1, backgroundColor: colors.background },
+    content: { padding: spacing.lg, gap: spacing.sm },
+    title: { ...typography.heading, color: colors.text },
+    value: { ...typography.h2, marginBottom: spacing.md },
+    ok: { color: colors.success },
+    warn: { color: colors.warning },
+    stale: { color: "#D97706" },
+    staleBadge: {
+      alignSelf: "flex-start",
+      backgroundColor: "#FEF3C7",
+      borderColor: "#F59E0B",
+      borderWidth: 1,
+      borderRadius: 6,
+      paddingHorizontal: 10,
+      paddingVertical: 4,
+      marginBottom: spacing.md,
+    },
+    staleBadgeText: { ...typography.caption, color: "#B45309", fontWeight: "700" },
+    card: {
+      paddingVertical: spacing.sm,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: colors.border,
+    },
+    label: { ...typography.caption, color: colors.textMuted, marginBottom: 2 },
+    body: { ...typography.body, color: colors.text },
+    warnBox: {
+      flexDirection: "row",
+      gap: spacing.sm,
+      marginTop: spacing.md,
+      padding: spacing.md,
+      backgroundColor: colors.card,
+      borderRadius: 8,
+    },
+    warnTitle: { ...typography.caption, color: colors.warning, marginBottom: 2 },
+  });
+}
+
+function useScreenTheme() {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  return { colors, styles };
+}

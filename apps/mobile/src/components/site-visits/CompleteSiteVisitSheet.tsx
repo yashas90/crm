@@ -1,8 +1,9 @@
 import { useProjectsList } from "@/hooks/use-projects";
 import { type SiteVisit, formatVisitTime, useUpdateSiteVisit } from "@/hooks/use-site-visits";
 import { FLAT_LIST_PERF } from "@/lib/flatList";
+import { useTheme } from "@/providers/theme-provider";
 import { colors, radii, spacing, typography } from "@/theme";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -35,6 +36,8 @@ export function CompleteSiteVisitSheet({
   onClose,
   onCompleted,
 }: CompleteSiteVisitSheetProps) {
+  const { colors, styles } = useScreenTheme();
+
   const updateVisit = useUpdateSiteVisit();
   const projects = useProjectsList();
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
@@ -158,70 +161,78 @@ export function CompleteSiteVisitSheet({
   );
 }
 
-const styles = StyleSheet.create({
-  overlay: { flex: 1, justifyContent: "flex-end", backgroundColor: "rgba(0,0,0,0.5)" },
-  sheet: {
-    backgroundColor: colors.card,
-    borderTopLeftRadius: radii.lg,
-    borderTopRightRadius: radii.lg,
-    padding: spacing.lg,
-    maxHeight: "80%",
-  },
-  title: { ...typography.subheading, color: colors.text },
-  subtitle: { color: colors.textMuted, fontSize: 13, marginTop: spacing.xs },
-  prompt: {
-    color: colors.text,
-    fontWeight: "600",
-    marginTop: spacing.md,
-    marginBottom: spacing.sm,
-  },
-  loader: { marginVertical: spacing.lg },
-  list: { maxHeight: 240 },
-  projectRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    borderRadius: radii.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    padding: spacing.md,
-    marginBottom: spacing.xs,
-  },
-  projectRowSelected: {
-    borderColor: colors.primary,
-    backgroundColor: `${colors.primary}14`,
-  },
-  projectName: { color: colors.text, fontWeight: "500", flex: 1 },
-  projectNameSelected: { color: colors.primary, fontWeight: "700" },
-  checkmark: { color: colors.primary, fontWeight: "700", fontSize: 16 },
-  errorText: { color: colors.textMuted, fontSize: 14, paddingVertical: spacing.sm },
-  actions: { gap: spacing.sm, marginTop: spacing.md },
-  primaryBtn: {
-    backgroundColor: colors.primary,
-    borderRadius: radii.md,
-    paddingVertical: 14,
-    alignItems: "center",
-  },
-  primaryBtnText: { color: "#fff", fontWeight: "700" },
-  secondaryBtn: {
-    borderRadius: radii.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    paddingVertical: 12,
-    alignItems: "center",
-  },
-  secondaryBtnText: { color: colors.text, fontWeight: "600" },
-  btnDisabled: { opacity: 0.6 },
-  outcomeGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: spacing.sm },
-  outcomeChip: {
-    borderWidth: 1.5,
-    borderColor: colors.border,
-    borderRadius: radii.pill,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    backgroundColor: colors.background,
-  },
-  outcomeChipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
-  outcomeChipText: { color: colors.text, fontSize: 12, fontWeight: "600" },
-  outcomeChipTextActive: { color: "#fff" },
-});
+function createStyles(colors: { [key: string]: string }) {
+  return StyleSheet.create({
+    overlay: { flex: 1, justifyContent: "flex-end", backgroundColor: "rgba(0,0,0,0.5)" },
+    sheet: {
+      backgroundColor: colors.card,
+      borderTopLeftRadius: radii.lg,
+      borderTopRightRadius: radii.lg,
+      padding: spacing.lg,
+      maxHeight: "80%",
+    },
+    title: { ...typography.subheading, color: colors.text },
+    subtitle: { color: colors.textMuted, fontSize: 13, marginTop: spacing.xs },
+    prompt: {
+      color: colors.text,
+      fontWeight: "600",
+      marginTop: spacing.md,
+      marginBottom: spacing.sm,
+    },
+    loader: { marginVertical: spacing.lg },
+    list: { maxHeight: 240 },
+    projectRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      borderRadius: radii.md,
+      borderWidth: 1,
+      borderColor: colors.border,
+      padding: spacing.md,
+      marginBottom: spacing.xs,
+    },
+    projectRowSelected: {
+      borderColor: colors.primary,
+      backgroundColor: `${colors.primary}14`,
+    },
+    projectName: { color: colors.text, fontWeight: "500", flex: 1 },
+    projectNameSelected: { color: colors.primary, fontWeight: "700" },
+    checkmark: { color: colors.primary, fontWeight: "700", fontSize: 16 },
+    errorText: { color: colors.textMuted, fontSize: 14, paddingVertical: spacing.sm },
+    actions: { gap: spacing.sm, marginTop: spacing.md },
+    primaryBtn: {
+      backgroundColor: colors.primary,
+      borderRadius: radii.md,
+      paddingVertical: 14,
+      alignItems: "center",
+    },
+    primaryBtnText: { color: "#fff", fontWeight: "700" },
+    secondaryBtn: {
+      borderRadius: radii.md,
+      borderWidth: 1,
+      borderColor: colors.border,
+      paddingVertical: 12,
+      alignItems: "center",
+    },
+    secondaryBtnText: { color: colors.text, fontWeight: "600" },
+    btnDisabled: { opacity: 0.6 },
+    outcomeGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: spacing.sm },
+    outcomeChip: {
+      borderWidth: 1.5,
+      borderColor: colors.border,
+      borderRadius: radii.pill,
+      paddingHorizontal: 12,
+      paddingVertical: 8,
+      backgroundColor: colors.background,
+    },
+    outcomeChipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
+    outcomeChipText: { color: colors.text, fontSize: 12, fontWeight: "600" },
+    outcomeChipTextActive: { color: "#fff" },
+  });
+}
+
+function useScreenTheme() {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  return { colors, styles };
+}

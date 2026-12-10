@@ -3,11 +3,12 @@ import { type UnitSummary, useProjectsList } from "@/hooks/use-projects";
 import { FLAT_LIST_PERF } from "@/lib/flatList";
 import { projectSelectionLabel } from "@/lib/projectSelection";
 import type { ProfileStackParamList } from "@/navigation/types";
+import { useTheme } from "@/providers/theme-provider";
 import { colors, radii, spacing, typography } from "@/theme";
 import { TAB_BAR_SCROLL_PADDING } from "@/theme/layout";
 import { Ionicons } from "@expo/vector-icons";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
@@ -28,6 +29,8 @@ function summaryLine(summary?: UnitSummary) {
 }
 
 export function ProjectsScreen({ navigation }: Props) {
+  const { colors, styles } = useScreenTheme();
+
   const [draft, setDraft] = useState("");
   const [search, setSearch] = useState("");
   const { data: projects, isLoading, isError, refetch, isRefetching } = useProjectsList(search);
@@ -95,54 +98,62 @@ export function ProjectsScreen({ navigation }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.background,
-    padding: spacing.md,
-  },
-  centered: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: colors.background,
-  },
-  card: {
-    backgroundColor: colors.card,
-    borderRadius: radii.lg,
-    padding: spacing.md,
-    marginBottom: spacing.sm,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  cardPressed: {
-    opacity: 0.9,
-  },
-  cardHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: spacing.xs,
-  },
-  search: {
-    ...typography.body,
-    color: colors.text,
-    backgroundColor: colors.card,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radii.md,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    marginBottom: spacing.md,
-  },
-  projectName: {
-    ...typography.body,
-    color: colors.text,
-    fontWeight: "600",
-    flex: 1,
-  },
-  summary: {
-    ...typography.caption,
-    color: colors.textMuted,
-  },
-});
+function createStyles(colors: { [key: string]: string }) {
+  return StyleSheet.create({
+    container: {
+      flex: 1,
+      backgroundColor: colors.background,
+      padding: spacing.md,
+    },
+    centered: {
+      flex: 1,
+      alignItems: "center",
+      justifyContent: "center",
+      backgroundColor: colors.background,
+    },
+    card: {
+      backgroundColor: colors.card,
+      borderRadius: radii.lg,
+      padding: spacing.md,
+      marginBottom: spacing.sm,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    cardPressed: {
+      opacity: 0.9,
+    },
+    cardHeader: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      marginBottom: spacing.xs,
+    },
+    search: {
+      ...typography.body,
+      color: colors.text,
+      backgroundColor: colors.card,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: radii.md,
+      paddingHorizontal: spacing.md,
+      paddingVertical: spacing.sm,
+      marginBottom: spacing.md,
+    },
+    projectName: {
+      ...typography.body,
+      color: colors.text,
+      fontWeight: "600",
+      flex: 1,
+    },
+    summary: {
+      ...typography.caption,
+      color: colors.textMuted,
+    },
+  });
+}
+
+function useScreenTheme() {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  return { colors, styles };
+}

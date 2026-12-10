@@ -2,7 +2,9 @@
 
 import { AdminDashboardView } from "@/components/dashboard/admin-dashboard-view";
 import { OverviewSectionsSkeleton } from "@/components/dashboard/dashboard-skeletons";
+import { PageHeader } from "@/components/layout/page-header";
 import { useSession } from "@/hooks/use-session";
+import { Button } from "@propninja/ui/button";
 import Link from "next/link";
 import { Suspense } from "react";
 
@@ -21,7 +23,7 @@ export default function CommandCentrePage() {
   if (!ready) return <OverviewSectionsSkeleton />;
   if (role !== "admin" && role !== "manager") {
     return (
-      <p className="text-sm text-slate-600 dark:text-slate-300">
+      <p className="text-sm text-muted-foreground">
         Only an admin or manager can open the command centre.
       </p>
     );
@@ -29,20 +31,15 @@ export default function CommandCentrePage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold">Command centre</h1>
-        <p className="mt-1 max-w-3xl text-sm text-slate-600 dark:text-slate-300">
-          These figures come from the existing dashboard and report sources. Property sale value is
-          not company revenue. Incentive release still waits for an approved disbursement record.
-        </p>
-      </div>
-      <nav className="flex flex-wrap gap-3 text-sm">
-        {SOURCES.map(([href, label]) => (
-          <Link key={href} href={href} className="underline">
-            {label}
-          </Link>
+      <PageHeader
+        title="Command centre"
+        description="These figures come from the existing dashboard and report sources. Property sale value is not company revenue. Incentive release still waits for an approved disbursement record."
+        actions={SOURCES.map(([href, label]) => (
+          <Button key={href} variant="outline" size="sm" asChild>
+            <Link href={href}>{label}</Link>
+          </Button>
         ))}
-      </nav>
+      />
       <Suspense fallback={<OverviewSectionsSkeleton />}>
         <AdminDashboardView enabled />
       </Suspense>

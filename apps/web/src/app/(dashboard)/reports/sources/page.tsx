@@ -1,6 +1,7 @@
 "use client";
 
 import { AccessDeniedEmptyState } from "@/components/common/access-denied-empty-state";
+import { PageHeader, PagePanel } from "@/components/layout/page-header";
 import { ReportFilterBar } from "@/components/reports/report-filter-bar";
 import { SourceMatrixTable } from "@/components/reports/source-matrix-table";
 import { useReportFilters } from "@/hooks/use-report-filters";
@@ -45,56 +46,56 @@ export default function SourcesReportPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">Leads - Source Report</h1>
-          <p className="text-muted-foreground">
-            Lead counts by source and stage ({labelFrom} → {labelTo}). Each cell shows the lead
-            count and how many of those are unique phone numbers.
-          </p>
-        </div>
-        <Button variant="outline" asChild>
-          <Link href="/reports">← Reports</Link>
-        </Button>
-      </div>
-
-      <ReportFilterBar value={filters} onChange={setFilters} />
-
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <Input
-          value={search}
-          onChange={(event) => {
-            setSearch(event.target.value);
-            setPage(1);
-          }}
-          placeholder="Search by source"
-          className="max-w-sm"
-          aria-label="Search by source"
-        />
-        <div className="flex flex-wrap items-center gap-2">
-          <Button onClick={() => void handleExport()} disabled={isExporting || !matrix}>
-            <Download className="mr-2 h-4 w-4" />
-            {isExporting ? "Exporting..." : "Export"}
+      <PageHeader
+        title="Leads - Source Report"
+        description={`Lead counts by source and stage (${labelFrom} → ${labelTo}). Each cell shows the lead count and how many of those are unique phone numbers.`}
+        actions={
+          <Button variant="outline" asChild>
+            <Link href="/reports">← Reports</Link>
           </Button>
-          <label className="flex items-center gap-2 text-sm text-muted-foreground">
-            Show entries
-            <select
-              className="h-10 rounded-md border border-input bg-background px-2 text-sm text-foreground"
-              value={pageSize}
+        }
+      />
+
+      <PagePanel title="Filters">
+        <div className="space-y-4">
+          <ReportFilterBar value={filters} onChange={setFilters} />
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <Input
+              value={search}
               onChange={(event) => {
-                setPageSize(Number(event.target.value) as (typeof PAGE_SIZES)[number]);
+                setSearch(event.target.value);
                 setPage(1);
               }}
-            >
-              {PAGE_SIZES.map((size) => (
-                <option key={size} value={size}>
-                  {size}
-                </option>
-              ))}
-            </select>
-          </label>
+              placeholder="Search by source"
+              className="max-w-sm"
+              aria-label="Search by source"
+            />
+            <div className="flex flex-wrap items-center gap-2">
+              <Button onClick={() => void handleExport()} disabled={isExporting || !matrix}>
+                <Download className="mr-2 h-4 w-4" />
+                {isExporting ? "Exporting..." : "Export"}
+              </Button>
+              <label className="flex items-center gap-2 text-sm text-muted-foreground">
+                Show entries
+                <select
+                  className="h-10 rounded-md border border-input bg-background px-2 text-sm text-foreground"
+                  value={pageSize}
+                  onChange={(event) => {
+                    setPageSize(Number(event.target.value) as (typeof PAGE_SIZES)[number]);
+                    setPage(1);
+                  }}
+                >
+                  {PAGE_SIZES.map((size) => (
+                    <option key={size} value={size}>
+                      {size}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+          </div>
         </div>
-      </div>
+      </PagePanel>
 
       {sourcesReport.isLoading ? (
         <p className="text-muted-foreground">Loading source report...</p>
@@ -107,7 +108,7 @@ export default function SourcesReportPage() {
       ) : !matrix ? (
         <p className="text-muted-foreground">Unable to load source report.</p>
       ) : (
-        <>
+        <PagePanel title="Source matrix">
           {filteredRows.length === 0 ? (
             <p className="text-muted-foreground">
               {search.trim()
@@ -149,7 +150,7 @@ export default function SourcesReportPage() {
               </div>
             </div>
           ) : null}
-        </>
+        </PagePanel>
       )}
     </div>
   );

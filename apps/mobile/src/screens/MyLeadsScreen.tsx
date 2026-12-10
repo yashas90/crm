@@ -1,11 +1,12 @@
 import { apiGet } from "@/lib/apiClient";
 import { dialPhoneNumber, openWhatsAppChat } from "@/lib/phoneActions";
 import type { MyLeadsStackParamList } from "@/navigation/types";
+import { useTheme } from "@/providers/theme-provider";
 import { colors, radii, spacing, typography } from "@/theme";
 import { TAB_BAR_SCROLL_PADDING } from "@/theme/layout";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -39,6 +40,8 @@ const PRIORITY_COLOR: Record<string, string> = {
 export function MyLeadsScreen({
   navigation,
 }: NativeStackScreenProps<MyLeadsStackParamList, "MyLeadsHome">) {
+  const { colors, styles } = useScreenTheme();
+
   const insets = useSafeAreaInsets();
   const [tab, setTab] = useState<(typeof TABS)[number]["id"]>("");
   const [search, setSearch] = useState("");
@@ -141,41 +144,49 @@ export function MyLeadsScreen({
   );
 }
 
-const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.background },
-  title: { ...typography.h2, color: colors.text },
-  name: { ...typography.h3, color: colors.text },
-  code: { fontWeight: "700" },
-  sub: { color: colors.textMuted, fontSize: 13 },
-  card: {
-    backgroundColor: colors.card,
-    borderRadius: radii.lg,
-    padding: spacing.md,
-    marginBottom: spacing.sm,
-    gap: 4,
-  },
-  input: {
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radii.md,
-    color: colors.text,
-    padding: spacing.sm,
-  },
-  row: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  chip: {
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radii.pill,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-  },
-  chipText: { color: colors.text, fontSize: 13 },
-  on: { color: colors.primaryLight, fontWeight: "700" },
-  action: {
-    backgroundColor: colors.cardElevated,
-    borderRadius: radii.sm,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-  },
-  actionText: { color: colors.text, fontWeight: "600" },
-});
+function createStyles(colors: { [key: string]: string }) {
+  return StyleSheet.create({
+    screen: { flex: 1, backgroundColor: colors.background },
+    title: { ...typography.h2, color: colors.text },
+    name: { ...typography.h3, color: colors.text },
+    code: { fontWeight: "700" },
+    sub: { color: colors.textMuted, fontSize: 13 },
+    card: {
+      backgroundColor: colors.card,
+      borderRadius: radii.lg,
+      padding: spacing.md,
+      marginBottom: spacing.sm,
+      gap: 4,
+    },
+    input: {
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: radii.md,
+      color: colors.text,
+      padding: spacing.sm,
+    },
+    row: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+    chip: {
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: radii.pill,
+      paddingHorizontal: 10,
+      paddingVertical: 6,
+    },
+    chipText: { color: colors.text, fontSize: 13 },
+    on: { color: colors.primaryLight, fontWeight: "700" },
+    action: {
+      backgroundColor: colors.cardElevated,
+      borderRadius: radii.sm,
+      paddingHorizontal: 10,
+      paddingVertical: 8,
+    },
+    actionText: { color: colors.text, fontWeight: "600" },
+  });
+}
+
+function useScreenTheme() {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  return { colors, styles };
+}

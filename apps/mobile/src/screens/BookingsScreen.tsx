@@ -9,6 +9,7 @@ import { useIsAdmin, useIsManager } from "@/hooks/use-role";
 import { useRefreshOnFocus } from "@/hooks/useRefreshOnFocus";
 import { FLAT_LIST_PERF } from "@/lib/flatList";
 import type { ProfileStackParamList } from "@/navigation/types";
+import { useTheme } from "@/providers/theme-provider";
 import { colors, radii, spacing, typography } from "@/theme";
 import { TAB_BAR_SCROLL_PADDING } from "@/theme/layout";
 import { formatINR } from "@propninja/types/money";
@@ -44,6 +45,8 @@ function monthKey() {
 }
 
 export function BookingsScreen(_props: Props) {
+  const { colors, styles } = useScreenTheme();
+
   const isAdmin = useIsAdmin();
   const isManager = useIsManager();
   const scope = isAdmin ? "all" : isManager ? "team" : "mine";
@@ -145,6 +148,8 @@ const BookingRow = memo(function BookingRow({
   onPress: () => void;
   onCancel: () => void;
 }) {
+  const { colors, styles } = useScreenTheme();
+
   return (
     <Pressable
       style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}
@@ -185,88 +190,96 @@ const BookingRow = memo(function BookingRow({
   );
 });
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
-  centered: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: colors.background,
-  },
-  searchWrap: {
-    padding: spacing.md,
-    paddingBottom: spacing.sm,
-  },
-  search: {
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radii.md,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    color: colors.text,
-    backgroundColor: colors.card,
-  },
-  notice: {
-    ...typography.caption,
-    color: colors.textMuted,
-    marginBottom: spacing.sm,
-  },
-  empty: {
-    ...typography.body,
-    color: colors.textMuted,
-    textAlign: "center",
-    marginTop: spacing.xl,
-    paddingHorizontal: spacing.md,
-  },
-  card: {
-    marginHorizontal: spacing.md,
-    marginBottom: spacing.sm,
-    padding: spacing.md,
-    borderRadius: radii.lg,
-    backgroundColor: colors.card,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  cardPressed: {
-    opacity: 0.9,
-  },
-  cardHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    marginBottom: spacing.xs,
-  },
-  ref: {
-    ...typography.caption,
-    color: colors.primary,
-    fontWeight: "600",
-    fontFamily: "monospace",
-  },
-  date: {
-    ...typography.caption,
-    color: colors.textMuted,
-  },
-  project: {
-    ...typography.body,
-    color: colors.text,
-    fontWeight: "600",
-  },
-  meta: {
-    ...typography.caption,
-    color: colors.textMuted,
-    marginTop: 2,
-  },
-  lead: {
-    ...typography.caption,
-    color: colors.text,
-    marginTop: spacing.xs,
-  },
-  price: {
-    ...typography.body,
-    color: colors.text,
-    fontWeight: "600",
-    marginTop: spacing.xs,
-  },
-});
+function createStyles(colors: { [key: string]: string }) {
+  return StyleSheet.create({
+    container: {
+      flex: 1,
+      backgroundColor: colors.background,
+    },
+    centered: {
+      flex: 1,
+      alignItems: "center",
+      justifyContent: "center",
+      backgroundColor: colors.background,
+    },
+    searchWrap: {
+      padding: spacing.md,
+      paddingBottom: spacing.sm,
+    },
+    search: {
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: radii.md,
+      paddingHorizontal: spacing.md,
+      paddingVertical: spacing.sm,
+      color: colors.text,
+      backgroundColor: colors.card,
+    },
+    notice: {
+      ...typography.caption,
+      color: colors.textMuted,
+      marginBottom: spacing.sm,
+    },
+    empty: {
+      ...typography.body,
+      color: colors.textMuted,
+      textAlign: "center",
+      marginTop: spacing.xl,
+      paddingHorizontal: spacing.md,
+    },
+    card: {
+      marginHorizontal: spacing.md,
+      marginBottom: spacing.sm,
+      padding: spacing.md,
+      borderRadius: radii.lg,
+      backgroundColor: colors.card,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    cardPressed: {
+      opacity: 0.9,
+    },
+    cardHeader: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      marginBottom: spacing.xs,
+    },
+    ref: {
+      ...typography.caption,
+      color: colors.primary,
+      fontWeight: "600",
+      fontFamily: "monospace",
+    },
+    date: {
+      ...typography.caption,
+      color: colors.textMuted,
+    },
+    project: {
+      ...typography.body,
+      color: colors.text,
+      fontWeight: "600",
+    },
+    meta: {
+      ...typography.caption,
+      color: colors.textMuted,
+      marginTop: 2,
+    },
+    lead: {
+      ...typography.caption,
+      color: colors.text,
+      marginTop: spacing.xs,
+    },
+    price: {
+      ...typography.body,
+      color: colors.text,
+      fontWeight: "600",
+      marginTop: spacing.xs,
+    },
+  });
+}
+
+function useScreenTheme() {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  return { colors, styles };
+}

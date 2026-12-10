@@ -1,6 +1,7 @@
 "use client";
 
 import { EmptyState } from "@/components/common/empty-state";
+import { PageHeader, PagePanel } from "@/components/layout/page-header";
 import { ProjectAmenitiesStep } from "@/components/projects/project-amenities-step";
 import { ProjectBasicDetailsForm } from "@/components/projects/project-basic-details-form";
 import { ProjectBlocksInfoStep } from "@/components/projects/project-blocks-info-step";
@@ -143,22 +144,24 @@ export function ProjectWizard({
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight">{title}</h1>
-        <p className="text-sm text-muted-foreground">
-          {mode === "create"
+      <PageHeader
+        title={title}
+        description={
+          mode === "create"
             ? "Create a new project and fill in details across wizard steps."
-            : "Update project information across wizard steps."}
-        </p>
-      </div>
-
-      <ProjectWizardSteps
-        currentStep={currentStep}
-        hasProjectId={hasProjectId}
-        onStepChange={handleStepChange}
+            : "Update project information across wizard steps."
+        }
       />
 
-      {renderStepContent()}
+      <PagePanel title="Steps">
+        <ProjectWizardSteps
+          currentStep={currentStep}
+          hasProjectId={hasProjectId}
+          onStepChange={handleStepChange}
+        />
+
+        {renderStepContent()}
+      </PagePanel>
     </div>
   );
 }

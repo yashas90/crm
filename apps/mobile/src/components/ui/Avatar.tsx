@@ -1,5 +1,7 @@
 import { CachedImage } from "@/components/ui/CachedImage";
+import { useTheme } from "@/providers/theme-provider";
 import { colors } from "@/theme";
+import { useMemo } from "react";
 import { StyleSheet, Text, View } from "react-native";
 
 const PALETTE = ["#0d9488", "#204060", "#7c3aed", "#db2777", "#ea580c", "#0891b2"] as const;
@@ -20,6 +22,8 @@ type AvatarProps = {
 };
 
 export function Avatar({ name, size = 48, imageUri, authenticatedImage = false }: AvatarProps) {
+  const { styles } = useScreenTheme();
+
   const parts = name.trim().split(/\s+/).filter(Boolean);
   const initials =
     parts.length >= 2 ? `${parts[0][0] ?? ""}${parts[1][0] ?? ""}` : (parts[0]?.slice(0, 2) ?? "?");
@@ -54,13 +58,21 @@ export function Avatar({ name, size = 48, imageUri, authenticatedImage = false }
   );
 }
 
-const styles = StyleSheet.create({
-  avatar: {
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  text: {
-    color: "#fff",
-    fontWeight: "700",
-  },
-});
+function createStyles(colors: { [key: string]: string }) {
+  return StyleSheet.create({
+    avatar: {
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    text: {
+      color: "#fff",
+      fontWeight: "700",
+    },
+  });
+}
+
+function useScreenTheme() {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  return { colors, styles };
+}

@@ -35,6 +35,7 @@ import { buildLeadStatusPatch, isNaLeadStatus } from "@/lib/lead-status-options"
 import { dialLeadPhone } from "@/lib/leadDialPhone";
 import { openPersonalSimSession } from "@/lib/personalSimDial";
 import type { MainTabParamList } from "@/navigation/types";
+import { useTheme } from "@/providers/theme-provider";
 import { colors, radii, shadows, spacing, typography } from "@/theme";
 import { TAB_BAR_SCROLL_PADDING } from "@/theme/layout";
 import { neuCard, neuSticky } from "@/theme/neubrutal";
@@ -99,7 +100,7 @@ function visitLocation(visit: SiteVisit) {
   return visit.project?.name ?? visit.propertyAddress ?? visit.propertyLabel ?? "—";
 }
 
-function visitStatusStyle(status: SiteVisit["status"]) {
+function visitStatusStyle(status: SiteVisit["status"], styles: ReturnType<typeof createStyles>) {
   if (status === "scheduled") {
     return {
       badge: styles.visitBadgeScheduled,
@@ -142,6 +143,8 @@ function TodayVisitsSection({
   onOpenVisit,
   onOpenAllVisits,
 }: TodayVisitsSectionProps) {
+  const { colors, styles } = useScreenTheme();
+
   return (
     <View style={styles.visitsSection}>
       <View style={styles.visitsSectionHeader}>
@@ -166,7 +169,7 @@ function TodayVisitsSection({
         </View>
       ) : (
         visits.map((visit) => {
-          const status = visitStatusStyle(visit.status);
+          const status = visitStatusStyle(visit.status, styles);
           return (
             <Pressable key={visit.id} style={styles.visitCard} onPress={() => onOpenVisit(visit)}>
               <View style={styles.visitCardHeader}>
@@ -211,6 +214,8 @@ function TodayVisitsSection({
 }
 
 export function TodayScreen({ route, navigation }: Props) {
+  const { colors, styles } = useScreenTheme();
+
   const focusQueue = route.params?.focusQueue;
   const { data: currentUser } = useCurrentUser();
   const userName = currentUser?.name?.split(" ")[0] ?? "there";
@@ -424,6 +429,16 @@ export function TodayScreen({ route, navigation }: Props) {
               </View>
             </View>
             <CallingTodayStrip />
+            <TodayVisitsSection
+              visits={visitItems}
+              isLoading={todayVisits.isLoading && !todayVisits.data}
+              isError={todayVisits.isError && !todayVisits.data}
+              onRetry={() => void todayVisits.refetch()}
+              onViewLead={openLeadById}
+              onMarkComplete={handleMarkVisitComplete}
+              onOpenVisit={setVisitDetail}
+              onOpenAllVisits={() => navigation.navigate("VisitsTab")}
+            />
 
             <Text style={[styles.sectionTitle, focusQueue && styles.sectionTitleFocused]}>
               Call queue ({queue.data?.total ?? queueItems.length})
@@ -441,10 +456,9 @@ export function TodayScreen({ route, navigation }: Props) {
                 <Text style={styles.name}>
                   {item.firstName} {item.lastName}
                 </Text>
+                <Text style={styles.phoneLine}>{item.phone ?? "No phone"}</Text>
                 <Text style={styles.subline}>
                   {item.projectName?.trim() || "No project"}
-                  {" · "}
-                  {item.phone ?? "No phone"}
                   {item.city ? ` · ${item.city}` : ""}
                 </Text>
                 <Text
@@ -467,42 +481,30 @@ export function TodayScreen({ route, navigation }: Props) {
           </View>
         )}
         ListFooterComponent={
-          <>
-            <TodayVisitsSection
-              visits={visitItems}
-              isLoading={todayVisits.isLoading && !todayVisits.data}
-              isError={todayVisits.isError && !todayVisits.data}
-              onRetry={() => void todayVisits.refetch()}
-              onViewLead={openLeadById}
-              onMarkComplete={handleMarkVisitComplete}
-              onOpenVisit={setVisitDetail}
-              onOpenAllVisits={() => navigation.navigate("VisitsTab")}
-            />
-            {recentCalls.length > 0 ? (
-              <View style={styles.recentSection}>
-                <Text style={styles.sectionTitle}>Recent calls</Text>
-                {recentCalls.map((call) => (
-                  <View key={call.id} style={styles.recentCard}>
-                    <Text style={styles.recentStatus}>
-                      {call.status === "completed" ? "✓" : "○"} {call.status}
-                    </Text>
-                    <Text style={styles.recentMeta}>
-                      {formatDuration(call.durationSeconds)}
-                      {call.disposition ? ` · ${call.disposition}` : ""}
-                    </Text>
-                    <Text style={styles.recentTime}>
-                      {new Date(call.startedAt).toLocaleTimeString([], {
-                        hour: "2-digit",
-                        minute: "2-digit",
-                      })}
-                    </Text>
-                  </View>
-                ))}
-              </View>
-            ) : (
-              <View style={{ height: 80 }} />
-            )}
-          </>
+          recentCalls.length > 0 ? (
+            <View style={styles.recentSection}>
+              <Text style={styles.sectionTitle}>Recent calls</Text>
+              {recentCalls.map((call) => (
+                <View key={call.id} style={styles.recentCard}>
+                  <Text style={styles.recentStatus}>
+                    {call.status === "completed" ? "✓" : "○"} {call.status}
+                  </Text>
+                  <Text style={styles.recentMeta}>
+                    {formatDuration(call.durationSeconds)}
+                    {call.disposition ? ` · ${call.disposition}` : ""}
+                  </Text>
+                  <Text style={styles.recentTime}>
+                    {new Date(call.startedAt).toLocaleTimeString([], {
+                      hour: "2-digit",
+                      minute: "2-digit",
+                    })}
+                  </Text>
+                </View>
+              ))}
+            </View>
+          ) : (
+            <View style={{ height: 80 }} />
+          )
         }
       />
 
@@ -556,192 +558,201 @@ export function TodayScreen({ route, navigation }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.background },
-  center: {
-    flex: 1,
-    backgroundColor: colors.background,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  listContent: { paddingHorizontal: spacing.md },
-  hero: {
-    marginTop: spacing.md,
-    marginBottom: spacing.lg,
-    padding: spacing.lg,
-    ...neuSticky,
-  },
-  heroGreeting: {
-    ...typography.heading,
-    color: colors.text,
-    fontSize: 24,
-  },
-  heroSub: {
-    ...typography.body,
-    color: colors.textMuted,
-    marginTop: spacing.sm,
-    fontWeight: "500",
-  },
-  chipRow: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm, marginTop: spacing.md },
-  chip: {
-    borderRadius: radii.pill,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    backgroundColor: colors.card,
-    borderWidth: 2,
-    borderColor: colors.border,
-    ...shadows.neuSm,
-  },
-  chipDanger: { backgroundColor: "rgba(255, 107, 107, 0.25)" },
-  chipText: {
-    color: colors.textMuted,
-    fontSize: 11,
-    fontWeight: "700",
-    textTransform: "uppercase",
-  },
-  chipTextDanger: { color: colors.hot },
-  sectionTitle: {
-    ...typography.subheading,
-    color: colors.text,
-    marginBottom: spacing.sm,
-  },
-  sectionTitleFocused: {
-    color: colors.primary,
-  },
-  queueCard: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.sm,
-    padding: spacing.md,
-    marginBottom: spacing.sm,
-    ...neuCard,
-  },
-  queueMain: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.sm,
-    minWidth: 0,
-  },
-  avatar: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: colors.primary,
-    alignItems: "center",
-    justifyContent: "center",
-    borderWidth: 2,
-    borderColor: colors.border,
-  },
-  avatarText: { color: "#fff", fontWeight: "700", fontSize: 14 },
-  queueBody: { flex: 1, minWidth: 0 },
-  name: { color: colors.text, fontSize: 16, fontWeight: "700" },
-  subline: { color: colors.textMuted, fontSize: 13, marginTop: 2 },
-  followUp: { color: colors.textMuted, fontSize: 12, marginTop: 4 },
-  followUpOverdue: { color: colors.danger, fontWeight: "600" },
-  empty: { color: colors.textMuted, textAlign: "center", marginTop: 24 },
-  recentSection: { marginTop: spacing.lg },
-  recentCard: {
-    padding: spacing.sm,
-    marginBottom: spacing.sm,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.sm,
-    ...neuCard,
-  },
-  recentStatus: { color: colors.text, fontSize: 13, fontWeight: "600", width: 90 },
-  recentMeta: { flex: 1, color: colors.textMuted, fontSize: 12, textTransform: "capitalize" },
-  recentTime: { color: colors.textMuted, fontSize: 12 },
-  callLoggedToast: {
-    position: "absolute",
-    alignSelf: "center",
-    backgroundColor: "#166534",
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderRadius: radii.sm,
-    zIndex: 100,
-  },
-  callLoggedToastText: { color: "#ffffff", fontWeight: "600", fontSize: 14 },
-  visitsSection: { marginTop: spacing.lg },
-  visitsSectionHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: spacing.sm,
-  },
-  visitsLink: { color: colors.primary, fontWeight: "700", fontSize: 13 },
-  visitsEmpty: {
-    alignItems: "center",
-    gap: spacing.sm,
-    paddingVertical: spacing.lg,
-    paddingHorizontal: spacing.md,
-    ...neuCard,
-  },
-  visitsEmptyText: { color: colors.textMuted, textAlign: "center", fontSize: 14 },
-  visitsRetryBtn: {
-    marginTop: spacing.xs,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: radii.sm,
-    backgroundColor: colors.primary,
-  },
-  visitsRetryText: { color: "#fff", fontWeight: "600", fontSize: 13 },
-  visitCard: {
-    padding: spacing.md,
-    marginBottom: spacing.sm,
-    ...neuCard,
-  },
-  visitCardHeader: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    gap: spacing.sm,
-  },
-  visitCardBody: { flex: 1, minWidth: 0 },
-  visitLeadName: { color: colors.text, fontSize: 16, fontWeight: "700" },
-  visitMeta: { color: colors.textMuted, fontSize: 13, marginTop: 4 },
-  visitBadge: {
-    borderRadius: radii.pill,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-  },
-  visitBadgeScheduled: { backgroundColor: "#dbeafe" },
-  visitBadgeCompleted: { backgroundColor: "#bbf7d0" },
-  visitBadgeMuted: { backgroundColor: "#f5f5f5" },
-  visitBadgeText: { fontSize: 10, fontWeight: "800", textTransform: "uppercase" },
-  visitBadgeTextScheduled: { color: "#1a3550" },
-  visitBadgeTextCompleted: { color: "#166534" },
-  visitBadgeTextMuted: { color: colors.textMuted },
-  visitActions: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: spacing.sm,
-    marginTop: spacing.md,
-  },
-  visitActionBtn: {
-    borderRadius: radii.sm,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    minWidth: 120,
-    alignItems: "center",
-  },
-  visitCompleteBtn: { backgroundColor: colors.primary },
-  visitCompleteBtnText: { color: "#fff", fontWeight: "700", fontSize: 13 },
-  visitViewBtn: {
-    borderWidth: 2,
-    borderColor: colors.border,
-    backgroundColor: colors.card,
-  },
-  visitViewBtnText: { color: colors.text, fontWeight: "600", fontSize: 13 },
-  autoCallToast: {
-    position: "absolute",
-    left: spacing.md,
-    right: spacing.md,
-    bottom: 100,
-    backgroundColor: colors.primary,
-    borderRadius: radii.md,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    zIndex: 20,
-  },
-  autoCallToastText: { color: "#fff", fontWeight: "700", fontSize: 13, textAlign: "center" },
-});
+function createStyles(colors: { [key: string]: string }) {
+  return StyleSheet.create({
+    container: { flex: 1, backgroundColor: colors.background },
+    center: {
+      flex: 1,
+      backgroundColor: colors.background,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    listContent: { paddingHorizontal: spacing.md },
+    hero: {
+      marginTop: spacing.md,
+      marginBottom: spacing.lg,
+      padding: spacing.lg,
+      ...neuSticky,
+    },
+    heroGreeting: {
+      ...typography.heading,
+      color: colors.text,
+      fontSize: 24,
+    },
+    heroSub: {
+      ...typography.body,
+      color: colors.textMuted,
+      marginTop: spacing.sm,
+      fontWeight: "500",
+    },
+    chipRow: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm, marginTop: spacing.md },
+    chip: {
+      borderRadius: radii.pill,
+      paddingHorizontal: 12,
+      paddingVertical: 6,
+      backgroundColor: colors.card,
+      borderWidth: 2,
+      borderColor: colors.border,
+      ...shadows.neuSm,
+    },
+    chipDanger: { backgroundColor: "rgba(255, 107, 107, 0.25)" },
+    chipText: {
+      color: colors.textMuted,
+      fontSize: 11,
+      fontWeight: "700",
+      textTransform: "uppercase",
+    },
+    chipTextDanger: { color: colors.hot },
+    sectionTitle: {
+      ...typography.subheading,
+      color: colors.text,
+      marginBottom: spacing.sm,
+    },
+    sectionTitleFocused: {
+      color: colors.primary,
+    },
+    queueCard: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: spacing.sm,
+      padding: spacing.md,
+      marginBottom: spacing.sm,
+      ...neuCard,
+    },
+    queueMain: {
+      flex: 1,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: spacing.sm,
+      minWidth: 0,
+    },
+    avatar: {
+      width: 44,
+      height: 44,
+      borderRadius: 22,
+      backgroundColor: colors.primary,
+      alignItems: "center",
+      justifyContent: "center",
+      borderWidth: 2,
+      borderColor: colors.border,
+    },
+    avatarText: { color: "#fff", fontWeight: "700", fontSize: 14 },
+    queueBody: { flex: 1, minWidth: 0 },
+    name: { color: colors.text, fontSize: 16, fontWeight: "700" },
+    phoneLine: { color: colors.text, fontSize: 16, fontWeight: "700", marginTop: 2 },
+    subline: { color: colors.textMuted, fontSize: 13, marginTop: 2 },
+    followUp: { color: colors.textMuted, fontSize: 12, marginTop: 4 },
+    followUpOverdue: { color: colors.danger, fontWeight: "600" },
+    empty: { color: colors.textMuted, textAlign: "center", marginTop: 24 },
+    recentSection: { marginTop: spacing.lg },
+    recentCard: {
+      padding: spacing.sm,
+      marginBottom: spacing.sm,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: spacing.sm,
+      ...neuCard,
+    },
+    recentStatus: { color: colors.text, fontSize: 13, fontWeight: "600", width: 90 },
+    recentMeta: { flex: 1, color: colors.textMuted, fontSize: 12, textTransform: "capitalize" },
+    recentTime: { color: colors.textMuted, fontSize: 12 },
+    callLoggedToast: {
+      position: "absolute",
+      alignSelf: "center",
+      backgroundColor: "#166534",
+      paddingHorizontal: 16,
+      paddingVertical: 10,
+      borderRadius: radii.sm,
+      zIndex: 100,
+    },
+    callLoggedToastText: { color: "#ffffff", fontWeight: "600", fontSize: 14 },
+    visitsSection: { marginTop: spacing.lg },
+    visitsSectionHeader: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      marginBottom: spacing.sm,
+    },
+    visitsLink: { color: colors.primary, fontWeight: "700", fontSize: 13 },
+    visitsEmpty: {
+      alignItems: "center",
+      gap: spacing.sm,
+      paddingVertical: spacing.lg,
+      paddingHorizontal: spacing.md,
+      ...neuCard,
+    },
+    visitsEmptyText: { color: colors.textMuted, textAlign: "center", fontSize: 14 },
+    visitsRetryBtn: {
+      marginTop: spacing.xs,
+      paddingHorizontal: 14,
+      paddingVertical: 8,
+      borderRadius: radii.sm,
+      backgroundColor: colors.primary,
+    },
+    visitsRetryText: { color: "#fff", fontWeight: "600", fontSize: 13 },
+    visitCard: {
+      padding: spacing.md,
+      marginBottom: spacing.sm,
+      ...neuCard,
+    },
+    visitCardHeader: {
+      flexDirection: "row",
+      alignItems: "flex-start",
+      gap: spacing.sm,
+    },
+    visitCardBody: { flex: 1, minWidth: 0 },
+    visitLeadName: { color: colors.text, fontSize: 16, fontWeight: "700" },
+    visitMeta: { color: colors.textMuted, fontSize: 13, marginTop: 4 },
+    visitBadge: {
+      borderRadius: radii.pill,
+      paddingHorizontal: 10,
+      paddingVertical: 4,
+    },
+    visitBadgeScheduled: { backgroundColor: "#dbeafe" },
+    visitBadgeCompleted: { backgroundColor: "#bbf7d0" },
+    visitBadgeMuted: { backgroundColor: "#f5f5f5" },
+    visitBadgeText: { fontSize: 10, fontWeight: "800", textTransform: "uppercase" },
+    visitBadgeTextScheduled: { color: "#1a3550" },
+    visitBadgeTextCompleted: { color: "#166534" },
+    visitBadgeTextMuted: { color: colors.textMuted },
+    visitActions: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      gap: spacing.sm,
+      marginTop: spacing.md,
+    },
+    visitActionBtn: {
+      borderRadius: radii.sm,
+      paddingHorizontal: 14,
+      paddingVertical: 10,
+      minWidth: 120,
+      alignItems: "center",
+    },
+    visitCompleteBtn: { backgroundColor: colors.primary },
+    visitCompleteBtnText: { color: "#fff", fontWeight: "700", fontSize: 13 },
+    visitViewBtn: {
+      borderWidth: 2,
+      borderColor: colors.border,
+      backgroundColor: colors.card,
+    },
+    visitViewBtnText: { color: colors.text, fontWeight: "600", fontSize: 13 },
+    autoCallToast: {
+      position: "absolute",
+      left: spacing.md,
+      right: spacing.md,
+      bottom: 100,
+      backgroundColor: colors.primary,
+      borderRadius: radii.md,
+      paddingHorizontal: spacing.md,
+      paddingVertical: spacing.sm,
+      zIndex: 20,
+    },
+    autoCallToastText: { color: "#fff", fontWeight: "700", fontSize: 13, textAlign: "center" },
+  });
+}
+
+function useScreenTheme() {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  return { colors, styles };
+}

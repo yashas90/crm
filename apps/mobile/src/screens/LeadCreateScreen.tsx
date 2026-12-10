@@ -3,10 +3,11 @@ import { useLogCall } from "@/hooks/use-calls";
 import type { LeadRow } from "@/hooks/use-leads";
 import { ApiRequestError, apiGet, apiPost } from "@/lib/apiClient";
 import type { LeadsStackParamList } from "@/navigation/types";
+import { useTheme } from "@/providers/theme-provider";
 import { colors, radii, spacing, typography } from "@/theme";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -32,6 +33,8 @@ const LEAD_SOURCE_OPTIONS = [
 ] as const;
 
 export function LeadCreateScreen({ navigation, route }: Props) {
+  const { colors, styles } = useScreenTheme();
+
   const queryClient = useQueryClient();
   const logCall = useLogCall();
   const pendingCallLog = route.params?.pendingCallLog;
@@ -263,51 +266,59 @@ export function LeadCreateScreen({ navigation, route }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.background },
-  content: { padding: spacing.md, paddingBottom: spacing.xl },
-  heading: { ...typography.subheading, color: colors.text, marginBottom: spacing.md },
-  field: { marginBottom: spacing.sm },
-  label: { color: colors.textMuted, marginBottom: 4, fontSize: 12, fontWeight: "600" },
-  input: {
-    backgroundColor: colors.card,
-    borderRadius: radii.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    color: colors.text,
-    padding: spacing.sm,
-  },
-  inputWarn: {
-    borderColor: "#f59e0b",
-  },
-  dupWarn: {
-    marginTop: 6,
-    backgroundColor: "rgba(245,158,11,0.1)",
-    borderRadius: radii.sm,
-    borderWidth: 1,
-    borderColor: "rgba(245,158,11,0.35)",
-    padding: spacing.sm,
-  },
-  dupWarnTitle: { color: "#f59e0b", fontSize: 12, fontWeight: "700", marginBottom: 4 },
-  dupWarnRow: { color: colors.textMuted, fontSize: 12, marginTop: 2 },
-  chipRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  chip: {
-    borderRadius: radii.pill,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    backgroundColor: colors.card,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  chipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
-  chipText: { color: colors.textMuted, fontSize: 12, fontWeight: "600" },
-  chipTextActive: { color: "#fff" },
-  button: {
-    backgroundColor: colors.primary,
-    borderRadius: radii.md,
-    paddingVertical: 14,
-    alignItems: "center",
-    marginTop: spacing.md,
-  },
-  buttonText: { color: "#fff", fontWeight: "700" },
-});
+function createStyles(colors: { [key: string]: string }) {
+  return StyleSheet.create({
+    container: { flex: 1, backgroundColor: colors.background },
+    content: { padding: spacing.md, paddingBottom: spacing.xl },
+    heading: { ...typography.subheading, color: colors.text, marginBottom: spacing.md },
+    field: { marginBottom: spacing.sm },
+    label: { color: colors.textMuted, marginBottom: 4, fontSize: 12, fontWeight: "600" },
+    input: {
+      backgroundColor: colors.card,
+      borderRadius: radii.md,
+      borderWidth: 1,
+      borderColor: colors.border,
+      color: colors.text,
+      padding: spacing.sm,
+    },
+    inputWarn: {
+      borderColor: "#f59e0b",
+    },
+    dupWarn: {
+      marginTop: 6,
+      backgroundColor: "rgba(245,158,11,0.1)",
+      borderRadius: radii.sm,
+      borderWidth: 1,
+      borderColor: "rgba(245,158,11,0.35)",
+      padding: spacing.sm,
+    },
+    dupWarnTitle: { color: "#f59e0b", fontSize: 12, fontWeight: "700", marginBottom: 4 },
+    dupWarnRow: { color: colors.textMuted, fontSize: 12, marginTop: 2 },
+    chipRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+    chip: {
+      borderRadius: radii.pill,
+      paddingHorizontal: 12,
+      paddingVertical: 8,
+      backgroundColor: colors.card,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    chipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
+    chipText: { color: colors.textMuted, fontSize: 12, fontWeight: "600" },
+    chipTextActive: { color: "#fff" },
+    button: {
+      backgroundColor: colors.primary,
+      borderRadius: radii.md,
+      paddingVertical: 14,
+      alignItems: "center",
+      marginTop: spacing.md,
+    },
+    buttonText: { color: "#fff", fontWeight: "700" },
+  });
+}
+
+function useScreenTheme() {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  return { colors, styles };
+}

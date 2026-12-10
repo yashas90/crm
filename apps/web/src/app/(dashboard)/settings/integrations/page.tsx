@@ -1,6 +1,7 @@
 "use client";
 
 import { AccessDeniedEmptyState } from "@/components/common/access-denied-empty-state";
+import { PageHeader, PagePanel } from "@/components/layout/page-header";
 import { GoogleCalendarSettingsCard } from "@/components/settings/google-calendar-settings-card";
 import { PropertyPortalsSection } from "@/components/settings/property-portals-section";
 import { Badge } from "@/components/ui/badge";
@@ -46,8 +47,7 @@ export default function IntegrationsSettingsPage() {
     return (
       <div className="space-y-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Integrations</h1>
-          <p className="text-sm text-muted-foreground">Ad platform connection status.</p>
+          <PageHeader title="Integrations" description="Ad platform connection status." />
         </div>
         <AccessDeniedEmptyState />
       </div>
@@ -61,17 +61,11 @@ export default function IntegrationsSettingsPage() {
     <div className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
-          <nav aria-label="Breadcrumb" className="text-sm text-muted-foreground">
-            <Link href="/settings" className="hover:text-foreground hover:underline">
-              Settings
-            </Link>
-            <span className="mx-2 text-muted-foreground/70">/</span>
-            <span className="text-foreground">Integrations</span>
-          </nav>
-          <h1 className="mt-1 text-2xl font-bold tracking-tight">Integrations</h1>
-          <p className="text-sm text-muted-foreground">
-            Ad platform status and property portal webhook configuration.
-          </p>
+          <PageHeader
+            eyebrow="Settings"
+            title="Integrations"
+            description="Ad platform status and property portal webhook configuration."
+          />
         </div>
         <Button
           type="button"
@@ -85,116 +79,128 @@ export default function IntegrationsSettingsPage() {
         </Button>
       </div>
 
-      <PropertyPortalsSection />
+      <PagePanel title="Connections">
+        <div className="space-y-6">
+          <PropertyPortalsSection />
 
-      <GoogleCalendarSettingsCard />
+          <GoogleCalendarSettingsCard />
 
-      {statusQuery.isLoading ? (
-        <p className="text-sm text-muted-foreground">Loading integration status...</p>
-      ) : statusQuery.isError ? (
-        <p className="text-sm text-destructive">Unable to load integration status.</p>
-      ) : (
-        <div className="grid gap-4 lg:grid-cols-2">
-          <Card className="overflow-hidden">
-            <div className="h-1 w-full bg-gradient-to-r from-blue-500 to-blue-600" />
-            <CardHeader className="flex flex-row items-start justify-between gap-3 space-y-0">
-              <div className="space-y-1">
-                <CardTitle className="flex items-center gap-2 text-base">
-                  <Megaphone className="h-4 w-4 text-blue-600" />
-                  Meta Lead Ads
-                </CardTitle>
-                <CardDescription>
-                  Multi-page OAuth + webhook ingest (Facebook / Instagram Lead Ads).
-                </CardDescription>
-              </div>
-              <StatusBadge status={facebook?.status} />
-            </CardHeader>
-            <CardContent className="space-y-2 text-sm">
-              <IntegrationMetaRow
-                label="OAuth"
-                value={facebook?.oauthConnected ? "Connected" : "Not connected — click Manage Meta"}
-              />
-              <IntegrationMetaRow label="Active pages" value={String(facebook?.activePages ?? 0)} />
-              <IntegrationMetaRow label="Active forms" value={String(facebook?.activeForms ?? 0)} />
-              <IntegrationMetaRow
-                label="Leadgen subscribed"
-                value={String(facebook?.leadgenSubscribedPages ?? 0)}
-              />
-              <IntegrationMetaRow
-                label="Verify token"
-                value={
-                  facebook?.verifyTokenConfigured
-                    ? "Set (META_VERIFY_TOKEN)"
-                    : "Missing — set META_VERIFY_TOKEN on Railway"
-                }
-              />
-              <IntegrationMetaRow
-                label="Webhook signature"
-                value={
-                  facebook?.webhookSignatureConfigured
-                    ? "Enabled (META_APP_SECRET set)"
-                    : "Not enabled — set META_APP_SECRET on Railway"
-                }
-              />
-              <p className="pt-2 text-xs text-muted-foreground">
-                No page IDs or page tokens in env. Connect Meta, then Sync Now. Webhook:{" "}
-                <span className="font-mono">POST /api/integrations/meta/webhook</span>
-              </p>
-              <Button asChild size="sm" className="mt-2">
-                <Link href="/settings/meta">
-                  {facebook?.oauthConnected ? "Manage Meta" : "Connect Meta"}
-                </Link>
-              </Button>
-            </CardContent>
-          </Card>
+          {statusQuery.isLoading ? (
+            <p className="text-sm text-muted-foreground">Loading integration status...</p>
+          ) : statusQuery.isError ? (
+            <p className="text-sm text-destructive">Unable to load integration status.</p>
+          ) : (
+            <div className="grid gap-4 lg:grid-cols-2">
+              <Card className="overflow-hidden">
+                <div className="h-1 w-full bg-gradient-to-r from-blue-500 to-blue-600" />
+                <CardHeader className="flex flex-row items-start justify-between gap-3 space-y-0">
+                  <div className="space-y-1">
+                    <CardTitle className="flex items-center gap-2 text-base">
+                      <Megaphone className="h-4 w-4 text-blue-600" />
+                      Meta Lead Ads
+                    </CardTitle>
+                    <CardDescription>
+                      Multi-page OAuth + webhook ingest (Facebook / Instagram Lead Ads).
+                    </CardDescription>
+                  </div>
+                  <StatusBadge status={facebook?.status} />
+                </CardHeader>
+                <CardContent className="space-y-2 text-sm">
+                  <IntegrationMetaRow
+                    label="OAuth"
+                    value={
+                      facebook?.oauthConnected ? "Connected" : "Not connected — click Manage Meta"
+                    }
+                  />
+                  <IntegrationMetaRow
+                    label="Active pages"
+                    value={String(facebook?.activePages ?? 0)}
+                  />
+                  <IntegrationMetaRow
+                    label="Active forms"
+                    value={String(facebook?.activeForms ?? 0)}
+                  />
+                  <IntegrationMetaRow
+                    label="Leadgen subscribed"
+                    value={String(facebook?.leadgenSubscribedPages ?? 0)}
+                  />
+                  <IntegrationMetaRow
+                    label="Verify token"
+                    value={
+                      facebook?.verifyTokenConfigured
+                        ? "Set (META_VERIFY_TOKEN)"
+                        : "Missing — set META_VERIFY_TOKEN on Railway"
+                    }
+                  />
+                  <IntegrationMetaRow
+                    label="Webhook signature"
+                    value={
+                      facebook?.webhookSignatureConfigured
+                        ? "Enabled (META_APP_SECRET set)"
+                        : "Not enabled — set META_APP_SECRET on Railway"
+                    }
+                  />
+                  <p className="pt-2 text-xs text-muted-foreground">
+                    No page IDs or page tokens in env. Connect Meta, then Sync Now. Webhook:{" "}
+                    <span className="font-mono">POST /api/integrations/meta/webhook</span>
+                  </p>
+                  <Button asChild size="sm" className="mt-2">
+                    <Link href="/settings/meta">
+                      {facebook?.oauthConnected ? "Manage Meta" : "Connect Meta"}
+                    </Link>
+                  </Button>
+                </CardContent>
+              </Card>
 
-          <Card className="overflow-hidden">
-            <div className="h-1 w-full bg-gradient-to-r from-emerald-500 to-emerald-600" />
-            <CardHeader className="flex flex-row items-start justify-between gap-3 space-y-0">
-              <div className="space-y-1">
-                <CardTitle className="flex items-center gap-2 text-base">
-                  <Megaphone className="h-4 w-4 text-emerald-600" />
-                  Google Ads
-                </CardTitle>
-                <CardDescription>Scheduled polling of lead form submissions.</CardDescription>
-              </div>
-              <StatusBadge status={status?.googleAds.status} />
-            </CardHeader>
-            <CardContent className="space-y-2 text-sm">
-              <IntegrationMetaRow
-                label="Customer ID"
-                value={status?.googleAds.customerId ?? "Not set in server config"}
-              />
-              <IntegrationMetaRow
-                label="Sync job"
-                value={
-                  status?.googleAds.syncEnabled
-                    ? "Enabled (polling active)"
-                    : status?.googleAds.enabled
-                      ? "Disabled — set GOOGLE_ADS_SYNC_ENABLED=true"
-                      : "Unavailable until credentials are configured"
-                }
-              />
-              <IntegrationMetaRow
-                label="Last sync"
-                value={
-                  status?.googleAds.lastSyncAt
-                    ? new Date(status.googleAds.lastSyncAt).toLocaleString()
-                    : "Not run yet"
-                }
-              />
-              {status?.googleAds.lastSyncError ? (
-                <p className="text-sm text-destructive">
-                  Last error: {status.googleAds.lastSyncError}
-                </p>
-              ) : null}
-              <p className="pt-2 text-xs text-muted-foreground">
-                Requires Google Ads OAuth credentials and developer token on the API server.
-              </p>
-            </CardContent>
-          </Card>
+              <Card className="overflow-hidden">
+                <div className="h-1 w-full bg-gradient-to-r from-emerald-500 to-emerald-600" />
+                <CardHeader className="flex flex-row items-start justify-between gap-3 space-y-0">
+                  <div className="space-y-1">
+                    <CardTitle className="flex items-center gap-2 text-base">
+                      <Megaphone className="h-4 w-4 text-emerald-600" />
+                      Google Ads
+                    </CardTitle>
+                    <CardDescription>Scheduled polling of lead form submissions.</CardDescription>
+                  </div>
+                  <StatusBadge status={status?.googleAds.status} />
+                </CardHeader>
+                <CardContent className="space-y-2 text-sm">
+                  <IntegrationMetaRow
+                    label="Customer ID"
+                    value={status?.googleAds.customerId ?? "Not set in server config"}
+                  />
+                  <IntegrationMetaRow
+                    label="Sync job"
+                    value={
+                      status?.googleAds.syncEnabled
+                        ? "Enabled (polling active)"
+                        : status?.googleAds.enabled
+                          ? "Disabled — set GOOGLE_ADS_SYNC_ENABLED=true"
+                          : "Unavailable until credentials are configured"
+                    }
+                  />
+                  <IntegrationMetaRow
+                    label="Last sync"
+                    value={
+                      status?.googleAds.lastSyncAt
+                        ? new Date(status.googleAds.lastSyncAt).toLocaleString()
+                        : "Not run yet"
+                    }
+                  />
+                  {status?.googleAds.lastSyncError ? (
+                    <p className="text-sm text-destructive">
+                      Last error: {status.googleAds.lastSyncError}
+                    </p>
+                  ) : null}
+                  <p className="pt-2 text-xs text-muted-foreground">
+                    Requires Google Ads OAuth credentials and developer token on the API server.
+                  </p>
+                </CardContent>
+              </Card>
+            </div>
+          )}
         </div>
-      )}
+      </PagePanel>
     </div>
   );
 }

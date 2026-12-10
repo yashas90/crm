@@ -3,9 +3,10 @@ import { type AgentStats, useAgentStats } from "@/hooks/use-agent-stats";
 import { useIsAgent } from "@/hooks/use-role";
 import type { CallDateFilter } from "@/lib/callLogFilters";
 import { buildPerformanceShareText } from "@/lib/performanceShare";
+import { useTheme } from "@/providers/theme-provider";
 import { colors, radii, spacing, typography } from "@/theme";
 import { Ionicons } from "@expo/vector-icons";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { ActivityIndicator, Pressable, Share, StyleSheet, Text, View } from "react-native";
 import { BarChart } from "react-native-gifted-charts";
 
@@ -26,6 +27,8 @@ function StatRow({
   sub?: string;
   onPress?: () => void;
 }) {
+  const { colors, styles } = useScreenTheme();
+
   const content = (
     <View style={styles.statRow}>
       <View style={styles.statRowBody}>
@@ -49,6 +52,8 @@ function StatRow({
 }
 
 function CallsChart({ data }: { data: AgentStats["callsLast7Days"] }) {
+  const { colors, styles } = useScreenTheme();
+
   const barData = data.map((point) => ({
     value: point.count,
     label: point.date.slice(5),
@@ -91,6 +96,8 @@ function PerformanceBody({
   onOpenCallLogs: (dateFilter?: CallDateFilter) => void;
   isAgent: boolean;
 }) {
+  const { colors, styles } = useScreenTheme();
+
   if (tab === "today") {
     const t = stats.today;
     return (
@@ -156,6 +163,8 @@ function PerformanceBody({
 }
 
 export function ProfilePerformanceSection({ onOpenCallLogs }: ProfilePerformanceSectionProps) {
+  const { colors, styles } = useScreenTheme();
+
   const isAgent = useIsAgent();
   const { data, isLoading, isError, refetch, isRefetching } = useAgentStats();
   const [tab, setTab] = useState<TabId>("today");
@@ -217,94 +226,102 @@ export function ProfilePerformanceSection({ onOpenCallLogs }: ProfilePerformance
   );
 }
 
-const styles = StyleSheet.create({
-  section: { marginBottom: spacing.sm },
-  sectionHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: spacing.sm,
-    marginTop: spacing.sm,
-  },
-  sectionTitle: {
-    color: colors.textMuted,
-    fontSize: 12,
-    fontWeight: "700",
-    textTransform: "uppercase",
-    letterSpacing: 0.8,
-  },
-  shareBtn: { paddingHorizontal: spacing.sm, minHeight: 36 },
-  tabs: {
-    flexDirection: "row",
-    gap: spacing.xs,
-    marginBottom: spacing.sm,
-  },
-  tab: {
-    flex: 1,
-    paddingVertical: 10,
-    borderRadius: radii.md,
-    backgroundColor: colors.card,
-    borderWidth: 1,
-    borderColor: colors.border,
-    alignItems: "center",
-  },
-  tabActive: {
-    borderColor: colors.primary,
-    backgroundColor: "rgba(20, 184, 166, 0.12)",
-  },
-  tabText: { color: colors.textMuted, fontWeight: "600", fontSize: 13 },
-  tabTextActive: { color: colors.primary },
-  panel: {
-    backgroundColor: colors.card,
-    borderRadius: radii.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    overflow: "hidden",
-  },
-  statRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.sm,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-  },
-  statRowBody: { flex: 1 },
-  statRowLabel: { color: colors.text, fontSize: 14, fontWeight: "600" },
-  statRowSub: { color: colors.textMuted, fontSize: 11, marginTop: 2 },
-  statRowValue: { color: colors.primary, fontSize: 18, fontWeight: "800" },
-  pressed: { opacity: 0.85 },
-  chartToggle: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 6,
-    padding: spacing.sm,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-  },
-  chartToggleText: { color: colors.primary, fontWeight: "600", fontSize: 13 },
-  chartWrap: {
-    padding: spacing.md,
-    alignItems: "center",
-  },
-  chartTitle: {
-    ...typography.caption,
-    color: colors.textMuted,
-    alignSelf: "flex-start",
-    marginBottom: spacing.sm,
-  },
-  leaderboard: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    gap: spacing.sm,
-    padding: spacing.md,
-    backgroundColor: "rgba(245, 158, 11, 0.08)",
-  },
-  leaderboardText: { flex: 1, color: colors.text, fontSize: 13, lineHeight: 20 },
-  loader: { marginVertical: spacing.lg },
-  errorBox: { padding: spacing.md },
-  errorText: { color: colors.danger, textAlign: "center" },
-  refreshing: { marginTop: spacing.sm },
-});
+function createStyles(colors: { [key: string]: string }) {
+  return StyleSheet.create({
+    section: { marginBottom: spacing.sm },
+    sectionHeader: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      marginBottom: spacing.sm,
+      marginTop: spacing.sm,
+    },
+    sectionTitle: {
+      color: colors.textMuted,
+      fontSize: 12,
+      fontWeight: "700",
+      textTransform: "uppercase",
+      letterSpacing: 0.8,
+    },
+    shareBtn: { paddingHorizontal: spacing.sm, minHeight: 36 },
+    tabs: {
+      flexDirection: "row",
+      gap: spacing.xs,
+      marginBottom: spacing.sm,
+    },
+    tab: {
+      flex: 1,
+      paddingVertical: 10,
+      borderRadius: radii.md,
+      backgroundColor: colors.card,
+      borderWidth: 1,
+      borderColor: colors.border,
+      alignItems: "center",
+    },
+    tabActive: {
+      borderColor: colors.primary,
+      backgroundColor: "rgba(20, 184, 166, 0.12)",
+    },
+    tabText: { color: colors.textMuted, fontWeight: "600", fontSize: 13 },
+    tabTextActive: { color: colors.primary },
+    panel: {
+      backgroundColor: colors.card,
+      borderRadius: radii.md,
+      borderWidth: 1,
+      borderColor: colors.border,
+      overflow: "hidden",
+    },
+    statRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: spacing.sm,
+      paddingHorizontal: spacing.md,
+      paddingVertical: spacing.sm,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.border,
+    },
+    statRowBody: { flex: 1 },
+    statRowLabel: { color: colors.text, fontSize: 14, fontWeight: "600" },
+    statRowSub: { color: colors.textMuted, fontSize: 11, marginTop: 2 },
+    statRowValue: { color: colors.primary, fontSize: 18, fontWeight: "800" },
+    pressed: { opacity: 0.85 },
+    chartToggle: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 6,
+      padding: spacing.sm,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.border,
+    },
+    chartToggleText: { color: colors.primary, fontWeight: "600", fontSize: 13 },
+    chartWrap: {
+      padding: spacing.md,
+      alignItems: "center",
+    },
+    chartTitle: {
+      ...typography.caption,
+      color: colors.textMuted,
+      alignSelf: "flex-start",
+      marginBottom: spacing.sm,
+    },
+    leaderboard: {
+      flexDirection: "row",
+      alignItems: "flex-start",
+      gap: spacing.sm,
+      padding: spacing.md,
+      backgroundColor: "rgba(245, 158, 11, 0.08)",
+    },
+    leaderboardText: { flex: 1, color: colors.text, fontSize: 13, lineHeight: 20 },
+    loader: { marginVertical: spacing.lg },
+    errorBox: { padding: spacing.md },
+    errorText: { color: colors.danger, textAlign: "center" },
+    refreshing: { marginTop: spacing.sm },
+  });
+}
+
+function useScreenTheme() {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  return { colors, styles };
+}

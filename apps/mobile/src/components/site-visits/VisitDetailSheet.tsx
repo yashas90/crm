@@ -9,9 +9,10 @@ import {
   visitStatusLabel,
 } from "@/hooks/use-site-visits";
 import { dialLeadPhone } from "@/lib/leadDialPhone";
+import { useTheme } from "@/providers/theme-provider";
 import { colors, radii, spacing, typography } from "@/theme";
 import { Ionicons } from "@expo/vector-icons";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Alert, Linking, Modal, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -23,6 +24,8 @@ type VisitDetailSheetProps = {
 };
 
 export function VisitDetailSheet({ visit, visible, onClose, onCompleted }: VisitDetailSheetProps) {
+  const { colors, styles } = useScreenTheme();
+
   const updateVisit = useUpdateSiteVisit();
   const cancelVisit = useCancelSiteVisit();
   const [rescheduleDate, setRescheduleDate] = useState("");
@@ -197,69 +200,77 @@ export function VisitDetailSheet({ visit, visible, onClose, onCompleted }: Visit
   );
 }
 
-const styles = StyleSheet.create({
-  overlay: { flex: 1, justifyContent: "flex-end", backgroundColor: "rgba(0,0,0,0.5)" },
-  sheet: {
-    backgroundColor: colors.card,
-    borderTopLeftRadius: radii.lg,
-    borderTopRightRadius: radii.lg,
-    padding: spacing.lg,
-    gap: spacing.sm,
-  },
-  title: { ...typography.subheading, color: colors.text },
-  statusBadge: {
-    alignSelf: "flex-start",
-    borderRadius: radii.pill,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    marginTop: 4,
-  },
-  statusBadgeText: { fontSize: 11, fontWeight: "800", textTransform: "capitalize" },
-  subtitle: { color: colors.textMuted, fontSize: 13 },
-  property: { color: colors.text, fontSize: 15, fontWeight: "600" },
-  actionRow: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 8 },
-  actionText: { color: colors.primary, fontWeight: "600" },
-  notes: { color: colors.textMuted, fontSize: 14, marginTop: spacing.sm },
-  sectionLabel: {
-    color: colors.textMuted,
-    fontSize: 12,
-    fontWeight: "700",
-    marginTop: spacing.sm,
-  },
-  input: {
-    backgroundColor: colors.background,
-    borderRadius: radii.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    color: colors.text,
-    padding: spacing.sm,
-    marginTop: spacing.xs,
-  },
-  actions: { gap: spacing.sm, marginTop: spacing.md },
-  primaryBtn: {
-    backgroundColor: colors.primary,
-    borderRadius: radii.md,
-    paddingVertical: 14,
-    alignItems: "center",
-  },
-  primaryBtnText: { color: "#fff", fontWeight: "700" },
-  secondaryBtn: {
-    borderRadius: radii.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    paddingVertical: 12,
-    alignItems: "center",
-  },
-  secondaryBtnText: { color: colors.text, fontWeight: "600" },
-  dangerBtn: {
-    borderRadius: radii.md,
-    borderWidth: 1,
-    borderColor: colors.danger,
-    paddingVertical: 12,
-    alignItems: "center",
-  },
-  dangerBtnText: { color: colors.danger, fontWeight: "700" },
-  reschedule: { marginTop: spacing.sm },
-  close: { alignItems: "center", paddingVertical: spacing.sm },
-  closeText: { color: colors.textMuted },
-});
+function createStyles(colors: { [key: string]: string }) {
+  return StyleSheet.create({
+    overlay: { flex: 1, justifyContent: "flex-end", backgroundColor: "rgba(0,0,0,0.5)" },
+    sheet: {
+      backgroundColor: colors.card,
+      borderTopLeftRadius: radii.lg,
+      borderTopRightRadius: radii.lg,
+      padding: spacing.lg,
+      gap: spacing.sm,
+    },
+    title: { ...typography.subheading, color: colors.text },
+    statusBadge: {
+      alignSelf: "flex-start",
+      borderRadius: radii.pill,
+      paddingHorizontal: 10,
+      paddingVertical: 4,
+      marginTop: 4,
+    },
+    statusBadgeText: { fontSize: 11, fontWeight: "800", textTransform: "capitalize" },
+    subtitle: { color: colors.textMuted, fontSize: 13 },
+    property: { color: colors.text, fontSize: 15, fontWeight: "600" },
+    actionRow: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 8 },
+    actionText: { color: colors.primary, fontWeight: "600" },
+    notes: { color: colors.textMuted, fontSize: 14, marginTop: spacing.sm },
+    sectionLabel: {
+      color: colors.textMuted,
+      fontSize: 12,
+      fontWeight: "700",
+      marginTop: spacing.sm,
+    },
+    input: {
+      backgroundColor: colors.background,
+      borderRadius: radii.md,
+      borderWidth: 1,
+      borderColor: colors.border,
+      color: colors.text,
+      padding: spacing.sm,
+      marginTop: spacing.xs,
+    },
+    actions: { gap: spacing.sm, marginTop: spacing.md },
+    primaryBtn: {
+      backgroundColor: colors.primary,
+      borderRadius: radii.md,
+      paddingVertical: 14,
+      alignItems: "center",
+    },
+    primaryBtnText: { color: "#fff", fontWeight: "700" },
+    secondaryBtn: {
+      borderRadius: radii.md,
+      borderWidth: 1,
+      borderColor: colors.border,
+      paddingVertical: 12,
+      alignItems: "center",
+    },
+    secondaryBtnText: { color: colors.text, fontWeight: "600" },
+    dangerBtn: {
+      borderRadius: radii.md,
+      borderWidth: 1,
+      borderColor: colors.danger,
+      paddingVertical: 12,
+      alignItems: "center",
+    },
+    dangerBtnText: { color: colors.danger, fontWeight: "700" },
+    reschedule: { marginTop: spacing.sm },
+    close: { alignItems: "center", paddingVertical: spacing.sm },
+    closeText: { color: colors.textMuted },
+  });
+}
+
+function useScreenTheme() {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  return { colors, styles };
+}

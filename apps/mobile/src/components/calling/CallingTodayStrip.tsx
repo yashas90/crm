@@ -1,13 +1,17 @@
 import { apiGet } from "@/lib/apiClient";
 import { CALLING_QUEUE_QUERY } from "@/lib/callingQueueList";
 import type { MainTabParamList } from "@/navigation/types";
+import { useTheme } from "@/providers/theme-provider";
 import { colors, radii, spacing } from "@/theme";
 import type { BottomTabNavigationProp } from "@react-navigation/bottom-tabs";
 import { useNavigation } from "@react-navigation/native";
 import { useQuery } from "@tanstack/react-query";
+import { useMemo } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 export function CallingTodayStrip() {
+  const { styles } = useScreenTheme();
+
   const navigation = useNavigation<BottomTabNavigationProp<MainTabParamList>>();
   const calling = useQuery({
     queryKey: ["calling-stats"],
@@ -51,15 +55,23 @@ export function CallingTodayStrip() {
   );
 }
 
-const styles = StyleSheet.create({
-  wrap: { gap: spacing.sm, marginTop: spacing.md },
-  card: {
-    backgroundColor: colors.card,
-    borderRadius: radii.lg,
-    padding: spacing.md,
-    gap: 4,
-  },
-  label: { color: colors.textMuted, fontSize: 12, fontWeight: "700", textTransform: "uppercase" },
-  value: { color: colors.text, fontSize: 18, fontWeight: "700" },
-  meta: { color: colors.textMuted, fontSize: 13 },
-});
+function createStyles(colors: { [key: string]: string }) {
+  return StyleSheet.create({
+    wrap: { gap: spacing.sm, marginTop: spacing.md },
+    card: {
+      backgroundColor: colors.card,
+      borderRadius: radii.lg,
+      padding: spacing.md,
+      gap: 4,
+    },
+    label: { color: colors.textMuted, fontSize: 12, fontWeight: "700", textTransform: "uppercase" },
+    value: { color: colors.text, fontSize: 18, fontWeight: "700" },
+    meta: { color: colors.textMuted, fontSize: 13 },
+  });
+}
+
+function useScreenTheme() {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  return { colors, styles };
+}

@@ -8,6 +8,7 @@ import {
   previewTemplate,
   recordRecentTemplate,
 } from "@/lib/whatsappTemplates";
+import { useTheme } from "@/providers/theme-provider";
 import { colors, radii, spacing, typography } from "@/theme";
 import { Ionicons } from "@expo/vector-icons";
 import { useEffect, useMemo, useState } from "react";
@@ -53,6 +54,8 @@ export function WhatsAppTemplateSheet({
   isLoading,
   onClose,
 }: WhatsAppTemplateSheetProps) {
+  const { colors, styles } = useScreenTheme();
+
   const [recent, setRecent] = useState<RecentTemplateEntry[]>([]);
   const [customMode, setCustomMode] = useState(false);
   const [customText, setCustomText] = useState("");
@@ -223,116 +226,124 @@ export function WhatsAppTemplateSheet({
   );
 }
 
-const styles = StyleSheet.create({
-  backdrop: {
-    flex: 1,
-    backgroundColor: "rgba(0,0,0,0.45)",
-  },
-  sheetWrap: {
-    maxHeight: "78%",
-  },
-  sheet: {
-    backgroundColor: colors.card,
-    borderTopLeftRadius: radii.lg,
-    borderTopRightRadius: radii.lg,
-    paddingHorizontal: spacing.md,
-    paddingBottom: spacing.md,
-  },
-  handle: {
-    alignSelf: "center",
-    width: 40,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: colors.border,
-    marginVertical: spacing.sm,
-  },
-  title: {
-    ...typography.subheading,
-    color: colors.text,
-    marginBottom: spacing.sm,
-  },
-  list: { maxHeight: 480 },
-  section: { marginBottom: spacing.md },
-  sectionLabel: {
-    fontSize: 12,
-    fontWeight: "700",
-    color: colors.textMuted,
-    textTransform: "uppercase",
-    letterSpacing: 0.5,
-    marginBottom: spacing.xs,
-  },
-  card: {
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radii.md,
-    padding: spacing.md,
-    marginBottom: spacing.sm,
-    backgroundColor: colors.background,
-  },
-  cardTitle: {
-    fontSize: 15,
-    fontWeight: "700",
-    color: colors.text,
-    marginBottom: 4,
-  },
-  cardPreview: {
-    fontSize: 13,
-    color: colors.textMuted,
-    lineHeight: 18,
-  },
-  customCard: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    borderWidth: 1,
-    borderColor: colors.primary,
-    borderRadius: radii.md,
-    paddingVertical: 14,
-    marginTop: spacing.xs,
-  },
-  customCardText: {
-    color: colors.primary,
-    fontWeight: "700",
-    fontSize: 15,
-  },
-  emptyText: {
-    color: colors.textMuted,
-    textAlign: "center",
-    marginVertical: spacing.md,
-  },
-  customSection: { gap: spacing.sm },
-  customInput: {
-    minHeight: 120,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radii.md,
-    padding: spacing.md,
-    color: colors.text,
-    fontSize: 15,
-    textAlignVertical: "top",
-    backgroundColor: colors.background,
-  },
-  customActions: {
-    flexDirection: "row",
-    gap: spacing.sm,
-    marginTop: spacing.sm,
-  },
-  primaryBtn: {
-    flex: 1,
-    backgroundColor: "#128C7E",
-    borderRadius: radii.md,
-    paddingVertical: 14,
-    alignItems: "center",
-  },
-  primaryBtnText: { color: "#fff", fontWeight: "700", fontSize: 15 },
-  secondaryBtn: {
-    paddingHorizontal: spacing.md,
-    borderRadius: radii.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    justifyContent: "center",
-  },
-  secondaryBtnText: { color: colors.text, fontWeight: "600" },
-  disabledBtn: { opacity: 0.6 },
-});
+function createStyles(colors: { [key: string]: string }) {
+  return StyleSheet.create({
+    backdrop: {
+      flex: 1,
+      backgroundColor: "rgba(0,0,0,0.45)",
+    },
+    sheetWrap: {
+      maxHeight: "78%",
+    },
+    sheet: {
+      backgroundColor: colors.card,
+      borderTopLeftRadius: radii.lg,
+      borderTopRightRadius: radii.lg,
+      paddingHorizontal: spacing.md,
+      paddingBottom: spacing.md,
+    },
+    handle: {
+      alignSelf: "center",
+      width: 40,
+      height: 4,
+      borderRadius: 2,
+      backgroundColor: colors.border,
+      marginVertical: spacing.sm,
+    },
+    title: {
+      ...typography.subheading,
+      color: colors.text,
+      marginBottom: spacing.sm,
+    },
+    list: { maxHeight: 480 },
+    section: { marginBottom: spacing.md },
+    sectionLabel: {
+      fontSize: 12,
+      fontWeight: "700",
+      color: colors.textMuted,
+      textTransform: "uppercase",
+      letterSpacing: 0.5,
+      marginBottom: spacing.xs,
+    },
+    card: {
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: radii.md,
+      padding: spacing.md,
+      marginBottom: spacing.sm,
+      backgroundColor: colors.background,
+    },
+    cardTitle: {
+      fontSize: 15,
+      fontWeight: "700",
+      color: colors.text,
+      marginBottom: 4,
+    },
+    cardPreview: {
+      fontSize: 13,
+      color: colors.textMuted,
+      lineHeight: 18,
+    },
+    customCard: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 8,
+      borderWidth: 1,
+      borderColor: colors.primary,
+      borderRadius: radii.md,
+      paddingVertical: 14,
+      marginTop: spacing.xs,
+    },
+    customCardText: {
+      color: colors.primary,
+      fontWeight: "700",
+      fontSize: 15,
+    },
+    emptyText: {
+      color: colors.textMuted,
+      textAlign: "center",
+      marginVertical: spacing.md,
+    },
+    customSection: { gap: spacing.sm },
+    customInput: {
+      minHeight: 120,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: radii.md,
+      padding: spacing.md,
+      color: colors.text,
+      fontSize: 15,
+      textAlignVertical: "top",
+      backgroundColor: colors.background,
+    },
+    customActions: {
+      flexDirection: "row",
+      gap: spacing.sm,
+      marginTop: spacing.sm,
+    },
+    primaryBtn: {
+      flex: 1,
+      backgroundColor: "#128C7E",
+      borderRadius: radii.md,
+      paddingVertical: 14,
+      alignItems: "center",
+    },
+    primaryBtnText: { color: "#fff", fontWeight: "700", fontSize: 15 },
+    secondaryBtn: {
+      paddingHorizontal: spacing.md,
+      borderRadius: radii.md,
+      borderWidth: 1,
+      borderColor: colors.border,
+      justifyContent: "center",
+    },
+    secondaryBtnText: { color: colors.text, fontWeight: "600" },
+    disabledBtn: { opacity: 0.6 },
+  });
+}
+
+function useScreenTheme() {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  return { colors, styles };
+}

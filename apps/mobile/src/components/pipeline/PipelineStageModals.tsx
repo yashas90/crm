@@ -1,9 +1,10 @@
 import type { LeadRow } from "@/hooks/use-leads";
 import { TERMINAL_LEAD_STATUSES_REQUIRING_CLOSE_REASON } from "@/lib/lead-status-options";
 import type { PipelineStage } from "@/lib/pipeline";
+import { useTheme } from "@/providers/theme-provider";
 import { colors, radii, spacing } from "@/theme";
 import type { LeadStatus } from "@propninja/types/enums";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 
 const CLOSE_REASON_OPTIONS = [
@@ -37,6 +38,8 @@ export function PipelineStagePickerModal({
   onClose,
   onSelectStage,
 }: PipelineStagePickerModalProps) {
+  const { styles } = useScreenTheme();
+
   if (!visible || !lead) return null;
 
   const options = stages.filter((s) => s.key !== lead.leadStatus);
@@ -86,6 +89,8 @@ export function PipelineCloseReasonModal({
   onClose,
   onConfirm,
 }: PipelineCloseReasonModalProps) {
+  const { styles } = useScreenTheme();
+
   if (!visible || !lead || !stage) return null;
 
   return (
@@ -113,6 +118,8 @@ function CloseReasonForm({
   onCancel: () => void;
   onConfirm: (closeReason: string, closeReasonNote?: string) => void;
 }) {
+  const { colors, styles } = useScreenTheme();
+
   const [closeReason, setCloseReason] = useState<string | null>(null);
   const [note, setNote] = useState("");
 
@@ -157,65 +164,73 @@ function CloseReasonForm({
   );
 }
 
-const styles = StyleSheet.create({
-  backdrop: {
-    flex: 1,
-    backgroundColor: "rgba(0,0,0,0.55)",
-    justifyContent: "flex-end",
-  },
-  sheet: {
-    backgroundColor: colors.card,
-    borderTopLeftRadius: radii.lg,
-    borderTopRightRadius: radii.lg,
-    padding: spacing.lg,
-    maxHeight: "75%",
-  },
-  title: { color: colors.text, fontSize: 18, fontWeight: "700" },
-  subtitle: { color: colors.textMuted, marginTop: 4, marginBottom: spacing.md },
-  list: { maxHeight: 320 },
-  option: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.sm,
-    paddingVertical: spacing.md,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-  },
-  optionSelected: { backgroundColor: "rgba(59, 130, 246, 0.08)" },
-  colorDot: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-    backgroundColor: colors.primary,
-  },
-  optionText: { color: colors.text, fontSize: 16 },
-  noteInput: {
-    marginTop: spacing.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radii.md,
-    padding: spacing.sm,
-    color: colors.text,
-    minHeight: 72,
-    textAlignVertical: "top",
-  },
-  actions: { flexDirection: "row", gap: spacing.sm, marginTop: spacing.md },
-  cancelBtn: {
-    flex: 1,
-    paddingVertical: spacing.md,
-    alignItems: "center",
-    borderRadius: radii.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  cancelText: { color: colors.textMuted, fontWeight: "600" },
-  confirmBtn: {
-    flex: 1,
-    paddingVertical: spacing.md,
-    alignItems: "center",
-    borderRadius: radii.md,
-    backgroundColor: colors.primary,
-  },
-  confirmBtnDisabled: { opacity: 0.45 },
-  confirmText: { color: "#fff", fontWeight: "700" },
-});
+function createStyles(colors: { [key: string]: string }) {
+  return StyleSheet.create({
+    backdrop: {
+      flex: 1,
+      backgroundColor: "rgba(0,0,0,0.55)",
+      justifyContent: "flex-end",
+    },
+    sheet: {
+      backgroundColor: colors.card,
+      borderTopLeftRadius: radii.lg,
+      borderTopRightRadius: radii.lg,
+      padding: spacing.lg,
+      maxHeight: "75%",
+    },
+    title: { color: colors.text, fontSize: 18, fontWeight: "700" },
+    subtitle: { color: colors.textMuted, marginTop: 4, marginBottom: spacing.md },
+    list: { maxHeight: 320 },
+    option: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: spacing.sm,
+      paddingVertical: spacing.md,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.border,
+    },
+    optionSelected: { backgroundColor: "rgba(59, 130, 246, 0.08)" },
+    colorDot: {
+      width: 10,
+      height: 10,
+      borderRadius: 5,
+      backgroundColor: colors.primary,
+    },
+    optionText: { color: colors.text, fontSize: 16 },
+    noteInput: {
+      marginTop: spacing.md,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: radii.md,
+      padding: spacing.sm,
+      color: colors.text,
+      minHeight: 72,
+      textAlignVertical: "top",
+    },
+    actions: { flexDirection: "row", gap: spacing.sm, marginTop: spacing.md },
+    cancelBtn: {
+      flex: 1,
+      paddingVertical: spacing.md,
+      alignItems: "center",
+      borderRadius: radii.md,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    cancelText: { color: colors.textMuted, fontWeight: "600" },
+    confirmBtn: {
+      flex: 1,
+      paddingVertical: spacing.md,
+      alignItems: "center",
+      borderRadius: radii.md,
+      backgroundColor: colors.primary,
+    },
+    confirmBtnDisabled: { opacity: 0.45 },
+    confirmText: { color: "#fff", fontWeight: "700" },
+  });
+}
+
+function useScreenTheme() {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  return { colors, styles };
+}

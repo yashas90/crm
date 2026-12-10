@@ -46,7 +46,7 @@ export function LeadFollowUpPanel({
   leadStatus,
   lastContactedAt,
   nextFollowupAt,
-  followUpCount = 0,
+  followUpCount,
 }: LeadFollowUpPanelProps) {
   const updateFollowUp = useUpdateLeadFollowUp(leadId);
   const { data: history } = useLeadFollowUpHistory(leadId);
@@ -106,7 +106,8 @@ export function LeadFollowUpPanel({
       <div>
         <h3 className="text-sm font-semibold">Follow-up</h3>
         <p className="text-xs text-muted-foreground">
-          {customerName} · {leadStatus.replaceAll("_", " ")} · {followUpCount} completed
+          {customerName} · {leadStatus.replaceAll("_", " ")} ·{" "}
+          {followUpCount == null ? "completed count unavailable" : `${followUpCount} completed`}
         </p>
       </div>
 

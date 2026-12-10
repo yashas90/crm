@@ -1,9 +1,9 @@
 "use client";
 
+import { PageHeader, PagePanel } from "@/components/layout/page-header";
 import { useSession } from "@/hooks/use-session";
 import { apiGet } from "@/lib/apiClient";
 import { Button } from "@propninja/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@propninja/ui/card";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useMemo, useState } from "react";
@@ -152,14 +152,13 @@ function workspacePath(input: {
   return `/api/dashboard/workspace?${params.toString()}`;
 }
 
-function Kpi({ label, value }: { label: string; value: string | number }) {
+function Kpi({ label, value, hint }: { label: string; value: string | number; hint?: string }) {
   return (
-    <Card className="rounded-xl">
-      <CardContent className="px-4 py-3">
-        <p className="text-xs text-muted-foreground">{label}</p>
-        <p className="text-xl font-semibold tabular-nums">{value}</p>
-      </CardContent>
-    </Card>
+    <div className="rounded-lg border border-border bg-background px-4 py-3">
+      <p className="text-xs text-muted-foreground">{label}</p>
+      <p className="text-xl font-semibold tabular-nums text-foreground">{value}</p>
+      {hint ? <p className="mt-1 text-xs text-muted-foreground">{hint}</p> : null}
+    </div>
   );
 }
 
@@ -202,232 +201,231 @@ export default function SalesWorkspacePage() {
   const pages = data ? Math.max(1, Math.ceil(data.queue.total / data.queue.pageSize)) : 1;
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold">Sales workspace</h1>
-          <p className="text-sm text-muted-foreground">
-            {data
-              ? `${data.date} · ${data.month}`
-              : "Today's book, follow-ups, visits, and targets"}
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          {canSeeTeam ? (
-            <Button
-              type="button"
-              variant={scope === "team" ? "default" : "outline"}
-              onClick={() => {
-                setScope((current) => (current === "team" ? "personal" : "team"));
-                setPage(1);
-              }}
-            >
-              {scope === "team" ? "Showing team" : "Show team"}
+    <div className="space-y-6">
+      <PageHeader
+        title="Sales workspace"
+        description={
+          data
+            ? `${data.date} · ${data.month}. Today's book, follow-ups, visits, and targets.`
+            : "Today's book, follow-ups, visits, and targets."
+        }
+        actions={
+          <>
+            {canSeeTeam ? (
+              <Button
+                type="button"
+                variant={scope === "team" ? "default" : "outline"}
+                onClick={() => {
+                  setScope((current) => (current === "team" ? "personal" : "team"));
+                  setPage(1);
+                }}
+              >
+                {scope === "team" ? "Showing team" : "Show team"}
+              </Button>
+            ) : null}
+            <Button type="button" variant="outline" asChild>
+              <Link href="/leads">Leads</Link>
             </Button>
-          ) : null}
-          <Button type="button" variant="outline" asChild>
-            <Link href="/leads">Leads</Link>
-          </Button>
-          <Button type="button" variant="outline" asChild>
-            <Link href="/site-visits">Site visits</Link>
-          </Button>
-        </div>
-      </div>
+            <Button type="button" variant="outline" asChild>
+              <Link href="/site-visits">Site visits</Link>
+            </Button>
+          </>
+        }
+      />
 
       {workspace.isLoading ? (
         <p className="text-sm text-muted-foreground">Loading workspace…</p>
       ) : null}
       {workspace.isError ? (
-        <Card>
-          <CardContent className="space-y-3 py-4">
+        <PagePanel title="Workspace unavailable">
+          <div className="space-y-3">
             <p className="text-sm">The workspace could not be loaded.</p>
             <Button type="button" variant="outline" onClick={() => void workspace.refetch()}>
               Try again
             </Button>
-          </CardContent>
-        </Card>
+          </div>
+        </PagePanel>
       ) : null}
 
       {data ? (
         <>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <Kpi label="Assigned today" value={data.kpis.assignedToday} />
-            <Kpi label="Active leads" value={data.kpis.activeLeads} />
-            <Kpi label="New leads" value={data.kpis.newLeads} />
-            <Kpi label="Unattended" value={data.kpis.unattended} />
-            <Kpi label="Overdue follow-ups" value={data.kpis.overdueFollowUps} />
-            <Kpi label="Follow-ups today" value={data.kpis.followUpsToday} />
-            <Kpi label="Calls logged today" value={data.kpis.callsLoggedToday} />
-            <Kpi label="Eligible answered" value={data.kpis.eligibleAnsweredToday} />
-            <Kpi label="Eligible talk time" value={talkLabel(data.kpis.eligibleTalkSecondsToday)} />
-            <Kpi label="Bookings this month" value={data.kpis.bookingsThisMonth} />
-            <Kpi label="Won estimated value" value={money(data.kpis.salesValueThisMonth)} />
-            <Kpi label="Open escalations" value={data.escalations.length} />
-          </div>
+          <PagePanel
+            title="Today"
+            description="Counts returned for this workspace. Property sale value is the won estimate, separate from recognized revenue in targets."
+          >
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <Kpi label="Assigned today" value={data.kpis.assignedToday} />
+              <Kpi label="Active leads" value={data.kpis.activeLeads} />
+              <Kpi label="New leads" value={data.kpis.newLeads} />
+              <Kpi label="Unattended" value={data.kpis.unattended} />
+              <Kpi label="Overdue follow-ups" value={data.kpis.overdueFollowUps} />
+              <Kpi label="Follow-ups today" value={data.kpis.followUpsToday} />
+              <Kpi label="Calls logged today" value={data.kpis.callsLoggedToday} />
+              <Kpi label="Eligible answered" value={data.kpis.eligibleAnsweredToday} />
+              <Kpi
+                label="Eligible talk time"
+                value={talkLabel(data.kpis.eligibleTalkSecondsToday)}
+              />
+              <Kpi label="Bookings this month" value={data.kpis.bookingsThisMonth} />
+              <Kpi
+                label="Property sale value"
+                value={money(data.kpis.salesValueThisMonth)}
+                hint="Won estimate. Not recognized revenue."
+              />
+              <Kpi label="Open escalations" value={data.escalations.length} />
+            </div>
+          </PagePanel>
 
-          <Card>
-            <CardHeader className="pb-2">
-              <CardTitle className="text-base">Personal SIM calling</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-2 text-sm text-muted-foreground">
-              <p>
-                Call from your own SIM. A web entry stays unverified unless approved device evidence
-                is attached. Nothing here dials a customer automatically.
-              </p>
-              <div className="flex flex-wrap gap-2">
-                <Button type="button" variant="outline" asChild>
-                  <Link href="/leaderboard">Leaderboard</Link>
-                </Button>
-                <Button type="button" variant="outline" asChild>
-                  <Link href="/performance">Performance</Link>
-                </Button>
-                <Button type="button" variant="outline" asChild>
-                  <Link href="/tcf">TCF</Link>
-                </Button>
-                <Button type="button" variant="outline" asChild>
-                  <Link href="/incentives">Incentives</Link>
-                </Button>
-              </div>
-            </CardContent>
-          </Card>
+          <PagePanel
+            title="Personal SIM calling"
+            description="Call from your own SIM. A web entry stays unverified unless approved device evidence is attached. Nothing here dials a customer automatically."
+          >
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" variant="outline" asChild>
+                <Link href="/leaderboard">Leaderboard</Link>
+              </Button>
+              <Button type="button" variant="outline" asChild>
+                <Link href="/performance">Performance</Link>
+              </Button>
+              <Button type="button" variant="outline" asChild>
+                <Link href="/tcf">TCF</Link>
+              </Button>
+              <Button type="button" variant="outline" asChild>
+                <Link href="/incentives">Incentives</Link>
+              </Button>
+            </div>
+          </PagePanel>
 
-          <Card>
-            <CardHeader className="pb-2">
-              <CardTitle className="text-base">Priority queue</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              <form
-                className="flex flex-wrap gap-2"
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  setSubmittedQ(q);
+          <PagePanel title="Queue filters" description="Search and narrow the action queue.">
+            <form
+              className="flex flex-wrap gap-2"
+              onSubmit={(event) => {
+                event.preventDefault();
+                setSubmittedQ(q);
+                setPage(1);
+              }}
+            >
+              <input
+                value={q}
+                onChange={(event) => setQ(event.target.value)}
+                placeholder="Search name, phone, or code"
+                aria-label="Search the action queue"
+                className="h-9 min-w-56 flex-1 rounded-md border bg-background px-3 text-sm"
+              />
+              <select
+                aria-label="Filter by reason"
+                value={reason}
+                onChange={(event) => {
+                  setReason(event.target.value);
                   setPage(1);
                 }}
+                className="h-9 rounded-md border bg-background px-2 text-sm"
               >
-                <input
-                  value={q}
-                  onChange={(event) => setQ(event.target.value)}
-                  placeholder="Search name, phone, or code"
-                  aria-label="Search the action queue"
-                  className="h-9 min-w-56 flex-1 rounded-md border bg-background px-3 text-sm"
-                />
-                <select
-                  aria-label="Filter by reason"
-                  value={reason}
-                  onChange={(event) => {
-                    setReason(event.target.value);
-                    setPage(1);
-                  }}
-                  className="h-9 rounded-md border bg-background px-2 text-sm"
-                >
-                  {REASONS.map(([value, label]) => (
-                    <option key={value || "all"} value={value}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
-                <select
-                  aria-label="Sort the action queue"
-                  value={sort}
-                  onChange={(event) => {
-                    setSort(event.target.value);
-                    setPage(1);
-                  }}
-                  className="h-9 rounded-md border bg-background px-2 text-sm"
-                >
-                  <option value="priority">Priority</option>
-                  <option value="follow_up">Follow-up time</option>
-                  <option value="name">Name</option>
-                </select>
-                <Button type="submit" variant="outline">
-                  Search
-                </Button>
-              </form>
+                {REASONS.map(([value, label]) => (
+                  <option key={value || "all"} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+              <select
+                aria-label="Sort the action queue"
+                value={sort}
+                onChange={(event) => {
+                  setSort(event.target.value);
+                  setPage(1);
+                }}
+                className="h-9 rounded-md border bg-background px-2 text-sm"
+              >
+                <option value="priority">Priority</option>
+                <option value="follow_up">Follow-up time</option>
+                <option value="name">Name</option>
+              </select>
+              <Button type="submit" variant="outline">
+                Search
+              </Button>
+            </form>
+          </PagePanel>
 
-              {data.queue.items.length === 0 ? (
-                <p className="text-sm text-muted-foreground">
-                  Nothing in this queue needs attention.
-                </p>
-              ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full min-w-[720px] text-left text-sm">
-                    <thead className="text-xs text-muted-foreground">
-                      <tr>
-                        <th className="py-2 pr-3 font-medium">Lead</th>
-                        <th className="py-2 pr-3 font-medium">Why</th>
-                        <th className="py-2 pr-3 font-medium">Status</th>
-                        <th className="py-2 pr-3 font-medium">Next</th>
-                        <th className="py-2 font-medium">Actions</th>
+          <PagePanel title="Priority queue" description="Leads that need the next action.">
+            {data.queue.items.length === 0 ? (
+              <p className="text-sm text-muted-foreground">
+                Nothing in this queue needs attention.
+              </p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[720px] text-left text-sm">
+                  <thead className="text-xs text-muted-foreground">
+                    <tr>
+                      <th className="py-2 pr-3 font-medium">Lead</th>
+                      <th className="py-2 pr-3 font-medium">Why</th>
+                      <th className="py-2 pr-3 font-medium">Status</th>
+                      <th className="py-2 pr-3 font-medium">Next</th>
+                      <th className="py-2 font-medium">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.queue.items.map((item) => (
+                      <tr key={item.leadId} className="border-t">
+                        <td className="py-2 pr-3">
+                          <div className="font-medium">{item.name}</div>
+                          <div className="text-xs text-muted-foreground">
+                            {item.leadCode || "No code"}
+                            {item.projectName ? ` · ${item.projectName}` : ""}
+                            {item.bhk ? ` · ${item.bhk}` : ""}
+                          </div>
+                        </td>
+                        <td className="py-2 pr-3">{item.reasonLabel}</td>
+                        <td className="py-2 pr-3">{item.status}</td>
+                        <td className="py-2 pr-3">{when(item.nextFollowupAt)}</td>
+                        <td className="py-2">
+                          <div className="flex flex-wrap gap-2">
+                            {item.phone ? (
+                              <a className="underline" href={`tel:${item.phone}`}>
+                                Call
+                              </a>
+                            ) : null}
+                            <Link className="underline" href={`/leads/${item.leadId}`}>
+                              Open
+                            </Link>
+                          </div>
+                        </td>
                       </tr>
-                    </thead>
-                    <tbody>
-                      {data.queue.items.map((item) => (
-                        <tr key={item.leadId} className="border-t">
-                          <td className="py-2 pr-3">
-                            <div className="font-medium">{item.name}</div>
-                            <div className="text-xs text-muted-foreground">
-                              {item.leadCode || "No code"}
-                              {item.projectName ? ` · ${item.projectName}` : ""}
-                              {item.bhk ? ` · ${item.bhk}` : ""}
-                            </div>
-                          </td>
-                          <td className="py-2 pr-3">{item.reasonLabel}</td>
-                          <td className="py-2 pr-3">{item.status}</td>
-                          <td className="py-2 pr-3">{when(item.nextFollowupAt)}</td>
-                          <td className="py-2">
-                            <div className="flex flex-wrap gap-2">
-                              {item.phone ? (
-                                <a className="underline" href={`tel:${item.phone}`}>
-                                  Call
-                                </a>
-                              ) : null}
-                              <Link className="underline" href={`/leads/${item.leadId}`}>
-                                Open
-                              </Link>
-                            </div>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-              <div className="flex items-center justify-between text-sm">
-                <span className="text-muted-foreground">
-                  {data.queue.total} leads · page {data.queue.page} of {pages}
-                </span>
-                <div className="flex gap-2">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    disabled={page <= 1}
-                    onClick={() => setPage((current) => Math.max(1, current - 1))}
-                  >
-                    Previous
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    disabled={page >= pages}
-                    onClick={() => setPage((current) => current + 1)}
-                  >
-                    Next
-                  </Button>
-                </div>
+                    ))}
+                  </tbody>
+                </table>
               </div>
-            </CardContent>
-          </Card>
+            )}
+            <div className="flex items-center justify-between text-sm">
+              <span className="text-muted-foreground">
+                {data.queue.total} leads · page {data.queue.page} of {pages}
+              </span>
+              <div className="flex gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={page <= 1}
+                  onClick={() => setPage((current) => Math.max(1, current - 1))}
+                >
+                  Previous
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={page >= pages}
+                  onClick={() => setPage((current) => current + 1)}
+                >
+                  Next
+                </Button>
+              </div>
+            </div>
+          </PagePanel>
 
           <div className="grid gap-4 lg:grid-cols-2">
-            <Card>
-              <CardHeader className="pb-2">
-                <CardTitle className="text-base">Follow-ups</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-2 text-sm">
-                <p className="text-muted-foreground">
-                  Complete, reschedule, and exception updates stay on the lead. Qualified and
-                  negotiation leads still need an eligible next action.
-                </p>
+            <PagePanel
+              title="Follow-ups"
+              description="Complete, reschedule, and exception updates stay on the lead. Qualified and negotiation leads still need an eligible next action."
+            >
+              <div className="space-y-2 text-sm">
                 {data.followUps.length === 0 ? (
                   <p className="text-muted-foreground">No follow-ups in the next seven days.</p>
                 ) : (
@@ -440,17 +438,14 @@ export default function SalesWorkspacePage() {
                     </div>
                   ))
                 )}
-              </CardContent>
-            </Card>
+              </div>
+            </PagePanel>
 
-            <Card>
-              <CardHeader className="pb-2">
-                <CardTitle className="text-base">Site visits</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-2 text-sm">
-                <p className="text-muted-foreground">
-                  Customer confirmation stays manual. This list does not confirm a visit.
-                </p>
+            <PagePanel
+              title="Site visits"
+              description="Customer confirmation stays manual. This list does not confirm a visit."
+            >
+              <div className="space-y-2 text-sm">
                 {data.visitOps ? (
                   <p>
                     Today {data.visitOps.todayScheduled} scheduled ·{" "}
@@ -482,65 +477,58 @@ export default function SalesWorkspacePage() {
                     </div>
                   ))
                 )}
-              </CardContent>
-            </Card>
+              </div>
+            </PagePanel>
           </div>
 
-          <Card>
-            <CardHeader className="pb-2">
-              <CardTitle className="text-base">Targets</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="grid grid-cols-2 gap-2 text-xs text-muted-foreground md:grid-cols-5">
-                <span>Target</span>
-                <span>Set</span>
-                <span>Actual</span>
-                <span>Remaining</span>
-                <span>Achievement</span>
-              </div>
-              <TargetRow label="Daily attempts" metric={data.targets.dailyCalls} />
-              <TargetRow label="Talk seconds" metric={data.targets.dailyTalkSeconds} />
-              <TargetRow label="Follow-ups" metric={data.targets.dailyFollowUps} />
-              <TargetRow label="Daily visits" metric={data.targets.dailyVisits} />
-              <TargetRow label="Monthly calls" metric={data.targets.monthlyCalls} />
-              <TargetRow label="Monthly visits" metric={data.targets.monthlyVisits} />
-              <TargetRow label="Bookings" metric={data.targets.monthlyBookings} />
-              <TargetRow label="Revenue" metric={data.targets.monthlyRevenue} />
-              <p className="pt-3 text-sm text-muted-foreground">
-                {data.targets.mandatoryDailyAssessment === false
-                  ? "Monday actuals are shown. Daily achievement is not required. "
-                  : null}
-                {data.targets.pendingDaily
-                  ? `Daily change on ${data.targets.pendingDaily}. `
-                  : null}
-                {data.targets.pendingMonthly
-                  ? `Monthly change on ${data.targets.pendingMonthly}. `
-                  : null}
-                Booking achievement is unavailable until owner history exists. Revenue uses
-                collected closure share.
-                {canSeeTeam ? (
-                  <>
-                    {" "}
-                    <Link className="underline" href="/settings/agent-targets">
-                      Edit monthly targets
-                    </Link>
-                  </>
-                ) : null}
-              </p>
-              {data.truncated ? (
-                <p className="pt-2 text-sm text-muted-foreground">
-                  Team results are limited to the first 200 people in scope.
-                </p>
+          <PagePanel
+            title="Targets"
+            description="Recognized revenue uses collected closure share. It is not property sale value."
+          >
+            <div className="grid grid-cols-2 gap-2 text-xs text-muted-foreground md:grid-cols-5">
+              <span>Target</span>
+              <span>Set</span>
+              <span>Actual</span>
+              <span>Remaining</span>
+              <span>Achievement</span>
+            </div>
+            <TargetRow label="Daily attempts" metric={data.targets.dailyCalls} />
+            <TargetRow label="Talk seconds" metric={data.targets.dailyTalkSeconds} />
+            <TargetRow label="Follow-ups" metric={data.targets.dailyFollowUps} />
+            <TargetRow label="Daily visits" metric={data.targets.dailyVisits} />
+            <TargetRow label="Monthly calls" metric={data.targets.monthlyCalls} />
+            <TargetRow label="Monthly visits" metric={data.targets.monthlyVisits} />
+            <TargetRow label="Bookings" metric={data.targets.monthlyBookings} />
+            <TargetRow label="Recognized revenue" metric={data.targets.monthlyRevenue} />
+            <p className="pt-3 text-sm text-muted-foreground">
+              {data.targets.mandatoryDailyAssessment === false
+                ? "Monday actuals are shown. Daily achievement is not required. "
+                : null}
+              {data.targets.pendingDaily ? `Daily change on ${data.targets.pendingDaily}. ` : null}
+              {data.targets.pendingMonthly
+                ? `Monthly change on ${data.targets.pendingMonthly}. `
+                : null}
+              Booking achievement is unavailable until owner history exists. Revenue uses collected
+              closure share.
+              {canSeeTeam ? (
+                <>
+                  {" "}
+                  <Link className="underline" href="/settings/agent-targets">
+                    Edit monthly targets
+                  </Link>
+                </>
               ) : null}
-            </CardContent>
-          </Card>
+            </p>
+            {data.truncated ? (
+              <p className="pt-2 text-sm text-muted-foreground">
+                Team results are limited to the first 200 people in scope.
+              </p>
+            ) : null}
+          </PagePanel>
 
           <div className="grid gap-4 lg:grid-cols-3">
-            <Card>
-              <CardHeader className="pb-2">
-                <CardTitle className="text-base">Recent activity</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-2 text-sm">
+            <PagePanel title="Recent activity">
+              <div className="space-y-2 text-sm">
                 {data.activity.length === 0 ? (
                   <p className="text-muted-foreground">No recent lead activity.</p>
                 ) : (
@@ -556,13 +544,10 @@ export default function SalesWorkspacePage() {
                     </div>
                   ))
                 )}
-              </CardContent>
-            </Card>
-            <Card>
-              <CardHeader className="pb-2">
-                <CardTitle className="text-base">Notifications</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-2 text-sm">
+              </div>
+            </PagePanel>
+            <PagePanel title="Notifications">
+              <div className="space-y-2 text-sm">
                 {data.notifications.length === 0 ? (
                   <p className="text-muted-foreground">No internal notifications.</p>
                 ) : (
@@ -573,13 +558,10 @@ export default function SalesWorkspacePage() {
                     </p>
                   ))
                 )}
-              </CardContent>
-            </Card>
-            <Card>
-              <CardHeader className="pb-2">
-                <CardTitle className="text-base">Escalations</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-2 text-sm">
+              </div>
+            </PagePanel>
+            <PagePanel title="Escalations">
+              <div className="space-y-2 text-sm">
                 {data.escalations.length === 0 ? (
                   <p className="text-muted-foreground">No open escalation alerts.</p>
                 ) : (
@@ -592,16 +574,16 @@ export default function SalesWorkspacePage() {
                     </div>
                   ))
                 )}
-              </CardContent>
-            </Card>
+              </div>
+            </PagePanel>
           </div>
 
           {scope === "team" ? (
-            <Card>
-              <CardHeader className="pb-2">
-                <CardTitle className="text-base">Team</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-2 text-sm">
+            <PagePanel
+              title="Team"
+              description="Unattended leads and overdue follow-ups by executive."
+            >
+              <div className="space-y-2 text-sm">
                 {data.team.length === 0 ? (
                   <p className="text-muted-foreground">No executives in this reporting line.</p>
                 ) : (
@@ -617,8 +599,8 @@ export default function SalesWorkspacePage() {
                     </div>
                   ))
                 )}
-              </CardContent>
-            </Card>
+              </div>
+            </PagePanel>
           ) : null}
         </>
       ) : null}

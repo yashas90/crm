@@ -9,6 +9,7 @@ import { waitForOutgoingCall } from "@/lib/callLogNative";
 import { decideAutoLog, outcomeFromTalkSeconds } from "@/lib/callOutcomeFromTalk";
 import { dialPhoneNumber, normalizeTelPhone } from "@/lib/phoneActions";
 import type { MainTabParamList } from "@/navigation/types";
+import { useTheme } from "@/providers/theme-provider";
 import { colors, radii, spacing, typography } from "@/theme";
 import { TAB_BAR_SCROLL_PADDING } from "@/theme/layout";
 import type { BottomTabScreenProps } from "@react-navigation/bottom-tabs";
@@ -27,6 +28,8 @@ type PendingCall = {
 };
 
 export function DialPadScreen({ navigation }: Props) {
+  const { colors, styles } = useScreenTheme();
+
   const insets = useSafeAreaInsets();
   const [digits, setDigits] = useState("");
   const [calling, setCalling] = useState(false);
@@ -271,52 +274,62 @@ export function DialPadScreen({ navigation }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.background,
-    paddingHorizontal: spacing.md,
-    paddingTop: spacing.lg,
-    gap: spacing.lg,
-  },
-  heading: { ...typography.heading, color: colors.text },
-  displayWrap: {
-    minHeight: 88,
-    borderRadius: radii.lg,
-    backgroundColor: colors.card,
-    borderWidth: 2,
-    borderColor: colors.border,
-    padding: spacing.md,
-    justifyContent: "center",
-  },
-  display: {
-    fontSize: 32,
-    fontWeight: "700",
-    color: colors.text,
-    letterSpacing: 1,
-  },
-  matchLine: { color: colors.success, marginTop: spacing.sm, fontSize: 13, fontWeight: "600" },
-  matchLineMuted: { color: colors.textMuted, marginTop: spacing.sm, fontSize: 13 },
-  actions: { flexDirection: "row", gap: spacing.md, justifyContent: "center" },
-  callBtn: {
-    flex: 1,
-    backgroundColor: colors.success,
-    borderRadius: radii.pill,
-    paddingVertical: 16,
-    alignItems: "center",
-    borderWidth: 2,
-    borderColor: colors.border,
-  },
-  endBtn: {
-    flex: 1,
-    backgroundColor: colors.danger,
-    borderRadius: radii.pill,
-    paddingVertical: 16,
-    alignItems: "center",
-    borderWidth: 2,
-    borderColor: colors.border,
-  },
-  callBtnText: { color: "#fff", fontWeight: "800", fontSize: 16, letterSpacing: 1 },
-  endBtnText: { color: "#fff", fontWeight: "800", fontSize: 16, letterSpacing: 1 },
-  btnDisabled: { opacity: 0.45 },
-});
+function createStyles(colors: { [key: string]: string }) {
+  return StyleSheet.create({
+    container: {
+      flex: 1,
+      backgroundColor: colors.background,
+      paddingHorizontal: spacing.md,
+      paddingTop: spacing.lg,
+      gap: spacing.lg,
+    },
+    heading: { ...typography.heading, color: colors.text },
+    displayWrap: {
+      minHeight: 88,
+      borderRadius: radii.lg,
+      backgroundColor: colors.card,
+      borderWidth: 2,
+      borderColor: colors.border,
+      padding: spacing.md,
+      justifyContent: "center",
+    },
+    display: {
+      fontSize: 32,
+      fontWeight: "700",
+      color: colors.text,
+      letterSpacing: 1,
+    },
+    matchLine: { color: colors.success, marginTop: spacing.sm, fontSize: 13, fontWeight: "600" },
+    matchLineMuted: { color: colors.textMuted, marginTop: spacing.sm, fontSize: 13 },
+    actions: { flexDirection: "row", gap: spacing.md, justifyContent: "center" },
+    callBtn: {
+      flex: 1,
+      minHeight: 48,
+      backgroundColor: colors.success,
+      borderRadius: radii.pill,
+      paddingVertical: 16,
+      alignItems: "center",
+      justifyContent: "center",
+      borderWidth: 2,
+      borderColor: colors.border,
+    },
+    endBtn: {
+      flex: 1,
+      backgroundColor: colors.danger,
+      borderRadius: radii.pill,
+      paddingVertical: 16,
+      alignItems: "center",
+      borderWidth: 2,
+      borderColor: colors.border,
+    },
+    callBtnText: { color: "#fff", fontWeight: "800", fontSize: 16, letterSpacing: 1 },
+    endBtnText: { color: "#fff", fontWeight: "800", fontSize: 16, letterSpacing: 1 },
+    btnDisabled: { opacity: 0.45 },
+  });
+}
+
+function useScreenTheme() {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  return { colors, styles };
+}

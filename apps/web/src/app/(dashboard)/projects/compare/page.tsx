@@ -1,5 +1,6 @@
 "use client";
 
+import { PageHeader, PagePanel } from "@/components/layout/page-header";
 import { Badge } from "@/components/ui/badge";
 import { apiGet } from "@/lib/apiClient";
 import { formatINR } from "@propninja/types/money";
@@ -86,61 +87,60 @@ export default function ProjectComparePage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight">Project Comparison</h1>
-        <p className="text-muted-foreground">Compare up to 5 projects side by side.</p>
-      </div>
+      <PageHeader title="Project Comparison" description="Compare up to 5 projects side by side." />
 
-      <div className="flex flex-wrap items-center gap-2">
-        {selectedIds.map((id) => {
-          const p = allProjects.find((x) => x.id === id);
-          return (
-            <Badge key={id} variant="secondary" className="gap-1 px-3 py-1 text-sm">
-              {p?.name ?? id}
-              <button
-                type="button"
-                onClick={() => removeProject(id)}
-                className="ml-1 opacity-60 hover:opacity-100"
-              >
-                <X className="h-3 w-3" />
-              </button>
-            </Badge>
-          );
-        })}
-        {selectedIds.length < 5 && (
-          <div className="relative">
-            <input
-              type="text"
-              placeholder="Add project…"
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              className="h-9 rounded-md border border-input bg-background px-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
-            />
-            {searchTerm && filtered.length > 0 && (
-              <div className="absolute top-full z-10 mt-1 max-h-48 w-64 overflow-y-auto rounded-md border bg-popover shadow-md">
-                {filtered.slice(0, 10).map((p) => (
-                  <button
-                    key={p.id}
-                    type="button"
-                    className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-accent"
-                    onClick={() => addProject(p.id)}
-                  >
-                    {p.name}
-                    <Badge variant="outline" className="ml-auto text-xs">
-                      {p.status}
-                    </Badge>
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
-        {selectedIds.length > 0 && (
-          <Button variant="ghost" size="sm" onClick={() => setSelectedIds([])}>
-            Clear all
-          </Button>
-        )}
-      </div>
+      <PagePanel title="Projects">
+        <div className="flex flex-wrap items-center gap-2">
+          {selectedIds.map((id) => {
+            const p = allProjects.find((x) => x.id === id);
+            return (
+              <Badge key={id} variant="secondary" className="gap-1 px-3 py-1 text-sm">
+                {p?.name ?? id}
+                <button
+                  type="button"
+                  onClick={() => removeProject(id)}
+                  className="ml-1 opacity-60 hover:opacity-100"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              </Badge>
+            );
+          })}
+          {selectedIds.length < 5 && (
+            <div className="relative">
+              <input
+                type="text"
+                placeholder="Add project…"
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                className="h-9 rounded-md border border-input bg-background px-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+              />
+              {searchTerm && filtered.length > 0 && (
+                <div className="absolute top-full z-10 mt-1 max-h-48 w-64 overflow-y-auto rounded-md border bg-popover shadow-md">
+                  {filtered.slice(0, 10).map((p) => (
+                    <button
+                      key={p.id}
+                      type="button"
+                      className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-accent"
+                      onClick={() => addProject(p.id)}
+                    >
+                      {p.name}
+                      <Badge variant="outline" className="ml-auto text-xs">
+                        {p.status}
+                      </Badge>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+          {selectedIds.length > 0 && (
+            <Button variant="ghost" size="sm" onClick={() => setSelectedIds([])}>
+              Clear all
+            </Button>
+          )}
+        </div>
+      </PagePanel>
 
       {selectedIds.length === 0 && (
         <p className="text-sm text-muted-foreground">Select projects above to compare.</p>
@@ -149,106 +149,108 @@ export default function ProjectComparePage() {
       {comparison.isLoading && <p className="text-sm text-muted-foreground">Loading comparison…</p>}
 
       {data.length > 0 && (
-        <>
-          {/* Header cards */}
-          <div
-            className="grid gap-4"
-            style={{ gridTemplateColumns: `repeat(${data.length}, minmax(0, 1fr))` }}
-          >
-            {data.map((p) => (
-              <Card key={p.id}>
-                <CardHeader className="pb-2">
-                  <div className="flex items-start justify-between">
-                    <CardTitle className="text-base leading-tight">{p.name}</CardTitle>
-                    <button
-                      type="button"
-                      onClick={() => removeProject(p.id)}
-                      className="ml-2 text-muted-foreground hover:text-foreground"
-                    >
-                      <X className="h-4 w-4" />
-                    </button>
-                  </div>
-                  <p className="text-xs text-muted-foreground">
-                    {p.projectType} · {p.builderName ?? "—"}
-                  </p>
-                </CardHeader>
-                <CardContent className="space-y-1 text-xs">
-                  <div className="flex justify-between">
-                    <span className="text-muted-foreground">Status</span>
-                    <Badge variant="outline" className="text-xs">
-                      {p.status}
-                    </Badge>
-                  </div>
-                  {(p.minPrice || p.maxPrice) && (
-                    <div className="flex justify-between">
-                      <span className="text-muted-foreground">Price range</span>
-                      <span className="font-medium">
-                        {p.minPrice ? fmt(Number(p.minPrice)) : "—"} –{" "}
-                        {p.maxPrice ? fmt(Number(p.maxPrice)) : "—"}
-                      </span>
+        <PagePanel title="Comparison">
+          <div className="space-y-6">
+            {/* Header cards */}
+            <div
+              className="grid gap-4"
+              style={{ gridTemplateColumns: `repeat(${data.length}, minmax(0, 1fr))` }}
+            >
+              {data.map((p) => (
+                <Card key={p.id}>
+                  <CardHeader className="pb-2">
+                    <div className="flex items-start justify-between">
+                      <CardTitle className="text-base leading-tight">{p.name}</CardTitle>
+                      <button
+                        type="button"
+                        onClick={() => removeProject(p.id)}
+                        className="ml-2 text-muted-foreground hover:text-foreground"
+                      >
+                        <X className="h-4 w-4" />
+                      </button>
                     </div>
-                  )}
-                </CardContent>
-              </Card>
-            ))}
-          </div>
+                    <p className="text-xs text-muted-foreground">
+                      {p.projectType} · {p.builderName ?? "—"}
+                    </p>
+                  </CardHeader>
+                  <CardContent className="space-y-1 text-xs">
+                    <div className="flex justify-between">
+                      <span className="text-muted-foreground">Status</span>
+                      <Badge variant="outline" className="text-xs">
+                        {p.status}
+                      </Badge>
+                    </div>
+                    {(p.minPrice || p.maxPrice) && (
+                      <div className="flex justify-between">
+                        <span className="text-muted-foreground">Price range</span>
+                        <span className="font-medium">
+                          {p.minPrice ? fmt(Number(p.minPrice)) : "—"} –{" "}
+                          {p.maxPrice ? fmt(Number(p.maxPrice)) : "—"}
+                        </span>
+                      </div>
+                    )}
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
 
-          {/* Stats comparison table */}
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base">Performance Metrics</CardTitle>
-            </CardHeader>
-            <CardContent className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b">
-                    <th className="py-2 text-left text-muted-foreground font-normal">Metric</th>
-                    {data.map((p) => (
-                      <th key={p.id} className="py-2 px-4 text-right font-semibold">
-                        {p.name}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {STAT_ROWS.map(({ key, label, suffix }) => {
-                    const vals = data.map((p) => p.stats[key]);
-                    const max = Math.max(...vals);
-                    return (
-                      <tr key={key} className="border-b last:border-0">
-                        <td className="py-2 text-muted-foreground">{label}</td>
-                        {data.map((p, i) => (
-                          <td
-                            key={p.id}
-                            className={`py-2 px-4 text-right font-medium tabular-nums ${vals[i] === max && max > 0 ? "text-emerald-600" : ""}`}
-                          >
-                            {p.stats[key]}
-                            {suffix ?? ""}
-                          </td>
-                        ))}
-                      </tr>
-                    );
-                  })}
-                  <tr className="border-b last:border-0">
-                    <td className="py-2 text-muted-foreground">Est. Revenue (Won)</td>
-                    {data.map((p) => {
-                      const vals = data.map((x) => x.stats.estimatedRevenue);
+            {/* Stats comparison table */}
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base">Performance Metrics</CardTitle>
+              </CardHeader>
+              <CardContent className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b">
+                      <th className="py-2 text-left text-muted-foreground font-normal">Metric</th>
+                      {data.map((p) => (
+                        <th key={p.id} className="py-2 px-4 text-right font-semibold">
+                          {p.name}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {STAT_ROWS.map(({ key, label, suffix }) => {
+                      const vals = data.map((p) => p.stats[key]);
                       const max = Math.max(...vals);
                       return (
-                        <td
-                          key={p.id}
-                          className={`py-2 px-4 text-right font-medium tabular-nums ${p.stats.estimatedRevenue === max && max > 0 ? "text-emerald-600" : ""}`}
-                        >
-                          {p.stats.estimatedRevenue > 0 ? fmt(p.stats.estimatedRevenue) : "—"}
-                        </td>
+                        <tr key={key} className="border-b last:border-0">
+                          <td className="py-2 text-muted-foreground">{label}</td>
+                          {data.map((p, i) => (
+                            <td
+                              key={p.id}
+                              className={`py-2 px-4 text-right font-medium tabular-nums ${vals[i] === max && max > 0 ? "text-emerald-600" : ""}`}
+                            >
+                              {p.stats[key]}
+                              {suffix ?? ""}
+                            </td>
+                          ))}
+                        </tr>
                       );
                     })}
-                  </tr>
-                </tbody>
-              </table>
-            </CardContent>
-          </Card>
-        </>
+                    <tr className="border-b last:border-0">
+                      <td className="py-2 text-muted-foreground">Est. Revenue (Won)</td>
+                      {data.map((p) => {
+                        const vals = data.map((x) => x.stats.estimatedRevenue);
+                        const max = Math.max(...vals);
+                        return (
+                          <td
+                            key={p.id}
+                            className={`py-2 px-4 text-right font-medium tabular-nums ${p.stats.estimatedRevenue === max && max > 0 ? "text-emerald-600" : ""}`}
+                          >
+                            {p.stats.estimatedRevenue > 0 ? fmt(p.stats.estimatedRevenue) : "—"}
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  </tbody>
+                </table>
+              </CardContent>
+            </Card>
+          </div>
+        </PagePanel>
       )}
     </div>
   );

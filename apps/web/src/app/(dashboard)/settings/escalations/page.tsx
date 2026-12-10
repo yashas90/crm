@@ -1,5 +1,6 @@
 "use client";
 
+import { PageHeader, PagePanel } from "@/components/layout/page-header";
 import { useSession } from "@/hooks/use-session";
 import { ApiRequestError, apiFetch } from "@/lib/apiClient";
 import Link from "next/link";
@@ -127,121 +128,131 @@ export default function EscalationsPage() {
 
   return (
     <div className="space-y-6 p-6">
-      <h1 className="text-2xl font-semibold">Personal SIM escalation</h1>
-      <p className="text-sm text-muted-foreground">
-        Timezone Asia/Kolkata. Monday is off. The first-contact deadline is thirty working minutes.
-        A device-reported duration does not prove a person answered. The three-day inactivity SLA is
-        unchanged.
-      </p>
-      {error ? <p className="text-sm text-destructive">{error}</p> : null}
-      {message ? <p className="text-sm">{message}</p> : null}
-      {isAdmin && schedule ? (
-        <section className="space-y-3 rounded-md border p-4">
-          <p className="text-sm">{schedule.enabled ? "Enabled" : "Disabled"}</p>
-          <div className="flex flex-wrap gap-2">
-            {DAY_OPTIONS.map((day) => (
-              <label key={day.value} className="flex items-center gap-1 text-sm">
-                <input
-                  type="checkbox"
-                  checked={days.includes(day.value)}
-                  onChange={() => toggleDay(day.value)}
-                />
-                {day.label}
-              </label>
-            ))}
-          </div>
-          <div className="flex gap-3">
-            <label className="text-sm">
-              Opens
-              <input
-                className="ml-2 rounded-md border px-2 py-1"
-                type="time"
-                value={opensAt}
-                onChange={(event) => setOpensAt(event.target.value)}
-              />
-            </label>
-            <label className="text-sm">
-              Closes
-              <input
-                className="ml-2 rounded-md border px-2 py-1"
-                type="time"
-                value={closesAt}
-                onChange={(event) => setClosesAt(event.target.value)}
-              />
-            </label>
-          </div>
-          <div className="flex gap-2">
-            <button
-              type="button"
-              className="rounded-md border px-3 py-2 text-sm"
-              disabled={saving}
-              onClick={() => void save(true)}
-            >
-              Enable
-            </button>
-            <button
-              type="button"
-              className="rounded-md border px-3 py-2 text-sm"
-              disabled={saving}
-              onClick={() => void save(false)}
-            >
-              Disable
-            </button>
-          </div>
-        </section>
-      ) : null}
-      {session?.role === "manager" ? (
-        <p className="text-sm text-muted-foreground">
-          Schedule changes are limited to admins. You can review breaches for your team.
-        </p>
-      ) : null}
-      {canReview ? (
-        <section>
-          <h2 className="text-lg font-medium">Breach history</h2>
-          <ul className="mt-2 space-y-2">
-            {breaches.map((row) => (
-              <li key={row.episodeId} className="rounded-md border p-3 text-sm">
-                <Link className="underline" href={`/leads/${row.leadId}`}>
-                  {row.leadCode}
-                </Link>
-                {" · "}
-                {row.assigneeName}
-                {" · assigned "}
-                {new Date(row.startedAt).toLocaleString()}
-                {" · due "}
-                {new Date(row.dueAt).toLocaleString()}
-                {" · "}
-                {row.contactClassification === "timely"
-                  ? "Timely contact"
-                  : row.contactClassification === "late"
-                    ? "Late contact"
-                    : "No eligible contact yet"}
-                {" · "}
-                {row.notificationDeliveredAt ? "Notice delivered" : "Notice not delivered"}
-              </li>
-            ))}
-            {breaches.length === 0 ? <li className="text-sm text-muted-foreground">None</li> : null}
-          </ul>
-        </section>
-      ) : null}
-      {isAdmin ? (
-        <section>
-          <h2 className="text-lg font-medium">Missing manager review</h2>
-          <ul className="mt-2 space-y-2">
-            {missing.map((row) => (
-              <li key={row.episodeId} className="rounded-md border p-3 text-sm">
-                <Link className="underline" href={`/leads/${row.leadId}`}>
-                  {row.episodeId}
-                </Link>
-                {row.notificationRetryAt
-                  ? ` · retry ${new Date(row.notificationRetryAt).toLocaleString()}`
-                  : " · retry paused"}
-              </li>
-            ))}
-            {missing.length === 0 ? <li className="text-sm text-muted-foreground">None</li> : null}
-          </ul>
-        </section>
-      ) : null}
+      <PageHeader
+        title="Personal SIM escalation"
+        description="Timezone Asia/Kolkata. Monday is off. The first-contact deadline is thirty working minutes."
+      />
+      <PagePanel title="Schedule and review">
+        <div className="space-y-6">
+          <p className="text-sm text-muted-foreground">
+            A device-reported duration does not prove a person answered. The three-day inactivity
+            SLA is unchanged.
+          </p>
+          {error ? <p className="text-sm text-destructive">{error}</p> : null}
+          {message ? <p className="text-sm">{message}</p> : null}
+          {isAdmin && schedule ? (
+            <section className="space-y-3 rounded-md border p-4">
+              <p className="text-sm">{schedule.enabled ? "Enabled" : "Disabled"}</p>
+              <div className="flex flex-wrap gap-2">
+                {DAY_OPTIONS.map((day) => (
+                  <label key={day.value} className="flex items-center gap-1 text-sm">
+                    <input
+                      type="checkbox"
+                      checked={days.includes(day.value)}
+                      onChange={() => toggleDay(day.value)}
+                    />
+                    {day.label}
+                  </label>
+                ))}
+              </div>
+              <div className="flex gap-3">
+                <label className="text-sm">
+                  Opens
+                  <input
+                    className="ml-2 rounded-md border px-2 py-1"
+                    type="time"
+                    value={opensAt}
+                    onChange={(event) => setOpensAt(event.target.value)}
+                  />
+                </label>
+                <label className="text-sm">
+                  Closes
+                  <input
+                    className="ml-2 rounded-md border px-2 py-1"
+                    type="time"
+                    value={closesAt}
+                    onChange={(event) => setClosesAt(event.target.value)}
+                  />
+                </label>
+              </div>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  className="rounded-md border px-3 py-2 text-sm"
+                  disabled={saving}
+                  onClick={() => void save(true)}
+                >
+                  Enable
+                </button>
+                <button
+                  type="button"
+                  className="rounded-md border px-3 py-2 text-sm"
+                  disabled={saving}
+                  onClick={() => void save(false)}
+                >
+                  Disable
+                </button>
+              </div>
+            </section>
+          ) : null}
+          {session?.role === "manager" ? (
+            <p className="text-sm text-muted-foreground">
+              Schedule changes are limited to admins. You can review breaches for your team.
+            </p>
+          ) : null}
+          {canReview ? (
+            <section>
+              <h2 className="text-lg font-medium">Breach history</h2>
+              <ul className="mt-2 space-y-2">
+                {breaches.map((row) => (
+                  <li key={row.episodeId} className="rounded-md border p-3 text-sm">
+                    <Link className="underline" href={`/leads/${row.leadId}`}>
+                      {row.leadCode}
+                    </Link>
+                    {" · "}
+                    {row.assigneeName}
+                    {" · assigned "}
+                    {new Date(row.startedAt).toLocaleString()}
+                    {" · due "}
+                    {new Date(row.dueAt).toLocaleString()}
+                    {" · "}
+                    {row.contactClassification === "timely"
+                      ? "Timely contact"
+                      : row.contactClassification === "late"
+                        ? "Late contact"
+                        : "No eligible contact yet"}
+                    {" · "}
+                    {row.notificationDeliveredAt ? "Notice delivered" : "Notice not delivered"}
+                  </li>
+                ))}
+                {breaches.length === 0 ? (
+                  <li className="text-sm text-muted-foreground">None</li>
+                ) : null}
+              </ul>
+            </section>
+          ) : null}
+          {isAdmin ? (
+            <section>
+              <h2 className="text-lg font-medium">Missing manager review</h2>
+              <ul className="mt-2 space-y-2">
+                {missing.map((row) => (
+                  <li key={row.episodeId} className="rounded-md border p-3 text-sm">
+                    <Link className="underline" href={`/leads/${row.leadId}`}>
+                      {row.episodeId}
+                    </Link>
+                    {row.notificationRetryAt
+                      ? ` · retry ${new Date(row.notificationRetryAt).toLocaleString()}`
+                      : " · retry paused"}
+                  </li>
+                ))}
+                {missing.length === 0 ? (
+                  <li className="text-sm text-muted-foreground">None</li>
+                ) : null}
+              </ul>
+            </section>
+          ) : null}
+        </div>
+      </PagePanel>
     </div>
   );
 }

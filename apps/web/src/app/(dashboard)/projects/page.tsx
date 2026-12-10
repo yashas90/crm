@@ -2,6 +2,7 @@
 
 import { EmptyState } from "@/components/common/empty-state";
 import { QuickFilterTabs } from "@/components/common/quick-filter-tabs";
+import { PageHeader, PagePanel } from "@/components/layout/page-header";
 import { ProjectsFilterDrawer } from "@/components/projects/projects-filter-drawer";
 import { ProjectsListToolbar } from "@/components/projects/projects-list-toolbar";
 import { ProjectsTable } from "@/components/projects/projects-table";
@@ -143,91 +144,91 @@ export default function ProjectsPage() {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">Manage Projects</h1>
-          <p className="text-sm text-muted-foreground">
-            Browse, filter, and manage your project catalog.
-          </p>
-        </div>
-        {canManage ? (
-          <div className="flex flex-wrap gap-2">
-            {selectedIds.length >= 2 ? (
-              <Button asChild variant="outline">
-                <Link href={`/projects/compare?ids=${selectedIds.join(",")}`}>
-                  Compare selected
+      <PageHeader
+        title="Manage Projects"
+        description="Browse, filter, and manage your project catalog."
+        actions={
+          canManage ? (
+            <>
+              {selectedIds.length >= 2 ? (
+                <Button asChild variant="outline">
+                  <Link href={`/projects/compare?ids=${selectedIds.join(",")}`}>
+                    Compare selected
+                  </Link>
+                </Button>
+              ) : null}
+              <Button asChild>
+                <Link href="/projects/new">
+                  <Plus className="mr-2 h-4 w-4" />
+                  Add Project
                 </Link>
               </Button>
-            ) : null}
-            <Button asChild>
-              <Link href="/projects/new">
-                <Plus className="mr-2 h-4 w-4" />
-                Add Project
-              </Link>
-            </Button>
-          </div>
-        ) : null}
-      </div>
+            </>
+          ) : null
+        }
+      />
 
-      <div className="space-y-3">
-        <QuickFilterTabs
-          tabs={SCOPE_TABS}
-          value={scope}
-          onChange={setScope}
-          counts={scopeTabCounts}
-          isLoadingCounts={scopeCounts.isLoading && !scopeCounts.data}
-          variant="pill"
-          ariaLabel="Project scope"
-        />
-
-        <QuickFilterTabs
-          tabs={CATEGORY_TABS}
-          value={category}
-          onChange={setCategory}
-          variant="chip"
-          ariaLabel="Project category"
-        />
-
-        <ProjectsListToolbar
-          searchDraft={searchDraft}
-          onSearchDraftChange={setSearchDraft}
-          onSearchSubmit={handleSearchSubmit}
-          columns={columns}
-          onColumnsChange={setColumns}
-          onOpenFilters={() => setFilterDrawerOpen(true)}
-          activeFilterCount={activeFilterCount}
-          pageSize={pageSize}
-          onPageSizeChange={(size) => setPageSize(size as ProjectsPageSize)}
-          pageSizeOptions={PROJECTS_PAGE_SIZES}
-        />
-      </div>
-
-      <div className="flex flex-wrap items-center gap-3">
-        <label className="flex items-center gap-2 text-sm" htmlFor="developer-filter">
-          Developer
-          <select
-            id="developer-filter"
-            className="h-10 rounded-md border border-input bg-background px-3 text-sm"
-            value={developer}
-            onChange={(event) => setDeveloper(event.target.value)}
-          >
-            <option value="">All developers</option>
-            {(developers.data ?? []).map((row) => (
-              <option key={row.name} value={row.name}>
-                {row.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="flex items-center gap-2 text-sm">
-          <input
-            type="checkbox"
-            checked={groupByDeveloper}
-            onChange={(event) => setGroupByDeveloper(event.target.checked)}
+      <PagePanel title="Filters">
+        <div className="space-y-3">
+          <QuickFilterTabs
+            tabs={SCOPE_TABS}
+            value={scope}
+            onChange={setScope}
+            counts={scopeTabCounts}
+            isLoadingCounts={scopeCounts.isLoading && !scopeCounts.data}
+            variant="pill"
+            ariaLabel="Project scope"
           />
-          Group by developer
-        </label>
-      </div>
+
+          <QuickFilterTabs
+            tabs={CATEGORY_TABS}
+            value={category}
+            onChange={setCategory}
+            variant="chip"
+            ariaLabel="Project category"
+          />
+
+          <ProjectsListToolbar
+            searchDraft={searchDraft}
+            onSearchDraftChange={setSearchDraft}
+            onSearchSubmit={handleSearchSubmit}
+            columns={columns}
+            onColumnsChange={setColumns}
+            onOpenFilters={() => setFilterDrawerOpen(true)}
+            activeFilterCount={activeFilterCount}
+            pageSize={pageSize}
+            onPageSizeChange={(size) => setPageSize(size as ProjectsPageSize)}
+            pageSizeOptions={PROJECTS_PAGE_SIZES}
+          />
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3">
+          <label className="flex items-center gap-2 text-sm" htmlFor="developer-filter">
+            Developer
+            <select
+              id="developer-filter"
+              className="h-10 rounded-md border border-input bg-background px-3 text-sm"
+              value={developer}
+              onChange={(event) => setDeveloper(event.target.value)}
+            >
+              <option value="">All developers</option>
+              {(developers.data ?? []).map((row) => (
+                <option key={row.name} value={row.name}>
+                  {row.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={groupByDeveloper}
+              onChange={(event) => setGroupByDeveloper(event.target.checked)}
+            />
+            Group by developer
+          </label>
+        </div>
+      </PagePanel>
 
       <ProjectsFilterDrawer
         open={filterDrawerOpen}
@@ -236,52 +237,54 @@ export default function ProjectsPage() {
         onApply={setAppliedFilters}
       />
 
-      {listQuery.isError ? (
-        <EmptyState
-          title="Unable to load projects"
-          description="The project list could not be loaded. Check your connection and try again."
-          actionLabel="Retry"
-          onActionClick={handleRetry}
-          icon={<AlertCircle className="h-7 w-7 text-destructive" />}
-        />
-      ) : groupByDeveloper ? (
-        <div className="space-y-6">
-          {groupedProjects.map(([name, rows]) => (
-            <section key={name} className="space-y-2">
-              <h2 className="text-sm font-semibold">{name}</h2>
-              <ProjectsTable
-                projects={rows}
-                isLoading={tableLoading}
-                readOnly={scope === "deleted"}
-                canManage={canManage}
-                page={1}
-                pageSize={rows.length || pageSize}
-                total={rows.length}
-                onPageChange={setPage}
-                selectedIds={selectedIds}
-                onSelectionChange={setSelectedIds}
-                onAddProject={() => router.push("/projects/new")}
-                columnsToShow={columns}
-              />
-            </section>
-          ))}
-        </div>
-      ) : (
-        <ProjectsTable
-          projects={projects}
-          isLoading={tableLoading}
-          readOnly={scope === "deleted"}
-          canManage={canManage}
-          page={page}
-          pageSize={pageSize}
-          total={total}
-          onPageChange={setPage}
-          selectedIds={selectedIds}
-          onSelectionChange={setSelectedIds}
-          onAddProject={() => router.push("/projects/new")}
-          columnsToShow={columns}
-        />
-      )}
+      <PagePanel title="Project catalog">
+        {listQuery.isError ? (
+          <EmptyState
+            title="Unable to load projects"
+            description="The project list could not be loaded. Check your connection and try again."
+            actionLabel="Retry"
+            onActionClick={handleRetry}
+            icon={<AlertCircle className="h-7 w-7 text-destructive" />}
+          />
+        ) : groupByDeveloper ? (
+          <div className="space-y-6">
+            {groupedProjects.map(([name, rows]) => (
+              <section key={name} className="space-y-2">
+                <h2 className="text-sm font-semibold">{name}</h2>
+                <ProjectsTable
+                  projects={rows}
+                  isLoading={tableLoading}
+                  readOnly={scope === "deleted"}
+                  canManage={canManage}
+                  page={1}
+                  pageSize={rows.length || pageSize}
+                  total={rows.length}
+                  onPageChange={setPage}
+                  selectedIds={selectedIds}
+                  onSelectionChange={setSelectedIds}
+                  onAddProject={() => router.push("/projects/new")}
+                  columnsToShow={columns}
+                />
+              </section>
+            ))}
+          </div>
+        ) : (
+          <ProjectsTable
+            projects={projects}
+            isLoading={tableLoading}
+            readOnly={scope === "deleted"}
+            canManage={canManage}
+            page={page}
+            pageSize={pageSize}
+            total={total}
+            onPageChange={setPage}
+            selectedIds={selectedIds}
+            onSelectionChange={setSelectedIds}
+            onAddProject={() => router.push("/projects/new")}
+            columnsToShow={columns}
+          />
+        )}
+      </PagePanel>
     </div>
   );
 }

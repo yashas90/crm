@@ -1,6 +1,7 @@
 import { LeadFilterSheet } from "@/components/LeadFilterSheet";
 import { LeadListItem } from "@/components/LeadListItem";
 import { LeadsSearchBar } from "@/components/LeadsSearchBar";
+import { ScreenScaffold } from "@/components/ScreenScaffold";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { QueryErrorBanner } from "@/components/ui/QueryErrorBanner";
@@ -27,6 +28,7 @@ import {
 } from "@/lib/leads-stage";
 import { queryErrorMessage } from "@/lib/query-errors";
 import type { LeadsStackParamList } from "@/navigation/types";
+import { useTheme } from "@/providers/theme-provider";
 import { colors, radii, shadows, spacing, typography } from "@/theme";
 import { TAB_BAR_HEIGHT, TAB_BAR_SCROLL_PADDING } from "@/theme/layout";
 import { Ionicons } from "@expo/vector-icons";
@@ -52,6 +54,8 @@ function leadKeyExtractor(item: LeadRow) {
 }
 
 export function LeadsScreen({ navigation }: Props) {
+  const { colors, styles } = useScreenTheme();
+
   const isAgent = useIsAgent();
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [stage, setStage] = useState<MobileLeadsStage>(() => defaultMobileLeadsStage());
@@ -185,176 +189,177 @@ export function LeadsScreen({ navigation }: Props) {
         ))}
       </View>
     ),
-    [stage],
+    [stage, styles],
   );
 
   // Keep chrome visible on errors — only block the list when we have no data at all.
+  const listSubtitle = showInitialLoading
+    ? "Loading…"
+    : isAgent || leadFilters.scope === "my"
+      ? `${total} assigned to you`
+      : `${total} total`;
+
   if (isError && !data && !showInitialLoading) {
     return (
-      <View style={styles.container}>
-        <View style={styles.header}>
-          <Text style={styles.headerTitle}>Leads</Text>
-        </View>
+      <ScreenScaffold title="Leads">
         <ErrorState
           title="Could not load leads"
           message={queryErrorMessage(error)}
           onRetry={() => void refetch()}
         />
-      </View>
+      </ScreenScaffold>
     );
   }
 
   const showStaleBanner = isError && Boolean(data);
 
   return (
-    <View style={styles.container}>
-      <View style={styles.header}>
-        <View>
-          <Text style={styles.headerTitle}>Leads</Text>
-          <Text style={styles.headerSub}>
-            {showInitialLoading
-              ? "Loading…"
-              : isAgent
-                ? `${total} assigned to you`
-                : leadFilters.scope === "my"
-                  ? `${total} assigned to you`
-                  : `${total} total`}
-          </Text>
-        </View>
-      </View>
+    <ScreenScaffold title="Leads" subtitle={listSubtitle}>
+      <View style={styles.container}>
+        {showStaleBanner ? (
+          <QueryErrorBanner message={queryErrorMessage(error)} onRetry={() => void refetch()} />
+        ) : null}
 
-      {showStaleBanner ? (
-        <QueryErrorBanner message={queryErrorMessage(error)} onRetry={() => void refetch()} />
-      ) : null}
-
-      <LeadsSearchBar
-        activeFilterCount={activeFilterCount}
-        onDebouncedSearchChange={onDebouncedSearchChange}
-        onOpenFilters={onOpenFilters}
-      />
-
-      {listHeaderExtra}
-
-      {filterSheetOpen ? (
-        <LeadFilterSheet
-          visible
-          filters={leadFilters}
-          onClose={onCloseFilters}
-          onApply={setLeadFilters}
+        <LeadsSearchBar
+          activeFilterCount={activeFilterCount}
+          onDebouncedSearchChange={onDebouncedSearchChange}
+          onOpenFilters={onOpenFilters}
         />
-      ) : null}
 
-      {showInitialLoading ? (
-        <View style={styles.loadingWrap}>
-          <ListSkeleton rows={5} />
-        </View>
-      ) : visibleLeads.length === 0 ? (
-        // Empty state outside FlatList — Android native-stack + ListEmptyComponent can blank.
-        <View style={[styles.emptyWrap, { paddingBottom: listBottomPadding }]}>
-          <EmptyState
-            icon="people-outline"
-            title={emptyTitle}
-            message={emptyMessage}
-            actionLabel={emptyActionLabel ?? "Create lead"}
-            onAction={onEmptyAction}
+        {listHeaderExtra}
+
+        {filterSheetOpen ? (
+          <LeadFilterSheet
+            visible
+            filters={leadFilters}
+            onClose={onCloseFilters}
+            onApply={setLeadFilters}
           />
-          <Pressable onPress={onRefresh} style={styles.refreshHint} accessibilityRole="button">
-            <Text style={styles.refreshHintText}>
-              {isRefetching ? "Refreshing…" : "Tap to refresh"}
-            </Text>
-          </Pressable>
-        </View>
-      ) : (
-        <FlatList
-          style={styles.list}
-          contentContainerStyle={[styles.listContent, { paddingBottom: listBottomPadding }]}
-          data={visibleLeads}
-          keyExtractor={leadKeyExtractor}
-          renderItem={renderItem}
-          onEndReached={onEndReached}
-          refreshControl={
-            <RefreshControl
-              refreshing={isRefetching && !isFetchingNextPage}
-              onRefresh={onRefresh}
-              tintColor={colors.primary}
-            />
-          }
-          ListFooterComponent={
-            isFetchingNextPage ? (
-              <ActivityIndicator color={colors.primary} style={{ marginVertical: spacing.md }} />
-            ) : null
-          }
-          {...FLAT_LIST_PERF}
-          onEndReachedThreshold={0.4}
-          removeClippedSubviews={
-            Platform.OS === "android" ? false : FLAT_LIST_PERF.removeClippedSubviews
-          }
-        />
-      )}
+        ) : null}
 
-      <Pressable
-        style={[styles.fab, { bottom: fabBottom }]}
-        onPress={onCreateLead}
-        accessibilityLabel="Create new lead"
-        testID="create-lead-fab"
-      >
-        <Ionicons name="add" size={28} color="#fff" />
-      </Pressable>
-    </View>
+        {showInitialLoading ? (
+          <View style={styles.loadingWrap}>
+            <ListSkeleton rows={5} />
+          </View>
+        ) : visibleLeads.length === 0 ? (
+          // Empty state outside FlatList — Android native-stack + ListEmptyComponent can blank.
+          <View style={[styles.emptyWrap, { paddingBottom: listBottomPadding }]}>
+            <EmptyState
+              icon="people-outline"
+              title={emptyTitle}
+              message={emptyMessage}
+              actionLabel={emptyActionLabel ?? "Create lead"}
+              onAction={onEmptyAction}
+            />
+            <Pressable onPress={onRefresh} style={styles.refreshHint} accessibilityRole="button">
+              <Text style={styles.refreshHintText}>
+                {isRefetching ? "Refreshing…" : "Tap to refresh"}
+              </Text>
+            </Pressable>
+          </View>
+        ) : (
+          <FlatList
+            style={styles.list}
+            contentContainerStyle={[styles.listContent, { paddingBottom: listBottomPadding }]}
+            data={visibleLeads}
+            keyExtractor={leadKeyExtractor}
+            renderItem={renderItem}
+            onEndReached={onEndReached}
+            refreshControl={
+              <RefreshControl
+                refreshing={isRefetching && !isFetchingNextPage}
+                onRefresh={onRefresh}
+                tintColor={colors.primary}
+              />
+            }
+            ListFooterComponent={
+              isFetchingNextPage ? (
+                <ActivityIndicator color={colors.primary} style={{ marginVertical: spacing.md }} />
+              ) : null
+            }
+            {...FLAT_LIST_PERF}
+            onEndReachedThreshold={0.4}
+            removeClippedSubviews={
+              Platform.OS === "android" ? false : FLAT_LIST_PERF.removeClippedSubviews
+            }
+          />
+        )}
+
+        <Pressable
+          style={[styles.fab, { bottom: fabBottom }]}
+          onPress={onCreateLead}
+          accessibilityLabel="Create new lead"
+          testID="create-lead-fab"
+        >
+          <Ionicons name="add" size={28} color="#fff" />
+        </Pressable>
+      </View>
+    </ScreenScaffold>
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.background },
-  header: {
-    paddingHorizontal: spacing.md,
-    paddingTop: spacing.md,
-    paddingBottom: spacing.sm,
-  },
-  headerTitle: { ...typography.heading, color: colors.text },
-  headerSub: { color: colors.textMuted, fontSize: 13, marginTop: 2 },
-  chipsRow: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    alignItems: "center",
-    gap: spacing.sm,
-    paddingHorizontal: spacing.md,
-    marginBottom: spacing.sm,
-  },
-  chip: {
-    borderRadius: radii.pill,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    backgroundColor: colors.card,
-    borderWidth: 2,
-    borderColor: colors.border,
-    ...shadows.neuSm,
-  },
-  chipActive: { backgroundColor: colors.primary, borderColor: colors.border },
-  chipText: {
-    color: colors.textMuted,
-    fontSize: 12,
-    fontWeight: "800",
-    textTransform: "uppercase",
-  },
-  chipTextActive: { color: "#fff" },
-  list: { flex: 1 },
-  listContent: { paddingHorizontal: spacing.md, paddingTop: 0 },
-  emptyWrap: { flex: 1, justifyContent: "center", paddingHorizontal: spacing.md },
-  refreshHint: { alignItems: "center", paddingVertical: spacing.sm },
-  refreshHintText: { color: colors.textMuted, fontSize: 13, fontWeight: "600" },
-  loadingWrap: { flex: 1 },
-  fab: {
-    position: "absolute",
-    right: spacing.md,
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    backgroundColor: colors.primary,
-    alignItems: "center",
-    justifyContent: "center",
-    borderWidth: 2,
-    borderColor: colors.border,
-    ...shadows.neu,
-  },
-});
+function createStyles(colors: { [key: string]: string }) {
+  return StyleSheet.create({
+    container: { flex: 1, backgroundColor: colors.background },
+    header: {
+      paddingHorizontal: spacing.md,
+      paddingTop: spacing.md,
+      paddingBottom: spacing.sm,
+    },
+    headerTitle: { ...typography.heading, color: colors.text },
+    headerSub: { color: colors.textMuted, fontSize: 13, marginTop: 2 },
+    chipsRow: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      alignItems: "center",
+      gap: spacing.sm,
+      paddingHorizontal: spacing.md,
+      marginBottom: spacing.sm,
+    },
+    chip: {
+      borderRadius: radii.pill,
+      minHeight: 48,
+      paddingHorizontal: 14,
+      alignItems: "center",
+      justifyContent: "center",
+      paddingVertical: 8,
+      backgroundColor: colors.card,
+      borderWidth: 2,
+      borderColor: colors.border,
+      ...shadows.neuSm,
+    },
+    chipActive: { backgroundColor: colors.primary, borderColor: colors.border },
+    chipText: {
+      color: colors.textMuted,
+      fontSize: 12,
+      fontWeight: "800",
+      textTransform: "uppercase",
+    },
+    chipTextActive: { color: "#fff" },
+    list: { flex: 1 },
+    listContent: { paddingHorizontal: spacing.md, paddingTop: 0 },
+    emptyWrap: { flex: 1, justifyContent: "center", paddingHorizontal: spacing.md },
+    refreshHint: { alignItems: "center", paddingVertical: spacing.sm },
+    refreshHintText: { color: colors.textMuted, fontSize: 13, fontWeight: "600" },
+    loadingWrap: { flex: 1 },
+    fab: {
+      position: "absolute",
+      right: spacing.md,
+      width: 56,
+      height: 56,
+      borderRadius: 28,
+      backgroundColor: colors.primary,
+      alignItems: "center",
+      justifyContent: "center",
+      borderWidth: 2,
+      borderColor: colors.border,
+      ...shadows.neu,
+    },
+  });
+}
+
+function useScreenTheme() {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  return { colors, styles };
+}

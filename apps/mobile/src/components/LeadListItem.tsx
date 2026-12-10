@@ -2,11 +2,12 @@ import { Badge } from "@/components/ui/Badge";
 import type { LeadRow } from "@/hooks/use-leads";
 import { formatLeadSourceDisplay, isMetaLeadSource } from "@/lib/lead-sources";
 import { getLeadStatusDisplay } from "@/lib/lead-status-display";
+import { useTheme } from "@/providers/theme-provider";
 import { colors, spacing } from "@/theme";
 import { neuCard } from "@/theme/neubrutal";
 import { statusStyle } from "@/theme/status";
 import { Ionicons } from "@expo/vector-icons";
-import { memo } from "react";
+import { memo, useMemo } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 function highlightParts(text: string, query: string) {
@@ -93,12 +94,13 @@ function leadRowEqual(a: LeadRow, b: LeadRow) {
 }
 
 function LeadListItemComponent({ lead, onPress, highlightQuery }: LeadListItemProps) {
+  const { colors, styles } = useScreenTheme();
+
   const display = getLeadStatusDisplay(lead);
   const status = statusStyle(display.tone);
   const sourceLabel = formatLeadSourceDisplay(lead.leadSource);
   const metaSource = isMetaLeadSource(lead.leadSource);
   const phone = lead.phone ?? "No phone";
-  const subline = lead.city ? `${phone} - ${lead.city}` : phone;
 
   return (
     <Pressable
@@ -109,14 +111,6 @@ function LeadListItemComponent({ lead, onPress, highlightQuery }: LeadListItemPr
         <Text style={styles.avatarText}>{initials(lead)}</Text>
       </View>
       <View style={styles.cardBody}>
-        <Text style={styles.leadCode}>
-          <HighlightedText
-            text={lead.leadCode}
-            query={highlightQuery}
-            style={styles.leadCode}
-            highlightStyle={styles.leadCodeHighlight}
-          />
-        </Text>
         <View style={styles.titleRow}>
           <HighlightedText
             text={`${lead.firstName} ${lead.lastName}`.trim()}
@@ -126,11 +120,19 @@ function LeadListItemComponent({ lead, onPress, highlightQuery }: LeadListItemPr
           />
           <Badge label={display.primary} backgroundColor={status.bg} color={status.text} />
         </View>
-        <Text style={styles.projectLine} numberOfLines={1}>
-          {lead.projectName?.trim() || "No project"}
+        <Text style={styles.phone} numberOfLines={1}>
+          {phone}
         </Text>
         <Text style={styles.subline} numberOfLines={1}>
-          {subline}
+          {lead.city?.trim() || lead.projectName?.trim() || "No project"}
+        </Text>
+        <Text style={styles.leadCode}>
+          <HighlightedText
+            text={lead.leadCode}
+            query={highlightQuery}
+            style={styles.leadCode}
+            highlightStyle={styles.leadCodeHighlight}
+          />
         </Text>
         <View style={styles.metaRow}>
           {sourceLabel ? (
@@ -160,39 +162,52 @@ export const LeadListItem = memo(LeadListItemComponent, (prev, next) => {
 
 LeadListItem.displayName = "LeadListItem";
 
-const styles = StyleSheet.create({
-  card: {
-    flexDirection: "row",
-    alignItems: "center",
-    padding: spacing.md,
-    marginBottom: spacing.sm,
-    gap: spacing.sm,
-    ...neuCard,
-  },
-  cardPressed: { opacity: 0.88 },
-  avatar: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: colors.primary,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  avatarText: { color: "#fff", fontWeight: "700", fontSize: 15 },
-  cardBody: { flex: 1, minWidth: 0 },
-  leadCode: {
-    color: colors.primary,
-    fontSize: 11,
-    fontWeight: "800",
-    letterSpacing: 0.5,
-    marginBottom: 2,
-  },
-  leadCodeHighlight: { backgroundColor: "#fef08a", color: colors.text },
-  titleRow: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 4 },
-  name: { color: colors.text, fontSize: 16, fontWeight: "700", flex: 1 },
-  nameHighlight: { backgroundColor: "#fef08a" },
-  projectLine: { color: colors.primary, fontSize: 13, fontWeight: "700", marginBottom: 2 },
-  subline: { color: colors.textMuted, fontSize: 13, marginBottom: 6 },
-  metaRow: { flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" },
-  contactLine: { color: colors.textMuted, fontSize: 12 },
-});
+function createStyles(colors: { [key: string]: string }) {
+  return StyleSheet.create({
+    card: {
+      flexDirection: "row",
+      alignItems: "center",
+      padding: spacing.md,
+      marginBottom: spacing.sm,
+      gap: spacing.sm,
+      ...neuCard,
+      backgroundColor: colors.card,
+      borderColor: colors.border,
+      borderRadius: 12,
+      borderWidth: 1,
+    },
+    cardPressed: { opacity: 0.88 },
+    avatar: {
+      width: 48,
+      height: 48,
+      borderRadius: 24,
+      backgroundColor: colors.primary,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    avatarText: { color: "#fff", fontWeight: "700", fontSize: 15 },
+    cardBody: { flex: 1, minWidth: 0 },
+    leadCode: {
+      color: colors.primary,
+      fontSize: 11,
+      fontWeight: "800",
+      letterSpacing: 0.5,
+      marginBottom: 2,
+    },
+    leadCodeHighlight: { backgroundColor: "#fef08a", color: colors.text },
+    titleRow: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 4 },
+    name: { color: colors.text, fontSize: 18, fontWeight: "700", flex: 1 },
+    phone: { color: colors.text, fontSize: 16, fontWeight: "700", marginBottom: 2 },
+    nameHighlight: { backgroundColor: "#fef08a" },
+    projectLine: { color: colors.primary, fontSize: 13, fontWeight: "700", marginBottom: 2 },
+    subline: { color: colors.textMuted, fontSize: 13, marginBottom: 6 },
+    metaRow: { flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" },
+    contactLine: { color: colors.textMuted, fontSize: 12 },
+  });
+}
+
+function useScreenTheme() {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  return { colors, styles };
+}

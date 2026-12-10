@@ -1,5 +1,6 @@
 "use client";
 
+import { PageHeader, PagePanel } from "@/components/layout/page-header";
 import {
   useBookings,
   useSalesBookingActions,
@@ -79,21 +80,18 @@ export function BookingsPageContent() {
 
   return (
     <div className="space-y-4 p-4 md:p-6">
-      <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
-        <div>
-          <h1 className="text-2xl font-semibold">Bookings</h1>
-          <p className="text-sm text-muted-foreground">
-            Confirmed sales use the lead assignee at booking time. Property sale value is not
-            company revenue.
-          </p>
-        </div>
-        <Input
-          className="w-full md:w-40"
-          type="month"
-          value={month}
-          onChange={(event) => setMonth(event.target.value)}
-        />
-      </div>
+      <PageHeader
+        title="Bookings"
+        description="Confirmed sales use the lead assignee at booking time. Property sale value is not company revenue."
+        actions={
+          <Input
+            className="w-full md:w-40"
+            type="month"
+            value={month}
+            onChange={(event) => setMonth(event.target.value)}
+          />
+        }
+      />
 
       <div className="grid gap-3 sm:grid-cols-3">
         <Card>
@@ -218,103 +216,107 @@ export function BookingsPageContent() {
         </CardContent>
       </Card>
 
-      <div className="flex flex-col gap-2 md:flex-row">
-        {scopes.map((item) => (
-          <Button
-            key={item.id}
-            variant={scope === item.id ? "default" : "outline"}
-            onClick={() => {
-              setScope(item.id);
+      <PagePanel title="Filters">
+        <div className="flex flex-col gap-2 md:flex-row">
+          {scopes.map((item) => (
+            <Button
+              key={item.id}
+              variant={scope === item.id ? "default" : "outline"}
+              onClick={() => {
+                setScope(item.id);
+                setPage(1);
+              }}
+            >
+              {item.label}
+            </Button>
+          ))}
+          <Input
+            className="md:max-w-xs"
+            placeholder="Search customer, project, unit, owner"
+            value={search}
+            onChange={(event) => {
+              setSearch(event.target.value);
+              setPage(1);
+            }}
+          />
+          <select
+            className="h-10 rounded-md border bg-background px-3"
+            value={status}
+            onChange={(event) => {
+              setStatus(event.target.value);
               setPage(1);
             }}
           >
-            {item.label}
-          </Button>
-        ))}
-        <Input
-          className="md:max-w-xs"
-          placeholder="Search customer, project, unit, owner"
-          value={search}
-          onChange={(event) => {
-            setSearch(event.target.value);
-            setPage(1);
-          }}
-        />
-        <select
-          className="h-10 rounded-md border bg-background px-3"
-          value={status}
-          onChange={(event) => {
-            setStatus(event.target.value);
-            setPage(1);
-          }}
-        >
-          <option value="">All statuses</option>
-          <option value="booked">Booked</option>
-          <option value="sold">Sold</option>
-          <option value="cancelled">Cancelled</option>
-        </select>
-      </div>
+            <option value="">All statuses</option>
+            <option value="booked">Booked</option>
+            <option value="sold">Sold</option>
+            <option value="cancelled">Cancelled</option>
+          </select>
+        </div>
+      </PagePanel>
 
-      <Card>
-        <CardContent className="overflow-x-auto p-0">
-          <table className="w-full min-w-[720px] text-sm">
-            <thead>
-              <tr className="border-b text-left">
-                <th className="p-3">Customer</th>
-                <th className="p-3">Developer / project</th>
-                <th className="p-3">Unit</th>
-                <th className="p-3">Date</th>
-                <th className="p-3">Sale value</th>
-                <th className="p-3">Owner</th>
-                <th className="p-3">Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              {(bookings.data?.items ?? []).map((item) => (
-                <tr key={item.id} className="border-b">
-                  <td className="p-3">{item.customerName ?? "Lead"}</td>
-                  <td className="p-3">
-                    {item.developerName ? `${item.developerName} · ` : ""}
-                    {item.projectName}
-                  </td>
-                  <td className="p-3">
-                    {item.unitReference ?? "—"}
-                    {item.configuration ? ` · ${item.configuration}` : ""}
-                  </td>
-                  <td className="p-3">{item.bookingDate}</td>
-                  <td className="p-3">{money(item.saleValueRs)}</td>
-                  <td className="p-3">{item.salesOwnerName}</td>
-                  <td className="p-3">
-                    {item.status}{" "}
-                    <Button variant="outline" onClick={() => setSelected(item.id)}>
-                      Details
-                    </Button>
-                  </td>
+      <PagePanel title="Bookings">
+        <Card>
+          <CardContent className="overflow-x-auto p-0">
+            <table className="w-full min-w-[720px] text-sm">
+              <thead>
+                <tr className="border-b text-left">
+                  <th className="p-3">Customer</th>
+                  <th className="p-3">Developer / project</th>
+                  <th className="p-3">Unit</th>
+                  <th className="p-3">Date</th>
+                  <th className="p-3">Sale value</th>
+                  <th className="p-3">Owner</th>
+                  <th className="p-3">Status</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-          {bookings.data?.items.length === 0 ? (
-            <p className="p-4 text-sm text-muted-foreground">No bookings in this view.</p>
-          ) : null}
-        </CardContent>
-      </Card>
+              </thead>
+              <tbody>
+                {(bookings.data?.items ?? []).map((item) => (
+                  <tr key={item.id} className="border-b">
+                    <td className="p-3">{item.customerName ?? "Lead"}</td>
+                    <td className="p-3">
+                      {item.developerName ? `${item.developerName} · ` : ""}
+                      {item.projectName}
+                    </td>
+                    <td className="p-3">
+                      {item.unitReference ?? "—"}
+                      {item.configuration ? ` · ${item.configuration}` : ""}
+                    </td>
+                    <td className="p-3">{item.bookingDate}</td>
+                    <td className="p-3">{money(item.saleValueRs)}</td>
+                    <td className="p-3">{item.salesOwnerName}</td>
+                    <td className="p-3">
+                      {item.status}{" "}
+                      <Button variant="outline" onClick={() => setSelected(item.id)}>
+                        Details
+                      </Button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {bookings.data?.items.length === 0 ? (
+              <p className="p-4 text-sm text-muted-foreground">No bookings in this view.</p>
+            ) : null}
+          </CardContent>
+        </Card>
 
-      <div className="flex items-center justify-between">
-        <Button variant="outline" disabled={page <= 1} onClick={() => setPage(page - 1)}>
-          Previous
-        </Button>
-        <span className="text-sm text-muted-foreground">
-          Page {page} · {bookings.data?.total ?? 0} bookings
-        </span>
-        <Button
-          variant="outline"
-          disabled={page * 20 >= (bookings.data?.total ?? 0)}
-          onClick={() => setPage(page + 1)}
-        >
-          Next
-        </Button>
-      </div>
+        <div className="flex items-center justify-between">
+          <Button variant="outline" disabled={page <= 1} onClick={() => setPage(page - 1)}>
+            Previous
+          </Button>
+          <span className="text-sm text-muted-foreground">
+            Page {page} · {bookings.data?.total ?? 0} bookings
+          </span>
+          <Button
+            variant="outline"
+            disabled={page * 20 >= (bookings.data?.total ?? 0)}
+            onClick={() => setPage(page + 1)}
+          >
+            Next
+          </Button>
+        </div>
+      </PagePanel>
 
       {selectedRow ? (
         <Card>

@@ -17,6 +17,7 @@ import {
 } from "@/lib/callLogFilters";
 import { FLAT_LIST_PERF } from "@/lib/flatList";
 import type { ProfileStackParamList } from "@/navigation/types";
+import { useTheme } from "@/providers/theme-provider";
 import { colors, radii, spacing, typography } from "@/theme";
 import { TAB_BAR_SCROLL_PADDING } from "@/theme/layout";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
@@ -43,6 +44,8 @@ function FilterChip({
   active: boolean;
   onPress: () => void;
 }) {
+  const { styles } = useScreenTheme();
+
   return (
     <Pressable
       style={[styles.chip, active && styles.chipActive]}
@@ -66,6 +69,8 @@ function SummaryBar({
   answeredPercent: number | null;
   loading: boolean;
 }) {
+  const { colors, styles } = useScreenTheme();
+
   if (loading && callsToday === null) {
     return (
       <View style={styles.summaryBar}>
@@ -105,6 +110,8 @@ export function CallLogsScreen({ navigation, route }: Props) {
 }
 
 function CallLogsScreenContent({ navigation, route }: Props) {
+  const { colors, styles } = useScreenTheme();
+
   const insets = useSafeAreaInsets();
   const [dateFilter, setDateFilter] = useState<CallDateFilter>(
     (route.params?.dateFilter as CallDateFilter) ?? "week",
@@ -249,52 +256,60 @@ function CallLogsScreenContent({ navigation, route }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.background },
-  content: { padding: spacing.md },
-  emptyContent: { flexGrow: 1 },
-  summaryBar: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: colors.card,
-    borderRadius: radii.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    paddingVertical: spacing.md,
-    marginBottom: spacing.md,
-  },
-  summaryItem: { flex: 1, alignItems: "center" },
-  summaryValue: { color: colors.primary, fontSize: 20, fontWeight: "800" },
-  summaryLabel: { color: colors.textMuted, fontSize: 11, marginTop: 4, textAlign: "center" },
-  summaryDivider: { width: 1, height: 36, backgroundColor: colors.border },
-  filterHeading: {
-    ...typography.caption,
-    color: colors.textMuted,
-    textTransform: "uppercase",
-    letterSpacing: 0.8,
-    marginBottom: spacing.xs,
-    marginTop: spacing.xs,
-  },
-  chipRow: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: spacing.xs,
-    marginBottom: spacing.sm,
-  },
-  chip: {
-    borderRadius: radii.pill,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    backgroundColor: colors.card,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  chipActive: {
-    backgroundColor: "#dbeafe",
-    borderColor: colors.primary,
-  },
-  chipText: { color: colors.textMuted, fontSize: 12, fontWeight: "600" },
-  chipTextActive: { color: colors.primary },
-  loader: { marginTop: spacing.xl },
-  footerLoader: { marginVertical: spacing.md },
-});
+function createStyles(colors: { [key: string]: string }) {
+  return StyleSheet.create({
+    container: { flex: 1, backgroundColor: colors.background },
+    content: { padding: spacing.md },
+    emptyContent: { flexGrow: 1 },
+    summaryBar: {
+      flexDirection: "row",
+      alignItems: "center",
+      backgroundColor: colors.card,
+      borderRadius: radii.md,
+      borderWidth: 1,
+      borderColor: colors.border,
+      paddingVertical: spacing.md,
+      marginBottom: spacing.md,
+    },
+    summaryItem: { flex: 1, alignItems: "center" },
+    summaryValue: { color: colors.primary, fontSize: 20, fontWeight: "800" },
+    summaryLabel: { color: colors.textMuted, fontSize: 11, marginTop: 4, textAlign: "center" },
+    summaryDivider: { width: 1, height: 36, backgroundColor: colors.border },
+    filterHeading: {
+      ...typography.caption,
+      color: colors.textMuted,
+      textTransform: "uppercase",
+      letterSpacing: 0.8,
+      marginBottom: spacing.xs,
+      marginTop: spacing.xs,
+    },
+    chipRow: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      gap: spacing.xs,
+      marginBottom: spacing.sm,
+    },
+    chip: {
+      borderRadius: radii.pill,
+      paddingHorizontal: 12,
+      paddingVertical: 8,
+      backgroundColor: colors.card,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    chipActive: {
+      backgroundColor: "#dbeafe",
+      borderColor: colors.primary,
+    },
+    chipText: { color: colors.textMuted, fontSize: 12, fontWeight: "600" },
+    chipTextActive: { color: colors.primary },
+    loader: { marginTop: spacing.xl },
+    footerLoader: { marginVertical: spacing.md },
+  });
+}
+
+function useScreenTheme() {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  return { colors, styles };
+}

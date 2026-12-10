@@ -1,6 +1,8 @@
 import { type Task, useCompleteTask, useTask } from "@/hooks/use-tasks";
+import { useTheme } from "@/providers/theme-provider";
 import { colors, radii, spacing, typography } from "@/theme";
 import { Ionicons } from "@expo/vector-icons";
+import { useMemo } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -26,6 +28,8 @@ function formatDue(dueAt: string | null) {
 }
 
 export function TaskDetailSheet({ taskId, visible, onClose, onViewLead }: TaskDetailSheetProps) {
+  const { colors, styles } = useScreenTheme();
+
   const { data: task, isLoading } = useTask(taskId ?? "");
   const completeTask = useCompleteTask();
   const isDone = task?.status === "completed" || task?.status === "cancelled";
@@ -113,70 +117,78 @@ export function isTaskOverdue(task: Task) {
   return new Date(task.dueAt) < new Date();
 }
 
-const styles = StyleSheet.create({
-  overlay: { flex: 1, justifyContent: "flex-end" },
-  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.5)" },
-  sheet: {
-    backgroundColor: colors.card,
-    borderTopLeftRadius: radii.lg,
-    borderTopRightRadius: radii.lg,
-    maxHeight: "80%",
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  handle: {
-    alignSelf: "center",
-    width: 40,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: colors.border,
-    marginTop: spacing.sm,
-    marginBottom: spacing.sm,
-  },
-  content: { padding: spacing.lg, paddingBottom: spacing.xl },
-  title: { ...typography.subheading, color: colors.text, fontSize: 18 },
-  meta: { color: colors.textMuted, fontSize: 13, marginTop: 4, textTransform: "capitalize" },
-  due: { color: colors.textMuted, fontSize: 13, marginTop: 8 },
-  description: { color: colors.text, fontSize: 14, marginTop: spacing.md, lineHeight: 20 },
-  notesSection: { marginTop: spacing.lg },
-  notesLabel: {
-    color: colors.textMuted,
-    fontSize: 11,
-    fontWeight: "700",
-    textTransform: "uppercase",
-    letterSpacing: 0.5,
-    marginBottom: spacing.sm,
-  },
-  noteCard: {
-    backgroundColor: colors.background,
-    borderRadius: radii.md,
-    padding: spacing.sm,
-    marginBottom: spacing.sm,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  noteAuthor: { color: colors.text, fontSize: 12, fontWeight: "600" },
-  noteText: { color: colors.textMuted, fontSize: 13, marginTop: 4 },
-  actions: { marginTop: spacing.lg, gap: spacing.sm },
-  primaryBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    backgroundColor: colors.primary,
-    borderRadius: radii.md,
-    paddingVertical: 12,
-  },
-  primaryBtnText: { color: "#fff", fontWeight: "700", fontSize: 15 },
-  secondaryBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    borderRadius: radii.md,
-    paddingVertical: 12,
-    borderWidth: 1,
-    borderColor: colors.primary,
-  },
-  secondaryBtnText: { color: colors.primary, fontWeight: "600", fontSize: 15 },
-});
+function createStyles(colors: { [key: string]: string }) {
+  return StyleSheet.create({
+    overlay: { flex: 1, justifyContent: "flex-end" },
+    backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.5)" },
+    sheet: {
+      backgroundColor: colors.card,
+      borderTopLeftRadius: radii.lg,
+      borderTopRightRadius: radii.lg,
+      maxHeight: "80%",
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    handle: {
+      alignSelf: "center",
+      width: 40,
+      height: 4,
+      borderRadius: 2,
+      backgroundColor: colors.border,
+      marginTop: spacing.sm,
+      marginBottom: spacing.sm,
+    },
+    content: { padding: spacing.lg, paddingBottom: spacing.xl },
+    title: { ...typography.subheading, color: colors.text, fontSize: 18 },
+    meta: { color: colors.textMuted, fontSize: 13, marginTop: 4, textTransform: "capitalize" },
+    due: { color: colors.textMuted, fontSize: 13, marginTop: 8 },
+    description: { color: colors.text, fontSize: 14, marginTop: spacing.md, lineHeight: 20 },
+    notesSection: { marginTop: spacing.lg },
+    notesLabel: {
+      color: colors.textMuted,
+      fontSize: 11,
+      fontWeight: "700",
+      textTransform: "uppercase",
+      letterSpacing: 0.5,
+      marginBottom: spacing.sm,
+    },
+    noteCard: {
+      backgroundColor: colors.background,
+      borderRadius: radii.md,
+      padding: spacing.sm,
+      marginBottom: spacing.sm,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    noteAuthor: { color: colors.text, fontSize: 12, fontWeight: "600" },
+    noteText: { color: colors.textMuted, fontSize: 13, marginTop: 4 },
+    actions: { marginTop: spacing.lg, gap: spacing.sm },
+    primaryBtn: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 8,
+      backgroundColor: colors.primary,
+      borderRadius: radii.md,
+      paddingVertical: 12,
+    },
+    primaryBtnText: { color: "#fff", fontWeight: "700", fontSize: 15 },
+    secondaryBtn: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 8,
+      borderRadius: radii.md,
+      paddingVertical: 12,
+      borderWidth: 1,
+      borderColor: colors.primary,
+    },
+    secondaryBtnText: { color: colors.primary, fontWeight: "600", fontSize: 15 },
+  });
+}
+
+function useScreenTheme() {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  return { colors, styles };
+}

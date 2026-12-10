@@ -6,11 +6,12 @@ import {
   useLeadDocuments,
   useShareDocument,
 } from "@/hooks/use-documents";
+import { useTheme } from "@/providers/theme-provider";
 import { colors, radii, spacing, typography } from "@/theme";
 import { Ionicons } from "@expo/vector-icons";
 import * as Clipboard from "expo-clipboard";
 import * as WebBrowser from "expo-web-browser";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -40,6 +41,8 @@ export function DocumentActionSheet({
   leadPhone,
   onClose,
 }: DocumentActionSheetProps) {
+  const { colors, styles } = useScreenTheme();
+
   const share = useShareDocument(leadId);
   const signedUrl = useDocumentSignedUrl();
   const [busy, setBusy] = useState(false);
@@ -126,6 +129,8 @@ type LeadDocumentsSectionProps = {
 };
 
 export function LeadDocumentsSection({ leadId, leadName, leadPhone }: LeadDocumentsSectionProps) {
+  const { colors, styles } = useScreenTheme();
+
   const { data, isLoading, refetch } = useLeadDocuments(leadId);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [selectedDoc, setSelectedDoc] = useState<Document | null>(null);
@@ -202,57 +207,65 @@ export function LeadDocumentsSection({ leadId, leadName, leadPhone }: LeadDocume
   );
 }
 
-const styles = StyleSheet.create({
-  overlay: {
-    flex: 1,
-    backgroundColor: "rgba(0,0,0,0.45)",
-    justifyContent: "flex-end",
-  },
-  sheet: {
-    backgroundColor: colors.card,
-    borderTopLeftRadius: radii.xl,
-    borderTopRightRadius: radii.xl,
-    padding: spacing.lg,
-    gap: spacing.sm,
-  },
-  title: { ...typography.h3, color: colors.text, marginBottom: spacing.sm },
-  action: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.md,
-    paddingVertical: spacing.md,
-  },
-  actionText: { ...typography.body, color: colors.text },
-  section: { gap: spacing.md },
-  sectionHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-  },
-  sectionTitle: { ...typography.h3, color: colors.text },
-  shareBtn: {
-    backgroundColor: colors.primary,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    borderRadius: radii.md,
-  },
-  shareBtnText: { ...typography.caption, color: colors.text, fontWeight: "700" },
-  empty: { ...typography.body, color: colors.textMuted },
-  shareRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.sm,
-    paddingVertical: spacing.md,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.border,
-  },
-  shareName: { ...typography.body, color: colors.text, fontWeight: "600" },
-  shareMeta: { ...typography.caption, color: colors.textMuted },
-  viewedBadge: {
-    backgroundColor: "#059669",
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 2,
-    borderRadius: radii.sm,
-  },
-  viewedText: { ...typography.caption, color: "#fff", fontWeight: "700" },
-});
+function createStyles(colors: { [key: string]: string }) {
+  return StyleSheet.create({
+    overlay: {
+      flex: 1,
+      backgroundColor: "rgba(0,0,0,0.45)",
+      justifyContent: "flex-end",
+    },
+    sheet: {
+      backgroundColor: colors.card,
+      borderTopLeftRadius: radii.xl,
+      borderTopRightRadius: radii.xl,
+      padding: spacing.lg,
+      gap: spacing.sm,
+    },
+    title: { ...typography.h3, color: colors.text, marginBottom: spacing.sm },
+    action: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: spacing.md,
+      paddingVertical: spacing.md,
+    },
+    actionText: { ...typography.body, color: colors.text },
+    section: { gap: spacing.md },
+    sectionHeader: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+    },
+    sectionTitle: { ...typography.h3, color: colors.text },
+    shareBtn: {
+      backgroundColor: colors.primary,
+      paddingHorizontal: spacing.md,
+      paddingVertical: spacing.sm,
+      borderRadius: radii.md,
+    },
+    shareBtnText: { ...typography.caption, color: colors.text, fontWeight: "700" },
+    empty: { ...typography.body, color: colors.textMuted },
+    shareRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: spacing.sm,
+      paddingVertical: spacing.md,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: colors.border,
+    },
+    shareName: { ...typography.body, color: colors.text, fontWeight: "600" },
+    shareMeta: { ...typography.caption, color: colors.textMuted },
+    viewedBadge: {
+      backgroundColor: "#059669",
+      paddingHorizontal: spacing.sm,
+      paddingVertical: 2,
+      borderRadius: radii.sm,
+    },
+    viewedText: { ...typography.caption, color: "#fff", fontWeight: "700" },
+  });
+}
+
+function useScreenTheme() {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  return { colors, styles };
+}

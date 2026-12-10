@@ -1,6 +1,8 @@
 import { dialLeadPhone, openLeadWhatsApp } from "@/lib/leadDialPhone";
+import { useTheme } from "@/providers/theme-provider";
 import { colors, radii, spacing } from "@/theme";
 import { Ionicons } from "@expo/vector-icons";
+import { useMemo } from "react";
 import { Alert, Pressable, StyleSheet, Text, View } from "react-native";
 
 type LeadContactActionsProps = {
@@ -31,6 +33,8 @@ export function LeadContactActions({
   variant = "row",
   disabled = false,
 }: LeadContactActionsProps) {
+  const { colors, styles } = useScreenTheme();
+
   const hasPhone = Boolean(phone?.trim());
 
   async function handleCall() {
@@ -133,6 +137,8 @@ function ActionChip({
   disabled?: boolean;
   ghost?: boolean;
 }) {
+  const { colors, styles } = useScreenTheme();
+
   return (
     <Pressable
       style={[
@@ -150,55 +156,63 @@ function ActionChip({
   );
 }
 
-const styles = StyleSheet.create({
-  row: { gap: spacing.sm, marginBottom: spacing.md },
-  stack: { gap: 6, alignItems: "stretch" },
-  primaryBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    backgroundColor: colors.primary,
-    borderRadius: radii.md,
-    paddingVertical: 14,
-  },
-  waBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    backgroundColor: "#128C7E",
-    borderRadius: radii.md,
-    paddingVertical: 14,
-  },
-  primaryBtnText: { color: "#fff", fontSize: 16, fontWeight: "700" },
-  logBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 6,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radii.md,
-    paddingVertical: 12,
-    backgroundColor: colors.card,
-  },
-  logBtnText: { color: colors.text, fontWeight: "600", fontSize: 15 },
-  chip: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 4,
-    borderWidth: 1.5,
-    borderRadius: radii.sm,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    backgroundColor: colors.background,
-  },
-  chipGhost: {
-    borderColor: colors.border,
-    backgroundColor: colors.card,
-  },
-  chipText: { fontSize: 12, fontWeight: "700" },
-  disabledBtn: { opacity: 0.45 },
-});
+function createStyles(colors: { [key: string]: string }) {
+  return StyleSheet.create({
+    row: { gap: spacing.sm, marginBottom: spacing.md },
+    stack: { gap: 6, alignItems: "stretch" },
+    primaryBtn: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 8,
+      backgroundColor: colors.primary,
+      borderRadius: radii.md,
+      paddingVertical: 14,
+    },
+    waBtn: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 8,
+      backgroundColor: "#128C7E",
+      borderRadius: radii.md,
+      paddingVertical: 14,
+    },
+    primaryBtnText: { color: "#fff", fontSize: 16, fontWeight: "700" },
+    logBtn: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 6,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: radii.md,
+      paddingVertical: 12,
+      backgroundColor: colors.card,
+    },
+    logBtnText: { color: colors.text, fontWeight: "600", fontSize: 15 },
+    chip: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 4,
+      borderWidth: 1.5,
+      borderRadius: radii.sm,
+      paddingHorizontal: 12,
+      paddingVertical: 8,
+      backgroundColor: colors.background,
+    },
+    chipGhost: {
+      borderColor: colors.border,
+      backgroundColor: colors.card,
+    },
+    chipText: { fontSize: 12, fontWeight: "700" },
+    disabledBtn: { opacity: 0.45 },
+  });
+}
+
+function useScreenTheme() {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  return { colors, styles };
+}

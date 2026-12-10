@@ -2,10 +2,11 @@ import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { useIsAdmin } from "@/hooks/use-role";
 import { useParseWhatsAppFile, useWhatsAppCampaigns } from "@/hooks/use-whatsapp-blaster";
+import { useTheme } from "@/providers/theme-provider";
 import { colors, spacing, typography } from "@/theme";
 import { TAB_BAR_SCROLL_PADDING } from "@/theme/layout";
 import * as DocumentPicker from "expo-document-picker";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { ActivityIndicator, Alert, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -24,6 +25,8 @@ async function uriToBase64(uri: string) {
 }
 
 export function WhatsAppBlasterScreen() {
+  const { colors, styles } = useScreenTheme();
+
   const insets = useSafeAreaInsets();
   const isAdmin = useIsAdmin();
   const parse = useParseWhatsAppFile();
@@ -109,18 +112,26 @@ export function WhatsAppBlasterScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.background },
-  title: { ...typography.heading, color: colors.text, marginBottom: 6 },
-  sub: { color: colors.textMuted, marginBottom: spacing.md, lineHeight: 20 },
-  section: {
-    ...typography.subheading,
-    color: colors.text,
-    marginTop: spacing.lg,
-    marginBottom: spacing.sm,
-  },
-  card: { marginTop: spacing.sm, padding: spacing.md },
-  summary: { color: colors.text, lineHeight: 20 },
-  campaign: { color: colors.text, fontWeight: "700" },
-  meta: { color: colors.textMuted, marginTop: 4, fontSize: 12 },
-});
+function createStyles(colors: { [key: string]: string }) {
+  return StyleSheet.create({
+    container: { flex: 1, backgroundColor: colors.background },
+    title: { ...typography.heading, color: colors.text, marginBottom: 6 },
+    sub: { color: colors.textMuted, marginBottom: spacing.md, lineHeight: 20 },
+    section: {
+      ...typography.subheading,
+      color: colors.text,
+      marginTop: spacing.lg,
+      marginBottom: spacing.sm,
+    },
+    card: { marginTop: spacing.sm, padding: spacing.md },
+    summary: { color: colors.text, lineHeight: 20 },
+    campaign: { color: colors.text, fontWeight: "700" },
+    meta: { color: colors.textMuted, marginTop: 4, fontSize: 12 },
+  });
+}
+
+function useScreenTheme() {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  return { colors, styles };
+}

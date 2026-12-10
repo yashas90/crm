@@ -1,6 +1,7 @@
 "use client";
 
 import { AccessDeniedEmptyState } from "@/components/common/access-denied-empty-state";
+import { PageHeader, PagePanel } from "@/components/layout/page-header";
 import { UserForm } from "@/components/users/user-form";
 import { usePermissions } from "@/hooks/use-permissions";
 import { useUser } from "@/hooks/use-users";
@@ -20,9 +21,7 @@ function UserDetailPageContent() {
   if (ready && !canViewUsers) {
     return (
       <div className="space-y-4">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">User</h1>
-        </div>
+        <PageHeader title="User" description="You do not have access to this profile." />
         <AccessDeniedEmptyState />
       </div>
     );
@@ -48,13 +47,10 @@ function UserDetailPageContent() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight">
-          {readOnly ? "View User" : "Edit User"}
-        </h1>
-        <p className="text-sm text-muted-foreground">{user.name}</p>
-      </div>
-      <UserForm mode="edit" user={user} readOnly={!canEdit} />
+      <PageHeader title={readOnly ? "View User" : "Edit User"} description={user.name} />
+      <PagePanel title="Account">
+        <UserForm mode="edit" user={user} readOnly={!canEdit} />
+      </PagePanel>
     </div>
   );
 }

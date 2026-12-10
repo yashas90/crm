@@ -1,5 +1,6 @@
 "use client";
 
+import { PageHeader, PagePanel } from "@/components/layout/page-header";
 import { useSession } from "@/hooks/use-session";
 import { apiGet, apiPut } from "@/lib/apiClient";
 import { getErrorMessage } from "@/lib/errors";
@@ -132,152 +133,160 @@ export default function AgentTargetsPage() {
   const view = current.data;
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight">Individual targets</h1>
-        <p className="text-muted-foreground">
-          Daily changes start the next working day. Monthly changes start next month. Nothing is
-          assigned until you save.
-        </p>
-      </div>
-      <Label htmlFor="employee">Employee</Label>
-      <select
-        id="employee"
-        className="h-10 w-full rounded-md border bg-background px-3 md:max-w-md"
-        value={selected}
-        onChange={(event) => setUserId(event.target.value)}
-      >
-        {(employees.data ?? []).map((person) => (
-          <option key={person.id} value={person.id}>
-            {person.name}
-          </option>
-        ))}
-      </select>
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Card>
-          <CardHeader>
-            <CardTitle>Daily · effective {view?.nextDailyEffective ?? "—"}</CardTitle>
-          </CardHeader>
-          <CardContent className="grid gap-3">
-            <Field
-              label="Attempts"
-              value={form.dailyCallTarget}
-              onChange={(value) => setForm({ ...form, dailyCallTarget: value })}
-              current={view?.dailyCalls}
-            />
-            <Field
-              label="Talk minutes"
-              value={form.dailyTalkMinutes}
-              onChange={(value) => setForm({ ...form, dailyTalkMinutes: value })}
-              current={view?.dailyTalk}
-            />
-            <Field
-              label="Follow-ups"
-              value={form.dailyFollowUpTarget}
-              onChange={(value) => setForm({ ...form, dailyFollowUpTarget: value })}
-              current={view?.dailyFollowUps}
-            />
-            <Field
-              label="Visits"
-              value={form.dailySiteVisitTarget}
-              onChange={(value) => setForm({ ...form, dailySiteVisitTarget: value })}
-              current={view?.dailyVisits}
-            />
-            <div className="flex flex-wrap gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() =>
-                  setForm({
-                    ...form,
-                    dailyCallTarget: String(presets.data?.daily.callAttempts ?? ""),
-                    dailyTalkMinutes: String(presets.data?.daily.talkMinutes ?? ""),
-                    dailyFollowUpTarget: String(presets.data?.daily.followUps ?? ""),
-                    dailySiteVisitTarget: String(presets.data?.daily.siteVisits ?? ""),
-                  })
-                }
-              >
-                Apply daily preset
-              </Button>
-              <Button type="button" onClick={() => save.mutate("daily")} disabled={save.isPending}>
-                Save daily
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader>
-            <CardTitle>Monthly · effective {view?.nextMonthlyEffective ?? "—"}</CardTitle>
-          </CardHeader>
-          <CardContent className="grid gap-3">
-            <Field
-              label="Calls"
-              value={form.targetCalls}
-              onChange={(value) => setForm({ ...form, targetCalls: value })}
-              current={view?.calls}
-            />
-            <Field
-              label="Visits"
-              value={form.targetSiteVisits}
-              onChange={(value) => setForm({ ...form, targetSiteVisits: value })}
-              current={view?.siteVisits}
-            />
-            <Field
-              label="Bookings"
-              value={form.targetBookings}
-              onChange={(value) => setForm({ ...form, targetBookings: value })}
-              current={view?.bookings}
-            />
-            <p className="text-sm text-muted-foreground">
-              Booking achievement: {view?.metrics.monthlyBookings.state ?? "unavailable"}
-            </p>
-            <Field
-              label="Revenue"
-              value={form.targetRevenue}
-              onChange={(value) => setForm({ ...form, targetRevenue: value })}
-              current={view?.revenue}
-            />
-            <div className="flex flex-wrap gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() =>
-                  setForm({
-                    ...form,
-                    targetSiteVisits: String(presets.data?.monthly.siteVisits ?? ""),
-                    targetBookings: String(presets.data?.monthly.bookings ?? ""),
-                    targetRevenue: presets.data?.monthly.revenue ?? "",
-                  })
-                }
-              >
-                Apply monthly preset
-              </Button>
-              <Button
-                type="button"
-                onClick={() => save.mutate("monthly")}
-                disabled={save.isPending}
-              >
-                Save monthly
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-      <Card>
-        <CardHeader>
-          <CardTitle>Revision history</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-2 text-sm">
-          {(history.data ?? []).map((row) => (
-            <p key={row.id}>
-              {row.scope} from {row.effectiveOn}
-              {row.supersededOn ? ` until ${row.supersededOn}` : " open"} · saved {row.createdAt}
-            </p>
+      <PageHeader
+        title="Individual targets"
+        description="Daily changes start the next working day. Monthly changes start next month. Nothing is assigned until you save."
+      />
+      <PagePanel title="Employee">
+        <Label htmlFor="employee">Employee</Label>
+        <select
+          id="employee"
+          className="h-10 w-full rounded-md border bg-background px-3 md:max-w-md"
+          value={selected}
+          onChange={(event) => setUserId(event.target.value)}
+        >
+          {(employees.data ?? []).map((person) => (
+            <option key={person.id} value={person.id}>
+              {person.name}
+            </option>
           ))}
-          {(history.data ?? []).length === 0 ? (
-            <p className="text-muted-foreground">No revisions yet.</p>
-          ) : null}
-        </CardContent>
-      </Card>
+        </select>
+      </PagePanel>
+      <PagePanel title="Targets">
+        <div className="space-y-4">
+          <div className="grid gap-4 lg:grid-cols-2">
+            <Card>
+              <CardHeader>
+                <CardTitle>Daily · effective {view?.nextDailyEffective ?? "—"}</CardTitle>
+              </CardHeader>
+              <CardContent className="grid gap-3">
+                <Field
+                  label="Attempts"
+                  value={form.dailyCallTarget}
+                  onChange={(value) => setForm({ ...form, dailyCallTarget: value })}
+                  current={view?.dailyCalls}
+                />
+                <Field
+                  label="Talk minutes"
+                  value={form.dailyTalkMinutes}
+                  onChange={(value) => setForm({ ...form, dailyTalkMinutes: value })}
+                  current={view?.dailyTalk}
+                />
+                <Field
+                  label="Follow-ups"
+                  value={form.dailyFollowUpTarget}
+                  onChange={(value) => setForm({ ...form, dailyFollowUpTarget: value })}
+                  current={view?.dailyFollowUps}
+                />
+                <Field
+                  label="Visits"
+                  value={form.dailySiteVisitTarget}
+                  onChange={(value) => setForm({ ...form, dailySiteVisitTarget: value })}
+                  current={view?.dailyVisits}
+                />
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() =>
+                      setForm({
+                        ...form,
+                        dailyCallTarget: String(presets.data?.daily.callAttempts ?? ""),
+                        dailyTalkMinutes: String(presets.data?.daily.talkMinutes ?? ""),
+                        dailyFollowUpTarget: String(presets.data?.daily.followUps ?? ""),
+                        dailySiteVisitTarget: String(presets.data?.daily.siteVisits ?? ""),
+                      })
+                    }
+                  >
+                    Apply daily preset
+                  </Button>
+                  <Button
+                    type="button"
+                    onClick={() => save.mutate("daily")}
+                    disabled={save.isPending}
+                  >
+                    Save daily
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardHeader>
+                <CardTitle>Monthly · effective {view?.nextMonthlyEffective ?? "—"}</CardTitle>
+              </CardHeader>
+              <CardContent className="grid gap-3">
+                <Field
+                  label="Calls"
+                  value={form.targetCalls}
+                  onChange={(value) => setForm({ ...form, targetCalls: value })}
+                  current={view?.calls}
+                />
+                <Field
+                  label="Visits"
+                  value={form.targetSiteVisits}
+                  onChange={(value) => setForm({ ...form, targetSiteVisits: value })}
+                  current={view?.siteVisits}
+                />
+                <Field
+                  label="Bookings"
+                  value={form.targetBookings}
+                  onChange={(value) => setForm({ ...form, targetBookings: value })}
+                  current={view?.bookings}
+                />
+                <p className="text-sm text-muted-foreground">
+                  Booking achievement: {view?.metrics.monthlyBookings.state ?? "unavailable"}
+                </p>
+                <Field
+                  label="Revenue"
+                  value={form.targetRevenue}
+                  onChange={(value) => setForm({ ...form, targetRevenue: value })}
+                  current={view?.revenue}
+                />
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() =>
+                      setForm({
+                        ...form,
+                        targetSiteVisits: String(presets.data?.monthly.siteVisits ?? ""),
+                        targetBookings: String(presets.data?.monthly.bookings ?? ""),
+                        targetRevenue: presets.data?.monthly.revenue ?? "",
+                      })
+                    }
+                  >
+                    Apply monthly preset
+                  </Button>
+                  <Button
+                    type="button"
+                    onClick={() => save.mutate("monthly")}
+                    disabled={save.isPending}
+                  >
+                    Save monthly
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+          </div>
+          <Card>
+            <CardHeader>
+              <CardTitle>Revision history</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-2 text-sm">
+              {(history.data ?? []).map((row) => (
+                <p key={row.id}>
+                  {row.scope} from {row.effectiveOn}
+                  {row.supersededOn ? ` until ${row.supersededOn}` : " open"} · saved{" "}
+                  {row.createdAt}
+                </p>
+              ))}
+              {(history.data ?? []).length === 0 ? (
+                <p className="text-muted-foreground">No revisions yet.</p>
+              ) : null}
+            </CardContent>
+          </Card>
+        </div>
+      </PagePanel>
     </div>
   );
 }

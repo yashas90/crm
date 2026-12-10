@@ -1,5 +1,6 @@
 "use client";
 
+import { PageHeader, PagePanel } from "@/components/layout/page-header";
 import { type LeadRow, useLeads } from "@/hooks/use-leads";
 import { type PipelineStageView, usePipelineStages } from "@/hooks/use-pipeline-stages";
 import { apiPatch } from "@/lib/apiClient";
@@ -174,40 +175,38 @@ export default function PipelinePage() {
   const isLoading = stagesLoading || leadsLoading;
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">Pipeline</h1>
-          <p className="text-muted-foreground">Visual overview of leads across all stages.</p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+    <div className="space-y-6">
+      <PageHeader
+        title="Pipeline"
+        description="Visual overview of leads across all stages. Hover a card to move it."
+        actions={
           <Button asChild variant="outline" size="sm" className="h-8 gap-1.5">
             <Link href="/settings/pipeline-stages">
               <Settings2 className="h-3.5 w-3.5" />
               Configure stages
             </Link>
           </Button>
-          <Flame className="h-4 w-4 text-orange-500" />
-          <span>Hover a card to move stages</span>
-        </div>
-      </div>
+        }
+      />
 
-      {isLoading ? (
-        <p className="text-muted-foreground">Loading pipeline...</p>
-      ) : (
-        <div className="flex gap-3 overflow-x-auto pb-4">
-          {stages.map((stage) => (
-            <KanbanColumn
-              key={stage.key}
-              stage={stage}
-              stages={stages}
-              leads={byStage[stage.key] ?? []}
-              total={byStage[stage.key]?.length ?? 0}
-              onStatusChange={handleStatusChange}
-            />
-          ))}
-        </div>
-      )}
+      <PagePanel title="Stages" description="Active leads grouped by the current pipeline stage.">
+        {isLoading ? (
+          <p className="text-muted-foreground">Loading pipeline...</p>
+        ) : (
+          <div className="flex gap-3 overflow-x-auto pb-1">
+            {stages.map((stage) => (
+              <KanbanColumn
+                key={stage.key}
+                stage={stage}
+                stages={stages}
+                leads={byStage[stage.key] ?? []}
+                total={byStage[stage.key]?.length ?? 0}
+                onStatusChange={handleStatusChange}
+              />
+            ))}
+          </div>
+        )}
+      </PagePanel>
     </div>
   );
 }

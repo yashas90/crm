@@ -9,11 +9,12 @@ import {
 } from "@/hooks/use-whatsapp-blaster";
 import { apiGet } from "@/lib/apiClient";
 import type { ProfileStackParamList } from "@/navigation/types";
+import { useTheme } from "@/providers/theme-provider";
 import { colors, spacing, typography } from "@/theme";
 import { TAB_BAR_SCROLL_PADDING } from "@/theme/layout";
 import { useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
   Alert,
   Linking,
@@ -29,6 +30,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 type Tab = "blaster" | "inbox" | "leads" | "campaigns";
 
 export function WhatsAppHomeScreen() {
+  const { colors, styles } = useScreenTheme();
+
   const navigation = useNavigation<NativeStackNavigationProp<ProfileStackParamList>>();
   const insets = useSafeAreaInsets();
   const isAdmin = useIsAdmin();
@@ -165,31 +168,39 @@ export function WhatsAppHomeScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.background, paddingHorizontal: spacing.md },
-  title: { ...typography.heading, color: colors.text, marginBottom: spacing.sm },
-  tabs: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: spacing.md },
-  tab: {
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: colors.border,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-  },
-  tabOn: { backgroundColor: colors.primary, borderColor: colors.primary },
-  tabText: { color: colors.textMuted, fontWeight: "700", fontSize: 12 },
-  tabTextOn: { color: "#fff" },
-  card: { marginBottom: spacing.sm, padding: spacing.md, gap: 6 },
-  name: { color: colors.text, fontWeight: "700" },
-  meta: { color: colors.textMuted, fontSize: 12 },
-  msg: { color: colors.text, marginBottom: 6 },
-  input: {
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 10,
-    color: colors.text,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    marginBottom: 8,
-  },
-});
+function createStyles(colors: { [key: string]: string }) {
+  return StyleSheet.create({
+    container: { flex: 1, backgroundColor: colors.background, paddingHorizontal: spacing.md },
+    title: { ...typography.heading, color: colors.text, marginBottom: spacing.sm },
+    tabs: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: spacing.md },
+    tab: {
+      borderRadius: 999,
+      borderWidth: 1,
+      borderColor: colors.border,
+      paddingHorizontal: 12,
+      paddingVertical: 6,
+    },
+    tabOn: { backgroundColor: colors.primary, borderColor: colors.primary },
+    tabText: { color: colors.textMuted, fontWeight: "700", fontSize: 12 },
+    tabTextOn: { color: "#fff" },
+    card: { marginBottom: spacing.sm, padding: spacing.md, gap: 6 },
+    name: { color: colors.text, fontWeight: "700" },
+    meta: { color: colors.textMuted, fontSize: 12 },
+    msg: { color: colors.text, marginBottom: 6 },
+    input: {
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: 10,
+      color: colors.text,
+      paddingHorizontal: 10,
+      paddingVertical: 8,
+      marginBottom: 8,
+    },
+  });
+}
+
+function useScreenTheme() {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  return { colors, styles };
+}

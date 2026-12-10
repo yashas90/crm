@@ -1,5 +1,6 @@
 "use client";
 
+import { PageHeader, PagePanel } from "@/components/layout/page-header";
 import { TaskCard } from "@/components/tasks/task-card";
 import { TaskDetailSheet } from "@/components/tasks/task-detail-sheet";
 import { type TaskFilters, TaskFiltersBar } from "@/components/tasks/task-filters-bar";
@@ -66,18 +67,20 @@ export default function TasksPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">Tasks</h1>
-          <p className="text-muted-foreground">Manage follow-ups, meetings, and action items.</p>
-        </div>
-        <Button onClick={() => setShowForm(true)}>
-          <Plus className="mr-2 h-4 w-4" />
-          Add task
-        </Button>
-      </div>
+      <PageHeader
+        title="Tasks"
+        description="Manage follow-ups, meetings, and action items."
+        actions={
+          <Button onClick={() => setShowForm(true)}>
+            <Plus className="mr-2 h-4 w-4" />
+            Add task
+          </Button>
+        }
+      />
 
-      <TaskFiltersBar filters={filters} onChange={setFilters} showAssignee={canManage} />
+      <PagePanel title="Filters" description="Status, priority, assignee, and due dates.">
+        <TaskFiltersBar filters={filters} onChange={setFilters} showAssignee={canManage} />
+      </PagePanel>
 
       <TasksBulkActionsBar
         selectedIds={selectedIds}
@@ -85,41 +88,43 @@ export default function TasksPage() {
         canManage={canManage}
       />
 
-      {isLoading ? (
-        <p className="text-muted-foreground">Loading tasks...</p>
-      ) : tasks.length === 0 ? (
-        <Card>
-          <CardContent className="flex flex-col items-center gap-3 py-16 text-center">
-            <CheckSquare className="h-12 w-12 text-muted-foreground/30" />
-            <p className="text-lg font-medium">No tasks</p>
-            <p className="text-sm text-muted-foreground">
-              Create tasks to track follow-ups and action items.
+      <PagePanel title="Task list" description="Open a row to update it.">
+        {isLoading ? (
+          <p className="text-muted-foreground">Loading tasks...</p>
+        ) : tasks.length === 0 ? (
+          <Card>
+            <CardContent className="flex flex-col items-center gap-3 py-16 text-center">
+              <CheckSquare className="h-12 w-12 text-muted-foreground/30" />
+              <p className="text-lg font-medium">No tasks</p>
+              <p className="text-sm text-muted-foreground">
+                Create tasks to track follow-ups and action items.
+              </p>
+              <Button onClick={() => setShowForm(true)}>
+                <Plus className="mr-2 h-4 w-4" />
+                Add task
+              </Button>
+            </CardContent>
+          </Card>
+        ) : (
+          <div className="space-y-2">
+            {tasks.map((task) => (
+              <TaskCard
+                key={task.id}
+                task={task}
+                showLead
+                canDelete={canDelete}
+                selected={selectedIds.includes(task.id)}
+                onSelect={handleSelect}
+                onOpen={setDetailTaskId}
+              />
+            ))}
+            <p className="text-xs text-muted-foreground">
+              {tasks.length} of {data?.total ?? tasks.length} task
+              {(data?.total ?? tasks.length) !== 1 ? "s" : ""}
             </p>
-            <Button onClick={() => setShowForm(true)}>
-              <Plus className="mr-2 h-4 w-4" />
-              Add task
-            </Button>
-          </CardContent>
-        </Card>
-      ) : (
-        <div className="space-y-2">
-          {tasks.map((task) => (
-            <TaskCard
-              key={task.id}
-              task={task}
-              showLead
-              canDelete={canDelete}
-              selected={selectedIds.includes(task.id)}
-              onSelect={handleSelect}
-              onOpen={setDetailTaskId}
-            />
-          ))}
-          <p className="text-xs text-muted-foreground">
-            {tasks.length} of {data?.total ?? tasks.length} task
-            {(data?.total ?? tasks.length) !== 1 ? "s" : ""}
-          </p>
-        </div>
-      )}
+          </div>
+        )}
+      </PagePanel>
 
       <TaskFormSheet open={showForm} onOpenChange={setShowForm} />
       <TaskDetailSheet

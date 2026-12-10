@@ -169,14 +169,14 @@ export function PublicSiteVisitClient({ token, initial }: PublicSiteVisitClientP
   const isScheduled = visit.status === "scheduled";
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-slate-50 to-white px-4 py-10 dark:from-slate-950 dark:to-slate-900">
+    <div className="min-h-screen bg-background px-4 py-10 text-foreground">
       <div className="mx-auto w-full max-w-md">
-        <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-white/10 dark:bg-slate-900">
-          <div className="mb-6 text-center">
-            <p className="text-3xl" aria-hidden>
-              🏡
+        <div className="rounded-2xl border border-border bg-card p-6 shadow-sm">
+          <div className="mb-6">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#1F7A4D]">
+              PropNinja
             </p>
-            <h1 className="mt-2 text-xl font-bold tracking-tight">Site Visit Confirmation</h1>
+            <h1 className="mt-2 text-2xl font-semibold tracking-tight">Site visit</h1>
             <p className="mt-1 text-sm text-muted-foreground">{visit.reference}</p>
             <span
               className={`mt-3 inline-block rounded-full px-3 py-1 text-xs font-semibold ${

@@ -3,9 +3,10 @@ import { Button } from "@/components/ui/Button";
 import type { TeamCallLogItem } from "@/hooks/use-team-calls";
 import { displayCallOutcome, formatCallLogDuration } from "@/lib/callLogDisplay";
 import { formatDateTime } from "@/lib/dates";
+import { useTheme } from "@/providers/theme-provider";
 import { colors, radii, spacing } from "@/theme";
 import { Ionicons } from "@expo/vector-icons";
-import { memo } from "react";
+import { memo, useMemo } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 const OUTCOME_STYLES: Record<string, { label: string; backgroundColor: string; color: string }> = {
@@ -57,6 +58,8 @@ export const TeamCallLogListItem = memo(function TeamCallLogListItem({
   onToggle,
   onViewLead,
 }: Props) {
+  const { colors, styles } = useScreenTheme();
+
   const seconds = item.durationSeconds ?? item.duration * 60;
   const badge = outcomeStyle(displayCallOutcome(item.outcome, seconds));
   const displayName = item.leadName?.trim() || "Unknown lead";
@@ -111,49 +114,62 @@ export const TeamCallLogListItem = memo(function TeamCallLogListItem({
   );
 });
 
-const styles = StyleSheet.create({
-  card: {
-    backgroundColor: colors.card,
-    borderRadius: radii.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    marginBottom: spacing.sm,
-    overflow: "hidden",
-  },
-  header: { flexDirection: "row", alignItems: "flex-start", padding: spacing.md, gap: spacing.sm },
-  headerPressed: { opacity: 0.85 },
-  headerMain: { flex: 1, gap: 4 },
-  agentName: {
-    color: colors.primary,
-    fontSize: 12,
-    fontWeight: "700",
-    textTransform: "uppercase",
-  },
-  leadName: { color: colors.text, fontSize: 16, fontWeight: "700" },
-  metaRow: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    alignItems: "center",
-    gap: spacing.sm,
-    marginTop: spacing.xs,
-  },
-  metaText: { color: colors.textMuted, fontSize: 12, fontWeight: "600" },
-  body: {
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
-    padding: spacing.md,
-    paddingTop: spacing.sm,
-    gap: spacing.xs,
-  },
-  detailLabel: {
-    color: colors.textMuted,
-    fontSize: 11,
-    fontWeight: "700",
-    textTransform: "uppercase",
-    letterSpacing: 0.6,
-    marginTop: spacing.xs,
-  },
-  detailValue: { color: colors.text, fontSize: 14 },
-  notes: { color: colors.text, fontSize: 14, lineHeight: 20 },
-  viewLeadBtn: { marginTop: spacing.sm },
-});
+function createStyles(colors: { [key: string]: string }) {
+  return StyleSheet.create({
+    card: {
+      backgroundColor: colors.card,
+      borderRadius: radii.md,
+      borderWidth: 1,
+      borderColor: colors.border,
+      marginBottom: spacing.sm,
+      overflow: "hidden",
+    },
+    header: {
+      flexDirection: "row",
+      alignItems: "flex-start",
+      padding: spacing.md,
+      gap: spacing.sm,
+    },
+    headerPressed: { opacity: 0.85 },
+    headerMain: { flex: 1, gap: 4 },
+    agentName: {
+      color: colors.primary,
+      fontSize: 12,
+      fontWeight: "700",
+      textTransform: "uppercase",
+    },
+    leadName: { color: colors.text, fontSize: 16, fontWeight: "700" },
+    metaRow: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      alignItems: "center",
+      gap: spacing.sm,
+      marginTop: spacing.xs,
+    },
+    metaText: { color: colors.textMuted, fontSize: 12, fontWeight: "600" },
+    body: {
+      borderTopWidth: 1,
+      borderTopColor: colors.border,
+      padding: spacing.md,
+      paddingTop: spacing.sm,
+      gap: spacing.xs,
+    },
+    detailLabel: {
+      color: colors.textMuted,
+      fontSize: 11,
+      fontWeight: "700",
+      textTransform: "uppercase",
+      letterSpacing: 0.6,
+      marginTop: spacing.xs,
+    },
+    detailValue: { color: colors.text, fontSize: 14 },
+    notes: { color: colors.text, fontSize: 14, lineHeight: 20 },
+    viewLeadBtn: { marginTop: spacing.sm },
+  });
+}
+
+function useScreenTheme() {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  return { colors, styles };
+}

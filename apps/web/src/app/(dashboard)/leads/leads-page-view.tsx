@@ -1,6 +1,7 @@
 ﻿"use client";
 
 import { EmptyState } from "@/components/common/empty-state";
+import { PageHeader, PagePanel } from "@/components/layout/page-header";
 import { LeadEditModal } from "@/components/leads/lead-edit-modal";
 import { LeadFilterDialog } from "@/components/leads/lead-filter-dialog";
 import { LeadForm } from "@/components/leads/lead-form";
@@ -54,7 +55,6 @@ import {
 import { getQueryClient } from "@/lib/queryClient";
 import { toast } from "@/lib/toast";
 import { Button } from "@propninja/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@propninja/ui/card";
 import { AlertCircle, Download, History, Upload } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -307,58 +307,51 @@ export function LeadsPageView() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
-        <div className="space-y-3">
-          <div>
-            <h1 className="text-2xl font-semibold tracking-tight text-foreground">Leads</h1>
-            <p className="text-sm text-muted-foreground">
-              Search, filter, and work the leads you are allowed to see.
-            </p>
-          </div>
-          <LeadsPageHeaderActions onUpdateClick={handlePageUpdateClick} />
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <Button
-            id="open-create-lead"
-            className="w-full sm:w-auto"
-            onClick={() => setShowForm(true)}
-          >
-            Add Lead
-          </Button>
-          {canExportLeads ? (
-            <Button variant="outline" disabled={isExporting} onClick={() => void handleExportCsv()}>
-              <Download className="mr-2 h-4 w-4" />
-              {isExporting ? "Exporting…" : "Export CSV"}
+      <PageHeader
+        title="Leads"
+        description="Search, filter, and work the leads you are allowed to see."
+        actions={
+          <>
+            <LeadsPageHeaderActions onUpdateClick={handlePageUpdateClick} />
+            <Button id="open-create-lead" onClick={() => setShowForm(true)}>
+              Add Lead
             </Button>
-          ) : null}
-          {canBulkUploadLeads ? (
-            <>
-              <Button variant="outline" onClick={() => setShowImportTracker(true)}>
-                <History className="mr-2 h-4 w-4" />
-                Upload tracker
+            {canExportLeads ? (
+              <Button
+                variant="outline"
+                disabled={isExporting}
+                onClick={() => void handleExportCsv()}
+              >
+                <Download className="mr-2 h-4 w-4" />
+                {isExporting ? "Exporting…" : "Export CSV"}
               </Button>
-              <Button variant="outline" onClick={() => setShowImportModal(true)}>
-                <Upload className="mr-2 h-4 w-4" />
-                Import leads
-              </Button>
-            </>
-          ) : null}
-        </div>
-      </div>
+            ) : null}
+            {canBulkUploadLeads ? (
+              <>
+                <Button variant="outline" onClick={() => setShowImportTracker(true)}>
+                  <History className="mr-2 h-4 w-4" />
+                  Upload tracker
+                </Button>
+                <Button variant="outline" onClick={() => setShowImportModal(true)}>
+                  <Upload className="mr-2 h-4 w-4" />
+                  Import leads
+                </Button>
+              </>
+            ) : null}
+          </>
+        }
+      />
 
       {showForm ? (
-        <Card id="create-lead-form" className="border-border/60 shadow-sm">
-          <CardHeader>
-            <CardTitle className="text-base">Create lead</CardTitle>
-          </CardHeader>
-          <CardContent>
+        <div id="create-lead-form">
+          <PagePanel title="Create lead" description="Add a customer the desk can work.">
             <LeadForm
               onSuccess={() => {
                 setShowForm(false);
               }}
             />
-          </CardContent>
-        </Card>
+          </PagePanel>
+        </div>
       ) : null}
 
       {tabCounts.isError && !tabCounts.data ? (
@@ -378,55 +371,59 @@ export function LeadsPageView() {
         </div>
       ) : null}
 
-      <LeadWorkspaceMetrics
-        scope={scope}
-        stage={stage}
-        scopeCounts={tabCounts.data?.scope}
-        stageCounts={tabCounts.data?.stage}
-        isLoading={scopeCountsLoading}
-        onScopeChange={setScope}
-        onStageChange={setStage}
-        reviewSelected={filters.missingNextAction}
-        reviewCount={tabCounts.data?.stage.needsFollowUpReview}
-        onReviewChange={(selected) =>
-          setFilters((current) => ({ ...current, missingNextAction: selected }))
-        }
-      />
+      <PagePanel title="Lead counts" description="Scope and stage for the list below.">
+        <LeadWorkspaceMetrics
+          scope={scope}
+          stage={stage}
+          scopeCounts={tabCounts.data?.scope}
+          stageCounts={tabCounts.data?.stage}
+          isLoading={scopeCountsLoading}
+          onScopeChange={setScope}
+          onStageChange={setStage}
+          reviewSelected={filters.missingNextAction}
+          reviewCount={tabCounts.data?.stage.needsFollowUpReview}
+          onReviewChange={(selected) =>
+            setFilters((current) => ({ ...current, missingNextAction: selected }))
+          }
+        />
+      </PagePanel>
 
-      <LeadsListFilters
-        scope={scope}
-        onScopeChange={setScope}
-        scopeCounts={tabCounts.data?.scope}
-        scopeCountsLoading={scopeCountsLoading}
-        stage={stage}
-        onStageChange={setStage}
-        stageCounts={tabCounts.data?.stage}
-        stageCountsLoading={stageCountsLoading}
-        searchDraft={searchDraft}
-        onSearchDraftChange={setSearchDraft}
-        onSearchSubmit={handleSearchSubmit}
-        filters={filters}
-        onDatePresetChange={handleDatePresetChange}
-        columns={columns}
-        onColumnsChange={setColumns}
-        onOpenAdvancedFilters={() => setAdvancedOpen(true)}
-        advancedFilterCount={advancedFilterCount}
-        onAdLeadsOnlyChange={(adLeadsOnly) =>
-          setFilters((current) => ({
-            ...current,
-            adLeadsOnly,
-            source: adLeadsOnly ? "" : current.source,
-          }))
-        }
-        onSourceChange={(source) =>
-          setFilters((current) => ({
-            ...current,
-            source,
-            adLeadsOnly: false,
-          }))
-        }
-        isAdmin={isAdmin}
-      />
+      <PagePanel title="Filters" description="Search, dates, source, and columns for this list.">
+        <LeadsListFilters
+          scope={scope}
+          onScopeChange={setScope}
+          scopeCounts={tabCounts.data?.scope}
+          scopeCountsLoading={scopeCountsLoading}
+          stage={stage}
+          onStageChange={setStage}
+          stageCounts={tabCounts.data?.stage}
+          stageCountsLoading={stageCountsLoading}
+          searchDraft={searchDraft}
+          onSearchDraftChange={setSearchDraft}
+          onSearchSubmit={handleSearchSubmit}
+          filters={filters}
+          onDatePresetChange={handleDatePresetChange}
+          columns={columns}
+          onColumnsChange={setColumns}
+          onOpenAdvancedFilters={() => setAdvancedOpen(true)}
+          advancedFilterCount={advancedFilterCount}
+          onAdLeadsOnlyChange={(adLeadsOnly) =>
+            setFilters((current) => ({
+              ...current,
+              adLeadsOnly,
+              source: adLeadsOnly ? "" : current.source,
+            }))
+          }
+          onSourceChange={(source) =>
+            setFilters((current) => ({
+              ...current,
+              source,
+              adLeadsOnly: false,
+            }))
+          }
+          isAdmin={isAdmin}
+        />
+      </PagePanel>
 
       {scope === "naleads" ? (
         <p className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-950 dark:text-amber-100">
@@ -488,9 +485,7 @@ export function LeadsPageView() {
           {filters.datePreset !== "all" && filters.dateFrom ? (
             <span className="rounded-full bg-violet-500/10 px-2.5 py-1 font-medium text-violet-800 dark:text-violet-300">
               Created {filters.dateFrom}
-              {filters.dateTo && filters.dateTo !== filters.dateFrom
-                ? ` ΓåÆ ${filters.dateTo}`
-                : ""}
+              {filters.dateTo && filters.dateTo !== filters.dateFrom ? ` → ${filters.dateTo}` : ""}
             </span>
           ) : null}
         </div>
@@ -516,52 +511,55 @@ export function LeadsPageView() {
           className="py-10"
         />
       ) : (
-        <section aria-label="Leads results">
-          {!tableLoading && data?.total === 0 && (filters.source || filters.adLeadsOnly) ? (
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-sky-500/30 bg-sky-500/10 px-4 py-3 text-sm">
-              <span className="text-sky-900 dark:text-sky-100">
-                No leads found for this source filter. Try &quot;All Sources&quot; to see all leads.
-              </span>
-              <Button variant="outline" size="sm" onClick={handleClearSourceFilter}>
-                Show all sources
-              </Button>
-            </div>
-          ) : null}
-          <p className="text-sm text-muted-foreground">
-            {data ? (
-              <>
-                {data.total} leads
-                {isFetching && !tableLoading ? (
-                  <span className="ml-2 text-xs text-muted-foreground">UpdatingΓÇª</span>
-                ) : null}
-              </>
-            ) : (
-              "Loading leadsΓÇª"
-            )}
-          </p>
-          <LeadsTable
-            leads={displayLeads}
-            isLoading={tableLoading}
-            columnsToShow={columns}
-            page={page}
-            pageSize={pageSize}
-            total={data?.total ?? 0}
-            onPageChange={setPage}
-            onPageSizeChange={(size) => {
-              if ((LEADS_PAGE_SIZES as readonly number[]).includes(size)) {
-                setPageSize(size as LeadsPageSize);
-              }
-            }}
-            pageSizeOptions={LEADS_PAGE_SIZES}
-            selectedIds={selectedLeadIds}
-            onSelectionChange={setSelectedLeadIds}
-            onEdit={setEditingLead}
-            onAddLead={() => setShowForm(true)}
-            highlightQuery={filters.search}
-            showSlaColumn={scope === "sla"}
-            slaInactiveDays={filters.slaInactiveDays}
-          />
-        </section>
+        <PagePanel title="Leads" description="The customers that match the filters above.">
+          <section aria-label="Leads results">
+            {!tableLoading && data?.total === 0 && (filters.source || filters.adLeadsOnly) ? (
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-sky-500/30 bg-sky-500/10 px-4 py-3 text-sm">
+                <span className="text-sky-900 dark:text-sky-100">
+                  No leads found for this source filter. Try &quot;All Sources&quot; to see all
+                  leads.
+                </span>
+                <Button variant="outline" size="sm" onClick={handleClearSourceFilter}>
+                  Show all sources
+                </Button>
+              </div>
+            ) : null}
+            <p className="text-sm text-muted-foreground">
+              {data ? (
+                <>
+                  {data.total} leads
+                  {isFetching && !tableLoading ? (
+                    <span className="ml-2 text-xs text-muted-foreground">Updating…</span>
+                  ) : null}
+                </>
+              ) : (
+                "Loading leads…"
+              )}
+            </p>
+            <LeadsTable
+              leads={displayLeads}
+              isLoading={tableLoading}
+              columnsToShow={columns}
+              page={page}
+              pageSize={pageSize}
+              total={data?.total ?? 0}
+              onPageChange={setPage}
+              onPageSizeChange={(size) => {
+                if ((LEADS_PAGE_SIZES as readonly number[]).includes(size)) {
+                  setPageSize(size as LeadsPageSize);
+                }
+              }}
+              pageSizeOptions={LEADS_PAGE_SIZES}
+              selectedIds={selectedLeadIds}
+              onSelectionChange={setSelectedLeadIds}
+              onEdit={setEditingLead}
+              onAddLead={() => setShowForm(true)}
+              highlightQuery={filters.search}
+              showSlaColumn={scope === "sla"}
+              slaInactiveDays={filters.slaInactiveDays}
+            />
+          </section>
+        </PagePanel>
       )}
 
       <LeadFilterDialog

@@ -1,8 +1,10 @@
 import { Card } from "@/components/ui/Card";
 import { apiGet } from "@/lib/apiClient";
+import { useTheme } from "@/providers/theme-provider";
 import { colors, spacing } from "@/theme";
 import { formatINR } from "@propninja/types/money";
 import { useQuery } from "@tanstack/react-query";
+import { useMemo } from "react";
 import { StyleSheet, Text } from "react-native";
 
 type Rank = {
@@ -15,6 +17,8 @@ type Rank = {
 };
 
 export function MyRankingBlock() {
+  const { styles } = useScreenTheme();
+
   const query = useQuery({
     queryKey: ["leaderboard", "month", "team"],
     queryFn: () => apiGet<Rank>("/api/leaderboard?period=month&scope=team"),
@@ -36,7 +40,15 @@ export function MyRankingBlock() {
   );
 }
 
-const styles = StyleSheet.create({
-  card: { marginBottom: spacing.md, padding: spacing.md },
-  text: { color: colors.text },
-});
+function createStyles(colors: { [key: string]: string }) {
+  return StyleSheet.create({
+    card: { marginBottom: spacing.md, padding: spacing.md },
+    text: { color: colors.text },
+  });
+}
+
+function useScreenTheme() {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  return { colors, styles };
+}

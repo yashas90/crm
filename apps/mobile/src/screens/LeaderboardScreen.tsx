@@ -1,9 +1,10 @@
 import { apiGet } from "@/lib/apiClient";
+import { useTheme } from "@/providers/theme-provider";
 import { colors, spacing, typography } from "@/theme";
 import { TAB_BAR_SCROLL_PADDING } from "@/theme/layout";
 import { formatINR } from "@propninja/types/money";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -60,6 +61,8 @@ function trend(row: Row) {
 }
 
 export function LeaderboardScreen() {
+  const { styles } = useScreenTheme();
+
   const insets = useSafeAreaInsets();
   const queryClient = useQueryClient();
   const [period, setPeriod] = useState<Period>("month");
@@ -192,49 +195,57 @@ export function LeaderboardScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.background, paddingHorizontal: spacing.md },
-  title: { ...typography.heading, color: colors.text, fontSize: 24 },
-  sub: { color: colors.textMuted, marginBottom: spacing.sm },
-  meta: { color: colors.textMuted, fontSize: 12, marginTop: 2 },
-  banner: {
-    backgroundColor: colors.primary,
-    color: "#fff",
-    padding: spacing.sm,
-    borderRadius: 12,
-    marginVertical: spacing.sm,
-  },
-  challenge: {
-    backgroundColor: "#fef3c7",
-    padding: spacing.sm,
-    borderRadius: 12,
-    marginBottom: spacing.sm,
-  },
-  best: { color: "#047857", fontWeight: "700", marginBottom: spacing.sm },
-  tabs: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: spacing.sm },
-  chip: {
-    borderRadius: 999,
-    backgroundColor: "#e2e8f0",
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-  },
-  chipOn: { backgroundColor: colors.primary },
-  chipText: { color: colors.text, fontSize: 12 },
-  chipOnText: { color: "#fff", fontSize: 12, fontWeight: "700" },
-  card: {
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 12,
-    padding: spacing.sm,
-    marginBottom: spacing.sm,
-  },
-  rank: { fontSize: 18 },
-  name: { fontWeight: "700", color: colors.text, marginTop: 4 },
-  me: {
-    borderWidth: 1,
-    borderColor: colors.primary,
-    borderRadius: 16,
-    padding: spacing.md,
-    marginTop: spacing.sm,
-  },
-});
+function createStyles(colors: { [key: string]: string }) {
+  return StyleSheet.create({
+    screen: { flex: 1, backgroundColor: colors.background, paddingHorizontal: spacing.md },
+    title: { ...typography.heading, color: colors.text, fontSize: 24 },
+    sub: { color: colors.textMuted, marginBottom: spacing.sm },
+    meta: { color: colors.textMuted, fontSize: 12, marginTop: 2 },
+    banner: {
+      backgroundColor: colors.primary,
+      color: "#fff",
+      padding: spacing.sm,
+      borderRadius: 12,
+      marginVertical: spacing.sm,
+    },
+    challenge: {
+      backgroundColor: "#fef3c7",
+      padding: spacing.sm,
+      borderRadius: 12,
+      marginBottom: spacing.sm,
+    },
+    best: { color: "#047857", fontWeight: "700", marginBottom: spacing.sm },
+    tabs: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: spacing.sm },
+    chip: {
+      borderRadius: 999,
+      backgroundColor: "#e2e8f0",
+      paddingHorizontal: 10,
+      paddingVertical: 6,
+    },
+    chipOn: { backgroundColor: colors.primary },
+    chipText: { color: colors.text, fontSize: 12 },
+    chipOnText: { color: "#fff", fontSize: 12, fontWeight: "700" },
+    card: {
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: 12,
+      padding: spacing.sm,
+      marginBottom: spacing.sm,
+    },
+    rank: { fontSize: 18 },
+    name: { fontWeight: "700", color: colors.text, marginTop: 4 },
+    me: {
+      borderWidth: 1,
+      borderColor: colors.primary,
+      borderRadius: 16,
+      padding: spacing.md,
+      marginTop: spacing.sm,
+    },
+  });
+}
+
+function useScreenTheme() {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  return { colors, styles };
+}

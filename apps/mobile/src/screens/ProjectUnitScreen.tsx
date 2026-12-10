@@ -11,6 +11,7 @@ import {
 } from "@/hooks/use-projects";
 import { useIsManager } from "@/hooks/use-role";
 import type { ProfileStackParamList } from "@/navigation/types";
+import { useTheme } from "@/providers/theme-provider";
 import { colors, radii, spacing, typography } from "@/theme";
 import { TAB_BAR_SCROLL_PADDING } from "@/theme/layout";
 import { formatINR } from "@propninja/types/money";
@@ -44,6 +45,8 @@ function formatPrice(value: number) {
 }
 
 export function ProjectUnitScreen({ route, navigation }: Props) {
+  const { colors, styles } = useScreenTheme();
+
   const { projectId, unitId, unitNumber } = route.params;
   const isManager = useIsManager();
   const { data: units, isLoading, isError, refetch } = useProjectUnits(projectId);
@@ -305,6 +308,8 @@ function InfoRow({
   capitalize?: boolean;
   statusColor?: string;
 }) {
+  const { styles } = useScreenTheme();
+
   return (
     <View style={styles.infoRow}>
       <Text style={styles.infoLabel}>{label}</Text>
@@ -321,97 +326,105 @@ function InfoRow({
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
-  centered: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: colors.background,
-  },
-  card: {
-    backgroundColor: colors.card,
-    borderRadius: radii.lg,
-    padding: spacing.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  infoRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    paddingVertical: spacing.sm,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-  },
-  infoLabel: {
-    ...typography.caption,
-    color: colors.textMuted,
-  },
-  infoValue: {
-    ...typography.body,
-    color: colors.text,
-    fontWeight: "500",
-  },
-  capitalize: {
-    textTransform: "capitalize",
-  },
-  modalBackdrop: {
-    flex: 1,
-    backgroundColor: "rgba(0,0,0,0.5)",
-    justifyContent: "flex-end",
-  },
-  modalCard: {
-    backgroundColor: colors.card,
-    borderTopLeftRadius: radii.xl,
-    borderTopRightRadius: radii.xl,
-    padding: spacing.md,
-    maxHeight: "70%",
-  },
-  modalTitle: {
-    ...typography.h3,
-    color: colors.text,
-    marginBottom: spacing.sm,
-  },
-  modalHint: {
-    ...typography.caption,
-    color: colors.textMuted,
-    marginBottom: spacing.sm,
-  },
-  modalActions: {
-    flexDirection: "row",
-    gap: spacing.sm,
-    marginTop: spacing.sm,
-  },
-  search: {
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radii.md,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    color: colors.text,
-    marginBottom: spacing.sm,
-  },
-  leadList: {
-    maxHeight: 280,
-    marginBottom: spacing.sm,
-  },
-  leadRow: {
-    paddingVertical: spacing.sm,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-  },
-  leadRowPressed: {
-    opacity: 0.8,
-  },
-  leadName: {
-    ...typography.body,
-    color: colors.text,
-  },
-  leadPhone: {
-    ...typography.caption,
-    color: colors.textMuted,
-  },
-});
+function createStyles(colors: { [key: string]: string }) {
+  return StyleSheet.create({
+    container: {
+      flex: 1,
+      backgroundColor: colors.background,
+    },
+    centered: {
+      flex: 1,
+      alignItems: "center",
+      justifyContent: "center",
+      backgroundColor: colors.background,
+    },
+    card: {
+      backgroundColor: colors.card,
+      borderRadius: radii.lg,
+      padding: spacing.md,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    infoRow: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      paddingVertical: spacing.sm,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.border,
+    },
+    infoLabel: {
+      ...typography.caption,
+      color: colors.textMuted,
+    },
+    infoValue: {
+      ...typography.body,
+      color: colors.text,
+      fontWeight: "500",
+    },
+    capitalize: {
+      textTransform: "capitalize",
+    },
+    modalBackdrop: {
+      flex: 1,
+      backgroundColor: "rgba(0,0,0,0.5)",
+      justifyContent: "flex-end",
+    },
+    modalCard: {
+      backgroundColor: colors.card,
+      borderTopLeftRadius: radii.xl,
+      borderTopRightRadius: radii.xl,
+      padding: spacing.md,
+      maxHeight: "70%",
+    },
+    modalTitle: {
+      ...typography.h3,
+      color: colors.text,
+      marginBottom: spacing.sm,
+    },
+    modalHint: {
+      ...typography.caption,
+      color: colors.textMuted,
+      marginBottom: spacing.sm,
+    },
+    modalActions: {
+      flexDirection: "row",
+      gap: spacing.sm,
+      marginTop: spacing.sm,
+    },
+    search: {
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: radii.md,
+      paddingHorizontal: spacing.md,
+      paddingVertical: spacing.sm,
+      color: colors.text,
+      marginBottom: spacing.sm,
+    },
+    leadList: {
+      maxHeight: 280,
+      marginBottom: spacing.sm,
+    },
+    leadRow: {
+      paddingVertical: spacing.sm,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.border,
+    },
+    leadRowPressed: {
+      opacity: 0.8,
+    },
+    leadName: {
+      ...typography.body,
+      color: colors.text,
+    },
+    leadPhone: {
+      ...typography.caption,
+      color: colors.textMuted,
+    },
+  });
+}
+
+function useScreenTheme() {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  return { colors, styles };
+}

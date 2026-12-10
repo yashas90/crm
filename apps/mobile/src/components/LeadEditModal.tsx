@@ -1,7 +1,8 @@
 import { FollowUpQuickPicker } from "@/components/FollowUpQuickPicker";
 import type { LeadDetail } from "@/hooks/use-leads";
+import { useTheme } from "@/providers/theme-provider";
 import { colors, radii, spacing, typography } from "@/theme";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Modal,
@@ -35,6 +36,8 @@ type LeadEditModalProps = {
 };
 
 export function LeadEditModal({ visible, lead, isSaving, onClose, onSave }: LeadEditModalProps) {
+  const { colors, styles } = useScreenTheme();
+
   const [firstName, setFirstName] = useState(lead.firstName);
   const [lastName, setLastName] = useState(lead.lastName ?? "");
   const [email, setEmail] = useState(lead.email ?? "");
@@ -199,10 +202,14 @@ export function LeadEditModal({ visible, lead, isSaving, onClose, onSave }: Lead
 }
 
 function SectionLabel({ text }: { text: string }) {
+  const { styles } = useScreenTheme();
+
   return <Text style={styles.sectionLabel}>{text}</Text>;
 }
 
 function FieldLabel({ text }: { text: string }) {
+  const { styles } = useScreenTheme();
+
   return <Text style={styles.label}>{text}</Text>;
 }
 
@@ -217,6 +224,8 @@ function ChipRow({
   onChange: (value: string) => void;
   allowEmpty?: boolean;
 }) {
+  const { styles } = useScreenTheme();
+
   return (
     <View style={styles.chipRow}>
       {allowEmpty ? (
@@ -237,93 +246,101 @@ function ChipRow({
   );
 }
 
-const styles = StyleSheet.create({
-  overlay: {
-    flex: 1,
-    justifyContent: "flex-end",
-    backgroundColor: "rgba(0,0,0,0.55)",
-  },
-  sheet: {
-    maxHeight: "92%",
-    backgroundColor: colors.card,
-    borderTopLeftRadius: radii.lg,
-    borderTopRightRadius: radii.lg,
-    paddingTop: spacing.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  title: {
-    ...typography.subheading,
-    color: colors.text,
-    paddingHorizontal: spacing.md,
-    marginBottom: spacing.sm,
-  },
-  leadCode: {
-    color: colors.primary,
-    fontSize: 13,
-    fontWeight: "800",
-    letterSpacing: 0.6,
-    paddingHorizontal: spacing.md,
-    marginBottom: spacing.sm,
-  },
-  content: { paddingHorizontal: spacing.md, paddingBottom: spacing.md, gap: spacing.sm },
-  sectionLabel: {
-    color: colors.primary,
-    fontSize: 11,
-    fontWeight: "700",
-    textTransform: "uppercase",
-    letterSpacing: 0.8,
-    marginTop: spacing.sm,
-    marginBottom: 2,
-  },
-  label: { color: colors.textMuted, fontSize: 12, fontWeight: "600", marginTop: 4 },
-  input: {
-    backgroundColor: colors.background,
-    borderRadius: radii.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    color: colors.text,
-    padding: spacing.sm,
-  },
-  chipRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  chip: {
-    borderRadius: radii.pill,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    backgroundColor: colors.background,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  chipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
-  chipText: {
-    color: colors.textMuted,
-    fontSize: 12,
-    fontWeight: "600",
-    textTransform: "capitalize",
-  },
-  chipTextActive: { color: "#fff" },
-  actions: {
-    flexDirection: "row",
-    gap: spacing.sm,
-    padding: spacing.md,
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
-  },
-  cancelBtn: {
-    flex: 1,
-    borderRadius: radii.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    paddingVertical: 14,
-    alignItems: "center",
-  },
-  cancelText: { color: colors.text, fontWeight: "600" },
-  saveBtn: {
-    flex: 1,
-    borderRadius: radii.md,
-    backgroundColor: colors.primary,
-    paddingVertical: 14,
-    alignItems: "center",
-  },
-  saveText: { color: "#fff", fontWeight: "700" },
-});
+function createStyles(colors: { [key: string]: string }) {
+  return StyleSheet.create({
+    overlay: {
+      flex: 1,
+      justifyContent: "flex-end",
+      backgroundColor: "rgba(0,0,0,0.55)",
+    },
+    sheet: {
+      maxHeight: "92%",
+      backgroundColor: colors.card,
+      borderTopLeftRadius: radii.lg,
+      borderTopRightRadius: radii.lg,
+      paddingTop: spacing.md,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    title: {
+      ...typography.subheading,
+      color: colors.text,
+      paddingHorizontal: spacing.md,
+      marginBottom: spacing.sm,
+    },
+    leadCode: {
+      color: colors.primary,
+      fontSize: 13,
+      fontWeight: "800",
+      letterSpacing: 0.6,
+      paddingHorizontal: spacing.md,
+      marginBottom: spacing.sm,
+    },
+    content: { paddingHorizontal: spacing.md, paddingBottom: spacing.md, gap: spacing.sm },
+    sectionLabel: {
+      color: colors.primary,
+      fontSize: 11,
+      fontWeight: "700",
+      textTransform: "uppercase",
+      letterSpacing: 0.8,
+      marginTop: spacing.sm,
+      marginBottom: 2,
+    },
+    label: { color: colors.textMuted, fontSize: 12, fontWeight: "600", marginTop: 4 },
+    input: {
+      backgroundColor: colors.background,
+      borderRadius: radii.md,
+      borderWidth: 1,
+      borderColor: colors.border,
+      color: colors.text,
+      padding: spacing.sm,
+    },
+    chipRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+    chip: {
+      borderRadius: radii.pill,
+      paddingHorizontal: 12,
+      paddingVertical: 8,
+      backgroundColor: colors.background,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    chipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
+    chipText: {
+      color: colors.textMuted,
+      fontSize: 12,
+      fontWeight: "600",
+      textTransform: "capitalize",
+    },
+    chipTextActive: { color: "#fff" },
+    actions: {
+      flexDirection: "row",
+      gap: spacing.sm,
+      padding: spacing.md,
+      borderTopWidth: 1,
+      borderTopColor: colors.border,
+    },
+    cancelBtn: {
+      flex: 1,
+      borderRadius: radii.md,
+      borderWidth: 1,
+      borderColor: colors.border,
+      paddingVertical: 14,
+      alignItems: "center",
+    },
+    cancelText: { color: colors.text, fontWeight: "600" },
+    saveBtn: {
+      flex: 1,
+      borderRadius: radii.md,
+      backgroundColor: colors.primary,
+      paddingVertical: 14,
+      alignItems: "center",
+    },
+    saveText: { color: "#fff", fontWeight: "700" },
+  });
+}
+
+function useScreenTheme() {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  return { colors, styles };
+}

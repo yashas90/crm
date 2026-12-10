@@ -1,6 +1,7 @@
 "use client";
 
 import { AccessDeniedEmptyState } from "@/components/common/access-denied-empty-state";
+import { PageHeader, PagePanel } from "@/components/layout/page-header";
 import { BarChart } from "@/components/reports/bar-chart";
 import { LineAreaChart } from "@/components/reports/line-area-chart";
 import { ReportFilterBar } from "@/components/reports/report-filter-bar";
@@ -24,19 +25,19 @@ export default function LeadsAnalyticsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">Leads analytics</h1>
-          <p className="text-muted-foreground">
-            New lead volume, status transitions, and speed to first call ({labelFrom} → {labelTo}).
-          </p>
-        </div>
-        <Button variant="outline" asChild>
-          <Link href="/reports">← Reports</Link>
-        </Button>
-      </div>
+      <PageHeader
+        title="Leads analytics"
+        description={`New lead volume, status transitions, and speed to first call (${labelFrom} → ${labelTo}).`}
+        actions={
+          <Button variant="outline" asChild>
+            <Link href="/reports">← Reports</Link>
+          </Button>
+        }
+      />
 
-      <ReportFilterBar value={filters} onChange={setFilters} />
+      <PagePanel title="Filters">
+        <ReportFilterBar value={filters} onChange={setFilters} />
+      </PagePanel>
 
       {report.isLoading ? (
         <p className="text-muted-foreground">Loading leads analytics...</p>
@@ -49,29 +50,31 @@ export default function LeadsAnalyticsPage() {
       ) : !report.data ? (
         <p className="text-muted-foreground">Unable to load leads analytics.</p>
       ) : (
-        <div className="space-y-6">
-          <StatCard
-            title="Avg time to first call"
-            value={formatAvgTimeToFirstCall(report.data.avg_time_to_first_call)}
-            hint="From lead creation to first logged call"
-          />
+        <PagePanel title="Lead volume">
+          <div className="space-y-6">
+            <StatCard
+              title="Avg time to first call"
+              value={formatAvgTimeToFirstCall(report.data.avg_time_to_first_call)}
+              hint="From lead creation to first logged call"
+            />
 
-          <LineAreaChart
-            title="New leads over time"
-            points={report.data.new_leads_over_time.map((row) => ({
-              label: row.date,
-              value: row.count,
-            }))}
-          />
+            <LineAreaChart
+              title="New leads over time"
+              points={report.data.new_leads_over_time.map((row) => ({
+                label: row.date,
+                value: row.count,
+              }))}
+            />
 
-          <BarChart
-            title="Status conversions"
-            items={report.data.status_conversion.map((row) => ({
-              label: `${row.from_status} → ${row.to_status}`,
-              value: row.count,
-            }))}
-          />
-        </div>
+            <BarChart
+              title="Status conversions"
+              items={report.data.status_conversion.map((row) => ({
+                label: `${row.from_status} → ${row.to_status}`,
+                value: row.count,
+              }))}
+            />
+          </div>
+        </PagePanel>
       )}
     </div>
   );

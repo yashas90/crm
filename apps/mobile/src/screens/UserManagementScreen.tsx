@@ -6,11 +6,12 @@ import { useRefreshOnFocus } from "@/hooks/useRefreshOnFocus";
 import { FLAT_LIST_PERF } from "@/lib/flatList";
 import { isForbiddenError } from "@/lib/query-errors";
 import type { ProfileStackParamList } from "@/navigation/types";
+import { useTheme } from "@/providers/theme-provider";
 import { colors, radii, spacing, typography } from "@/theme";
 import { TAB_BAR_SCROLL_PADDING } from "@/theme/layout";
 import type { UserRole } from "@propninja/types/permissions";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -30,6 +31,8 @@ type Props = NativeStackScreenProps<ProfileStackParamList, "UserManagementScreen
 const ROLES: UserRole[] = ["agent", "manager", "admin"];
 
 function UserManagementContent({ navigation: _navigation }: Props) {
+  const { colors, styles } = useScreenTheme();
+
   const insets = useSafeAreaInsets();
   const users = useUsers();
   const updateUser = useUpdateUser();
@@ -148,58 +151,66 @@ export function UserManagementScreen(props: Props) {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.background },
-  header: { padding: spacing.md },
-  title: { ...typography.heading, color: colors.text, fontSize: 22 },
-  subtitle: { color: colors.textMuted, marginTop: 4 },
-  row: {
-    marginHorizontal: spacing.md,
-    marginBottom: spacing.sm,
-    padding: spacing.md,
-    backgroundColor: colors.card,
-    borderRadius: radii.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  rowBody: { marginBottom: 4 },
-  rowName: { color: colors.text, fontSize: 16, fontWeight: "700" },
-  rowMeta: { color: colors.primary, fontSize: 12, textTransform: "capitalize" },
-  rowEmail: { color: colors.textMuted, fontSize: 13 },
-  modalBackdrop: {
-    flex: 1,
-    backgroundColor: "rgba(0,0,0,0.55)",
-    justifyContent: "flex-end",
-  },
-  modalSheet: {
-    backgroundColor: colors.card,
-    borderTopLeftRadius: radii.lg,
-    borderTopRightRadius: radii.lg,
-    padding: spacing.lg,
-  },
-  modalTitle: { color: colors.text, fontSize: 20, fontWeight: "700", marginBottom: spacing.md },
-  modalLabel: {
-    color: colors.textMuted,
-    fontSize: 12,
-    fontWeight: "700",
-    marginBottom: spacing.xs,
-  },
-  roleRow: { flexDirection: "row", gap: spacing.sm, marginBottom: spacing.md },
-  roleChip: {
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: radii.pill,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  roleChipActive: { borderColor: colors.primary, backgroundColor: "#dbeafe" },
-  roleChipText: { color: colors.textMuted, textTransform: "capitalize" },
-  roleChipTextActive: { color: colors.primary, fontWeight: "700" },
-  switchRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: spacing.lg,
-  },
-  modalActions: { flexDirection: "row", gap: spacing.sm },
-});
+function createStyles(colors: { [key: string]: string }) {
+  return StyleSheet.create({
+    container: { flex: 1, backgroundColor: colors.background },
+    header: { padding: spacing.md },
+    title: { ...typography.heading, color: colors.text, fontSize: 22 },
+    subtitle: { color: colors.textMuted, marginTop: 4 },
+    row: {
+      marginHorizontal: spacing.md,
+      marginBottom: spacing.sm,
+      padding: spacing.md,
+      backgroundColor: colors.card,
+      borderRadius: radii.md,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    rowBody: { marginBottom: 4 },
+    rowName: { color: colors.text, fontSize: 16, fontWeight: "700" },
+    rowMeta: { color: colors.primary, fontSize: 12, textTransform: "capitalize" },
+    rowEmail: { color: colors.textMuted, fontSize: 13 },
+    modalBackdrop: {
+      flex: 1,
+      backgroundColor: "rgba(0,0,0,0.55)",
+      justifyContent: "flex-end",
+    },
+    modalSheet: {
+      backgroundColor: colors.card,
+      borderTopLeftRadius: radii.lg,
+      borderTopRightRadius: radii.lg,
+      padding: spacing.lg,
+    },
+    modalTitle: { color: colors.text, fontSize: 20, fontWeight: "700", marginBottom: spacing.md },
+    modalLabel: {
+      color: colors.textMuted,
+      fontSize: 12,
+      fontWeight: "700",
+      marginBottom: spacing.xs,
+    },
+    roleRow: { flexDirection: "row", gap: spacing.sm, marginBottom: spacing.md },
+    roleChip: {
+      paddingHorizontal: 12,
+      paddingVertical: 8,
+      borderRadius: radii.pill,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    roleChipActive: { borderColor: colors.primary, backgroundColor: "#dbeafe" },
+    roleChipText: { color: colors.textMuted, textTransform: "capitalize" },
+    roleChipTextActive: { color: colors.primary, fontWeight: "700" },
+    switchRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      marginBottom: spacing.lg,
+    },
+    modalActions: { flexDirection: "row", gap: spacing.sm },
+  });
+}
+
+function useScreenTheme() {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  return { colors, styles };
+}

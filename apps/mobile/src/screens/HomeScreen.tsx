@@ -1,3 +1,4 @@
+import { ScreenScaffold } from "@/components/ScreenScaffold";
 import { Card } from "@/components/ui/Card";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { SkeletonBox } from "@/components/ui/Skeleton";
@@ -8,13 +9,13 @@ import { queryClient } from "@/lib/queryClient";
 import { workspaceTargetText } from "@/lib/workspaceTargets";
 import type { MainTabParamList } from "@/navigation/types";
 import { useNetwork } from "@/providers/network-provider";
+import { useTheme } from "@/providers/theme-provider";
 import { colors, spacing, typography } from "@/theme";
 import { TAB_BAR_SCROLL_PADDING } from "@/theme/layout";
 import type { BottomTabNavigationProp } from "@react-navigation/bottom-tabs";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { memo } from "react";
+import { memo, useMemo } from "react";
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
 
 type BriefCallback = {
   id: string;
@@ -153,6 +154,8 @@ const BlockSkeleton = memo(function BlockSkeleton() {
 });
 
 const TargetCard = memo(function TargetCard({ brief }: { brief: MorningBrief }) {
+  const { styles } = useScreenTheme();
+
   const width = Math.max(0, Math.min(100, brief.target.percent));
   return (
     <Card>
@@ -176,6 +179,8 @@ const TargetCard = memo(function TargetCard({ brief }: { brief: MorningBrief }) 
 });
 
 export function HomeScreen({ navigation }: Props) {
+  const { colors, styles } = useScreenTheme();
+
   const isAgent = useIsAgent();
   const isManager = useIsManager();
   const isAdmin = useIsAdmin();
@@ -209,9 +214,18 @@ export function HomeScreen({ navigation }: Props) {
     return <ErrorState onRetry={() => void brief.refetch()} />;
   }
 
+  const openLead = (leadId: string) =>
+    navigation.navigate("LeadsTab", {
+      screen: "LeadDetailScreen",
+      params: { leadId },
+    });
+  const showWorkspaceTargets =
+    isOnline && !workspace.isLoading && !workspace.isError && Boolean(workspace.data);
+
   return (
-    <SafeAreaView style={styles.safe} edges={["top"]}>
+    <ScreenScaffold title="Home" subtitle="Today's work, then targets">
       <ScrollView
+        style={{ flex: 1 }}
         contentContainerStyle={[styles.content, { paddingBottom: TAB_BAR_SCROLL_PADDING }]}
         refreshControl={
           <RefreshControl
@@ -243,30 +257,6 @@ export function HomeScreen({ navigation }: Props) {
           </View>
         )}
 
-        <View style={styles.actions}>
-          <Action
-            label="Start calling"
-            onPress={() => navigation.navigate(isAgent ? "CallingTab" : "DialPadTab")}
-          />
-          <Action
-            label="Add lead"
-            onPress={() => navigation.navigate("LeadsTab", { screen: "LeadCreateScreen" })}
-          />
-          <Action label="Reports" onPress={() => navigation.navigate("ProfileTab")} />
-          <Action
-            label={isAdmin ? "WhatsApp" : isManager ? "Team" : "Announcements"}
-            onPress={() => {
-              if (isAdmin) navigation.navigate("ProfileTab");
-              else if (isManager) navigation.navigate("TeamTab");
-              else navigation.navigate("LeaderboardTab");
-            }}
-          />
-          {isAgent ? (
-            <Action label="Request data" onPress={() => navigation.navigate("CallingTab")} />
-          ) : null}
-          <Action label="Leaderboard" onPress={() => navigation.navigate("LeaderboardTab")} />
-        </View>
-
         <Card>
           <Text style={styles.kicker}>Today's queue</Text>
           {!isOnline ? (
@@ -296,57 +286,27 @@ export function HomeScreen({ navigation }: Props) {
                   </Text>
                   {(workspace.data?.queue.items ?? []).map((item) => (
                     <View key={item.leadId} style={styles.queueRow}>
-                      <Pressable
-                        onPress={() =>
-                          navigation.navigate("LeadsTab", {
-                            screen: "LeadDetailScreen",
-                            params: { leadId: item.leadId },
-                          })
-                        }
-                      >
+                      <Pressable onPress={() => openLead(item.leadId)}>
                         <Text style={styles.link}>{item.name}</Text>
                         <Text style={styles.body}>
                           {item.reasonLabel} · {item.status}
                         </Text>
                       </Pressable>
                       {item.phone ? (
-                        <Pressable onPress={() => void dialPhoneNumber(item.phone!)}>
-                          <Text style={styles.link}>Call</Text>
+                        <Pressable
+                          style={styles.callBtn}
+                          onPress={() => void dialPhoneNumber(item.phone!)}
+                        >
+                          <Text style={styles.actionText}>Call</Text>
                         </Pressable>
                       ) : null}
                     </View>
                   ))}
                 </>
               )}
-              <Text testID="workspace-targets" style={styles.body}>
-                {workspaceTargetText(workspace.data?.targets)}
-              </Text>
             </>
           )}
         </Card>
-
-        <Card>
-          {loading ? (
-            <SkeletonBox height={48} />
-          ) : (
-            <Text style={styles.quote}>“{data?.quoteOfDay.text}”</Text>
-          )}
-        </Card>
-
-        {loading ? <BlockSkeleton /> : data ? <TargetCard brief={data} /> : null}
-
-        {data?.teamTarget ? (
-          <Card>
-            <Text style={styles.kicker}>Team target</Text>
-            <Text style={styles.metric}>
-              {data.teamTarget.achievedLabel}
-              <Text style={styles.metricMuted}> / {data.teamTarget.targetLabel}</Text>
-            </Text>
-            <Text style={styles.body}>
-              {data.teamTarget.aboveTargetCount} of {data.teamTarget.memberCount} above target
-            </Text>
-          </Card>
-        ) : null}
 
         <Card>
           <Text style={styles.kicker}>Callbacks{data ? ` · ${data.callbacks.count}` : ""}</Text>
@@ -384,6 +344,63 @@ export function HomeScreen({ navigation }: Props) {
           )}
         </Card>
 
+        {!loading && data ? (
+          <Pressable onPress={() => navigation.navigate("VisitsTab")}>
+            <Card>
+              <Text style={styles.kicker}>Today&apos;s visits</Text>
+              {data.schedule.items.length === 0 ? (
+                <Text style={styles.body}>No visits scheduled today.</Text>
+              ) : (
+                data.schedule.items.map((visit) => (
+                  <Text key={visit.id} style={styles.body}>
+                    {visit.timeLabel} · {visit.leadName}
+                    {visit.projectName ? ` · ${visit.projectName}` : ""} · {visit.status}
+                    {visit.agentName ? ` · ${visit.agentName}` : ""}
+                  </Text>
+                ))
+              )}
+              <Text style={styles.link}>Open today&apos;s visits</Text>
+            </Card>
+          </Pressable>
+        ) : null}
+
+        <Card>
+          <Text style={styles.kicker}>Calling data</Text>
+          {loading || !data ? (
+            <SkeletonBox height={20} style={{ marginTop: spacing.sm }} />
+          ) : (
+            <Text style={styles.body}>
+              {data.callingData.pending} pending · {data.callingData.calledToday} called today ·{" "}
+              {data.callingData.interestedToday} interested today · {data.callingData.remaining}{" "}
+              remaining
+            </Text>
+          )}
+        </Card>
+
+        {showWorkspaceTargets ? (
+          <Card>
+            <Text style={styles.kicker}>Targets</Text>
+            <Text testID="workspace-targets" style={styles.body}>
+              {workspaceTargetText(workspace.data?.targets)}
+            </Text>
+          </Card>
+        ) : null}
+
+        {loading ? <BlockSkeleton /> : data ? <TargetCard brief={data} /> : null}
+
+        {data?.teamTarget ? (
+          <Card>
+            <Text style={styles.kicker}>Team target</Text>
+            <Text style={styles.metric}>
+              {data.teamTarget.achievedLabel}
+              <Text style={styles.metricMuted}> / {data.teamTarget.targetLabel}</Text>
+            </Text>
+            <Text style={styles.body}>
+              {data.teamTarget.aboveTargetCount} of {data.teamTarget.memberCount} above target
+            </Text>
+          </Card>
+        ) : null}
+
         <Card>
           <Text style={styles.kicker}>Leaderboard</Text>
           {loading || !data ? (
@@ -406,19 +423,6 @@ export function HomeScreen({ navigation }: Props) {
                 </Text>
               ) : null}
             </>
-          )}
-        </Card>
-
-        <Card>
-          <Text style={styles.kicker}>Calling data</Text>
-          {loading || !data ? (
-            <SkeletonBox height={20} style={{ marginTop: spacing.sm }} />
-          ) : (
-            <Text style={styles.body}>
-              {data.callingData.pending} pending · {data.callingData.calledToday} called today ·{" "}
-              {data.callingData.interestedToday} interested today · {data.callingData.remaining}{" "}
-              remaining
-            </Text>
           )}
         </Card>
 
@@ -461,23 +465,13 @@ export function HomeScreen({ navigation }: Props) {
           </Pressable>
         </Card>
 
-        {loading ? (
-          <BlockSkeleton />
-        ) : data && data.schedule.items.length > 0 ? (
-          <Pressable onPress={() => navigation.navigate("VisitsTab")}>
-            <Card>
-              <Text style={styles.kicker}>Today&apos;s visits</Text>
-              {data.schedule.items.map((visit) => (
-                <Text key={visit.id} style={styles.body}>
-                  {visit.timeLabel} · {visit.leadName}
-                  {visit.projectName ? ` · ${visit.projectName}` : ""} · {visit.status}
-                  {visit.agentName ? ` · ${visit.agentName}` : ""}
-                </Text>
-              ))}
-              <Text style={styles.link}>Open today&apos;s visits</Text>
-            </Card>
-          </Pressable>
-        ) : null}
+        <Card>
+          {loading ? (
+            <SkeletonBox height={48} />
+          ) : (
+            <Text style={styles.quote}>“{data?.quoteOfDay.text}”</Text>
+          )}
+        </Card>
 
         <Card>
           <Text style={styles.kicker}>Appraisal</Text>
@@ -497,8 +491,32 @@ export function HomeScreen({ navigation }: Props) {
             </Text>
           )}
         </Card>
+
+        <View style={styles.actions}>
+          <Action
+            label="Start calling"
+            onPress={() => navigation.navigate(isAgent ? "CallingTab" : "DialPadTab")}
+          />
+          <Action
+            label="Add lead"
+            onPress={() => navigation.navigate("LeadsTab", { screen: "LeadCreateScreen" })}
+          />
+          <Action label="Reports" onPress={() => navigation.navigate("ProfileTab")} />
+          <Action
+            label={isAdmin ? "WhatsApp" : isManager ? "Team" : "Announcements"}
+            onPress={() => {
+              if (isAdmin) navigation.navigate("ProfileTab");
+              else if (isManager) navigation.navigate("TeamTab");
+              else navigation.navigate("LeaderboardTab");
+            }}
+          />
+          {isAgent ? (
+            <Action label="Request data" onPress={() => navigation.navigate("CallingTab")} />
+          ) : null}
+          <Action label="Leaderboard" onPress={() => navigation.navigate("LeaderboardTab")} />
+        </View>
       </ScrollView>
-    </SafeAreaView>
+    </ScreenScaffold>
   );
 }
 
@@ -515,6 +533,8 @@ function CallbackGroup({
   onDone: (item: BriefCallback) => void;
   onOpenLead: (leadId: string) => void;
 }) {
+  const { styles } = useScreenTheme();
+
   if (items.length === 0) return null;
   return (
     <View style={styles.group}>
@@ -545,6 +565,8 @@ function CallbackGroup({
 }
 
 function Action({ label, onPress }: { label: string; onPress: () => void }) {
+  const { styles } = useScreenTheme();
+
   return (
     <Pressable style={styles.action} onPress={onPress}>
       <Text style={styles.actionText}>{label}</Text>
@@ -552,58 +574,77 @@ function Action({ label, onPress }: { label: string; onPress: () => void }) {
   );
 }
 
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.background },
-  content: { padding: spacing.md, gap: spacing.md },
-  greeting: { ...typography.h2, color: colors.text },
-  sub: { color: colors.textMuted, marginTop: 4 },
-  offline: {
-    backgroundColor: "#fef3c7",
-    color: "#78350f",
-    fontWeight: "700",
-    padding: spacing.sm,
-    borderRadius: 8,
-  },
-  kicker: {
-    color: colors.textMuted,
-    fontSize: 12,
-    fontWeight: "700",
-    textTransform: "uppercase",
-    letterSpacing: 0.4,
-  },
-  metric: { color: colors.text, fontSize: 22, fontWeight: "800", marginTop: spacing.xs },
-  metricMuted: { color: colors.textMuted, fontSize: 16, fontWeight: "600" },
-  body: { color: colors.text, marginTop: 4, lineHeight: 20 },
-  quote: { color: colors.text, fontSize: 16, lineHeight: 22 },
-  track: {
-    height: 8,
-    borderRadius: 99,
-    backgroundColor: "#e5e5e5",
-    marginTop: spacing.sm,
-    overflow: "hidden",
-  },
-  fill: { height: 8, backgroundColor: colors.primary },
-  actions: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
-  action: {
-    backgroundColor: colors.primary,
-    borderRadius: 10,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-  },
-  actionText: { color: "#fff", fontWeight: "700" },
-  group: { marginTop: spacing.sm },
-  groupTitle: { color: colors.text, fontWeight: "700" },
-  row: { flexDirection: "row", alignItems: "center", gap: spacing.sm, marginTop: spacing.sm },
-  queueRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: spacing.sm,
-    marginTop: spacing.sm,
-  },
-  rowText: { flex: 1 },
-  feedItem: { marginTop: spacing.sm },
-  feedTitle: { color: colors.text, fontWeight: "700" },
-  meta: { color: colors.textMuted, fontSize: 12, marginTop: 2 },
-  link: { color: colors.primary, fontWeight: "700", marginTop: spacing.sm },
-});
+function createStyles(colors: { [key: string]: string }) {
+  return StyleSheet.create({
+    safe: { flex: 1, backgroundColor: colors.background },
+    content: { padding: spacing.md, gap: spacing.md },
+    greeting: { ...typography.h2, color: colors.text },
+    sub: { color: colors.textMuted, marginTop: 4 },
+    offline: {
+      backgroundColor: "#fef3c7",
+      color: "#78350f",
+      fontWeight: "700",
+      padding: spacing.sm,
+      borderRadius: 8,
+    },
+    kicker: {
+      color: colors.textMuted,
+      fontSize: 12,
+      fontWeight: "700",
+      textTransform: "uppercase",
+      letterSpacing: 0.4,
+    },
+    metric: { color: colors.text, fontSize: 22, fontWeight: "800", marginTop: spacing.xs },
+    metricMuted: { color: colors.textMuted, fontSize: 16, fontWeight: "600" },
+    body: { color: colors.text, marginTop: 4, lineHeight: 20 },
+    quote: { color: colors.text, fontSize: 16, lineHeight: 22 },
+    track: {
+      height: 8,
+      borderRadius: 99,
+      backgroundColor: "#e5e5e5",
+      marginTop: spacing.sm,
+      overflow: "hidden",
+    },
+    fill: { height: 8, backgroundColor: colors.primary },
+    actions: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
+    action: {
+      backgroundColor: colors.primary,
+      borderRadius: 12,
+      paddingHorizontal: spacing.md,
+      minHeight: 48,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    callBtn: {
+      backgroundColor: colors.primary,
+      borderRadius: 12,
+      minHeight: 48,
+      minWidth: 72,
+      alignItems: "center",
+      justifyContent: "center",
+      paddingHorizontal: spacing.sm,
+    },
+    actionText: { color: "#fff", fontWeight: "700" },
+    group: { marginTop: spacing.sm },
+    groupTitle: { color: colors.text, fontWeight: "700" },
+    row: { flexDirection: "row", alignItems: "center", gap: spacing.sm, marginTop: spacing.sm },
+    queueRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: spacing.sm,
+      marginTop: spacing.sm,
+    },
+    rowText: { flex: 1 },
+    feedItem: { marginTop: spacing.sm },
+    feedTitle: { color: colors.text, fontWeight: "700" },
+    meta: { color: colors.textMuted, fontSize: 12, marginTop: 2 },
+    link: { color: colors.primary, fontWeight: "700", marginTop: spacing.sm },
+  });
+}
+
+function useScreenTheme() {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  return { colors, styles };
+}
