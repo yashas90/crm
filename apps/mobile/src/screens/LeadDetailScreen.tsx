@@ -48,9 +48,9 @@ import { feedbackCallSaved } from "@/lib/feedback";
 import { formatLeadSourceDisplay, isMetaLeadSource } from "@/lib/lead-sources";
 import { getLeadStatusDisplay } from "@/lib/lead-status-display";
 import { buildLeadStatusPatch, isNaLeadStatus } from "@/lib/lead-status-options";
-import { dialLeadPhone } from "@/lib/leadDialPhone";
 import { scoreBadgeStyle } from "@/lib/leadScore";
-import { openPersonalSimSession } from "@/lib/personalSimDial";
+import { preparePersonalSimDial } from "@/lib/personalSimDial";
+import { dialPhoneNumber } from "@/lib/phoneActions";
 import type { LeadsStackParamList } from "@/navigation/types";
 import { useTheme } from "@/providers/theme-provider";
 import { colors, radii, shadows, spacing, typography } from "@/theme";
@@ -347,20 +347,27 @@ export function LeadDetailScreen({ route, navigation }: Props) {
   async function startDial(which: "primary" | "secondary" = "primary") {
     if (!lead) return;
     const displayPhone = which === "secondary" ? lead.secondaryPhone : lead.phone;
-    const sessionId = await openPersonalSimSession(lead.id, displayPhone ?? "");
-    const { opened, phone } = await dialLeadPhone({
+    const prepared = await preparePersonalSimDial({
       leadId: lead.id,
       phone: displayPhone,
       which,
     });
-    if (opened && phone) {
+    if (!prepared) {
+      Alert.alert(
+        "Number unavailable",
+        "Could not load this lead’s phone number. Check your connection and try again.",
+      );
+      return;
+    }
+    const opened = await dialPhoneNumber(prepared.phone);
+    if (opened) {
       dialerLog.beginCall(
         {
           leadId: lead.id,
           leadName: `${lead.firstName} ${lead.lastName}`,
-          phoneNumber: phone,
+          phoneNumber: prepared.phone,
         },
-        sessionId,
+        prepared.sessionId,
       );
     }
   }

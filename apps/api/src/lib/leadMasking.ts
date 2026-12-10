@@ -12,6 +12,19 @@ export function isMaskedPhoneDisplay(phone: string): boolean {
   return /x/i.test(phone.trim());
 }
 
+/** Return the stored number when the client could only submit its masked display. */
+export function phoneMatchingMaskedDisplay(
+  submitted: string,
+  phones: Array<string | null | undefined>,
+): string | null {
+  const display = submitted.trim();
+  if (!isMaskedPhoneDisplay(display)) return null;
+  for (const phone of phones) {
+    if (phone && maskPhone(phone) === display) return phone;
+  }
+  return null;
+}
+
 /** Mask Indian-style phone: 9876543210 → 98XXXXX210 */
 export function maskPhone(phone: string): string {
   const digits = phone.replace(/\D/g, "");

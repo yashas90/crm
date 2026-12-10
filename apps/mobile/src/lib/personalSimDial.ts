@@ -1,4 +1,5 @@
 import { createPersonalSimSession } from "@/hooks/use-calls";
+import { type DialPhoneWhich, resolveDialablePhone } from "@/lib/leadDialPhone";
 import { registerTrackingDevice } from "@/lib/locationTracking";
 import { Platform } from "react-native";
 
@@ -20,4 +21,16 @@ export async function openPersonalSimSession(
     destination,
   });
   return session.sessionId;
+}
+
+/** Resolve a masked lead phone before opening the session, then return that dialable number. */
+export async function preparePersonalSimDial(options: {
+  leadId: string;
+  phone?: string | null;
+  which?: DialPhoneWhich;
+}): Promise<{ phone: string; sessionId: string | null } | null> {
+  const phone = await resolveDialablePhone(options);
+  if (!phone) return null;
+  const sessionId = await openPersonalSimSession(options.leadId, phone);
+  return { phone, sessionId };
 }

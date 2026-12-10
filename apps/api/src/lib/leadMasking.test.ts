@@ -3,6 +3,7 @@ import {
   maskEmail,
   maskLeadContactFields,
   maskPhone,
+  phoneMatchingMaskedDisplay,
   shouldMaskLeadContact,
   stripMaskedContactUpdates,
 } from "./leadMasking.js";
@@ -20,6 +21,14 @@ const manager = { ...agent, role: "manager" as const };
 describe("leadMasking", () => {
   it("masks phone keeping first 2 and last 3 digits", () => {
     expect(maskPhone("9876543210")).toBe("98XXXXX210");
+  });
+
+  it("recovers a stored number only from its own masked display", () => {
+    expect(phoneMatchingMaskedDisplay("91XXXXXXX922", ["+919800000922", "9800000800"])).toBe(
+      "+919800000922",
+    );
+    expect(phoneMatchingMaskedDisplay("91XXXXXXX922", ["9800000800"])).toBeNull();
+    expect(phoneMatchingMaskedDisplay("919800000922", ["+919800000922"])).toBeNull();
   });
 
   it("masks email local part", () => {

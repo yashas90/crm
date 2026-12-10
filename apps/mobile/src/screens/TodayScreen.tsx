@@ -32,8 +32,8 @@ import { feedbackCallSaved } from "@/lib/feedback";
 import { FLAT_LIST_PERF } from "@/lib/flatList";
 import { buildLeadBrowserParams } from "@/lib/lead-browser";
 import { buildLeadStatusPatch, isNaLeadStatus } from "@/lib/lead-status-options";
-import { dialLeadPhone } from "@/lib/leadDialPhone";
-import { openPersonalSimSession } from "@/lib/personalSimDial";
+import { preparePersonalSimDial } from "@/lib/personalSimDial";
+import { dialPhoneNumber } from "@/lib/phoneActions";
 import type { MainTabParamList } from "@/navigation/types";
 import { useTheme } from "@/providers/theme-provider";
 import { colors, radii, shadows, spacing, typography } from "@/theme";
@@ -307,16 +307,23 @@ export function TodayScreen({ route, navigation }: Props) {
       Alert.alert("No phone", "This lead has no phone number.");
       return;
     }
-    const sessionId = await openPersonalSimSession(lead.id, lead.phone);
-    const { opened, phone } = await dialLeadPhone({ leadId: lead.id, phone: lead.phone });
-    if (opened && phone) {
+    const prepared = await preparePersonalSimDial({ leadId: lead.id, phone: lead.phone });
+    if (!prepared) {
+      Alert.alert(
+        "Number unavailable",
+        "Could not load this lead’s phone number. Check your connection and try again.",
+      );
+      return;
+    }
+    const opened = await dialPhoneNumber(prepared.phone);
+    if (opened) {
       dialerLog.beginCall(
         {
           leadId: lead.id,
           leadName: `${lead.firstName} ${lead.lastName ?? ""}`.trim(),
-          phoneNumber: phone,
+          phoneNumber: prepared.phone,
         },
-        sessionId,
+        prepared.sessionId,
       );
     }
   }

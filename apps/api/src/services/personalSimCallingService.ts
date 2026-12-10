@@ -12,6 +12,7 @@ import { and, asc, eq, sql } from "drizzle-orm";
 import { SINGLE_TENANT_ORG_ID } from "../lib/constants.js";
 import type { Database } from "../lib/db.js";
 import { getDb } from "../lib/db.js";
+import { phoneMatchingMaskedDisplay } from "../lib/leadMasking.js";
 import {
   DEFAULT_PERSONAL_SIM_SCHEDULE,
   type PersonalSimWorkingSchedule,
@@ -68,13 +69,30 @@ function isUniqueViolation(error: unknown): boolean {
   return errorText(error).includes("duplicate key");
 }
 
-async function destinationDigits(tx: Tx, raw: string): Promise<string> {
+async function readDestinationDigits(tx: Tx, raw: string): Promise<string | null> {
   const rows = await tx.execute<{ digits: string | null }>(
     sql`select personal_sim_destination_digits(${raw}) as digits`,
   );
-  const digits = rows[0]?.digits;
-  if (!digits) throw new PersonalSimCallingError("destination is empty or not a valid number", 400);
-  return digits;
+  return rows[0]?.digits ?? null;
+}
+
+async function canonicalDestination(
+  leadId: string,
+  raw: string,
+): Promise<{ destination: string; digits: string }> {
+  const db = getDb() as unknown as Tx;
+  const direct = await readDestinationDigits(db, raw);
+  if (direct) return { destination: raw, digits: direct };
+  const [lead] = await getDb()
+    .select({ phone: leads.phone, secondaryPhone: leads.secondaryPhone })
+    .from(leads)
+    .where(eq(leads.id, leadId));
+  const stored = phoneMatchingMaskedDisplay(raw, [lead?.phone, lead?.secondaryPhone]);
+  const digits = stored ? await readDestinationDigits(db, stored) : null;
+  if (!stored || !digits) {
+    throw new PersonalSimCallingError("destination is empty or not a valid number", 400);
+  }
+  return { destination: stored, digits };
 }
 
 async function personalSimRelation(tx: Tx, name: string): Promise<boolean> {
@@ -190,9 +208,10 @@ export async function createPersonalSimSession(input: {
   installationId: string;
   destination: string;
 }) {
-  const digits = await destinationDigits(getDb() as unknown as Tx, input.destination);
+  const canonical = await canonicalDestination(input.leadId, input.destination);
+  const sessionInput = { ...input, destination: canonical.destination };
   try {
-    return await insertPersonalSimSession(input, digits);
+    return await insertPersonalSimSession(sessionInput, canonical.digits);
   } catch (error) {
     if (!isUniqueViolation(error)) throw error;
     const [existing] = await getDb()
@@ -208,7 +227,7 @@ export async function createPersonalSimSession(input: {
           eq(callAttemptSessions.state, "authorized"),
         ),
       );
-    if (existing?.actorUserId === input.actorUserId && existing.digits === digits) {
+    if (existing?.actorUserId === input.actorUserId && existing.digits === canonical.digits) {
       return { sessionId: existing.id, destinationDigits: existing.digits };
     }
     throw new PersonalSimCallingError("another call session is already open", 409);
