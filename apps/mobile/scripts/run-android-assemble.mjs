@@ -3,8 +3,36 @@
  * BundleHermesCTask is not an Exec task, so build.gradle Exec hooks cannot set this.
  */
 import { spawnSync } from "node:child_process";
+import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+
+function suppressExpoCmakeRegeneration(mobileRoot) {
+  const candidates = [
+    path.join(mobileRoot, "node_modules", "expo-modules-core", "android", "build.gradle"),
+    path.resolve(
+      mobileRoot,
+      "..",
+      "..",
+      "node_modules",
+      "expo-modules-core",
+      "android",
+      "build.gradle",
+    ),
+  ];
+  const gradleFile = candidates.find((candidate) => fs.existsSync(candidate));
+  if (!gradleFile) return;
+  const source = fs.readFileSync(gradleFile, "utf8");
+  const flag = '"-DCMAKE_SUPPRESS_REGENERATION=ON"';
+  if (source.includes(flag)) return;
+  const needle = '"-DUNIT_TEST=${isExpoModulesCoreTests}",';
+  if (!source.includes(needle)) {
+    throw new Error(
+      "expo-modules-core CMake arguments changed; the release build patch no longer applies.",
+    );
+  }
+  fs.writeFileSync(gradleFile, source.replace(needle, `${needle}\n          ${flag}`));
+}
 
 const variant = process.argv[2] === "release" ? "assembleRelease" : "assembleDebug";
 // Source-built libraries such as libexpo-modules-core.so follow this list.
@@ -14,6 +42,7 @@ const variant = process.argv[2] === "release" ? "assembleRelease" : "assembleDeb
 const defaultArchitectures = variant === "assembleRelease" ? "arm64-v8a" : "arm64-v8a,x86_64";
 const architectures = process.env.REACT_NATIVE_ARCHITECTURES?.trim() || defaultArchitectures;
 const mobileRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+suppressExpoCmakeRegeneration(mobileRoot);
 const androidRoot = path.join(mobileRoot, "android");
 const isWin = process.platform === "win32";
 const gradlew = path.join(androidRoot, isWin ? "gradlew.bat" : "gradlew");

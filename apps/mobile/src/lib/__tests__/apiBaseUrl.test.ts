@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import path from "node:path";
 import {
   PRODUCTION_API_URL,
   assertDevApiIsolation,
@@ -125,5 +127,11 @@ describe("isProductionApiUrl / assertDevApiIsolation", () => {
     setDev(false);
     process.env.EXPO_PUBLIC_ALLOW_PRODUCTION_API_IN_DEV = "true";
     expect(() => assertDevApiIsolation(PRODUCTION_API_URL)).toThrow(/automated tests/);
+  });
+
+  it("probes the configured API instead of a hardcoded production host", () => {
+    const source = fs.readFileSync(path.join(__dirname, "../../../index.js"), "utf8");
+    expect(source).not.toContain("crm-production-e81d.up.railway.app");
+    expect(source).toContain("getApiBaseUrl()");
   });
 });
