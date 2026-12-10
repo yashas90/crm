@@ -112,13 +112,13 @@ let props = fs.readFileSync(gradleProps, "utf8");
 
 const required = {
   EXPO_NO_METRO_WORKSPACE_ROOT: "1",
+  reactNativeArchitectures: "arm64-v8a,x86_64",
 };
 
 for (const [key, value] of Object.entries(required)) {
   const line = `${key}=${value}`;
-  if (!props.includes(`${key}=`)) {
-    props = `${props.trimEnd()}\n${line}\n`;
-  }
+  const pattern = new RegExp(`^${key}=.*$`, "m");
+  props = pattern.test(props) ? props.replace(pattern, line) : `${props.trimEnd()}\n${line}\n`;
 }
 
 if (!props.includes("org.gradle.parallel=false")) {

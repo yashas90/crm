@@ -7,6 +7,10 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const variant = process.argv[2] === "release" ? "assembleRelease" : "assembleDebug";
+// Source-built libraries such as libexpo-modules-core.so follow this list.
+// Prebuilt AARs still ship other ABIs, so an arm64-only build crashes on the
+// x86_64 QA emulator with "couldn't find DSO to load: libexpo-modules-core.so".
+const architectures = process.env.REACT_NATIVE_ARCHITECTURES?.trim() || "arm64-v8a,x86_64";
 const mobileRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const androidRoot = path.join(mobileRoot, "android");
 const isWin = process.platform === "win32";
@@ -30,7 +34,7 @@ const env = {
   METRO_MAX_WORKERS: process.env.METRO_MAX_WORKERS ?? "1",
 };
 
-const result = spawnSync(gradlew, [variant], {
+const result = spawnSync(gradlew, [variant, `-PreactNativeArchitectures=${architectures}`], {
   cwd: androidRoot,
   env,
   stdio: "inherit",
