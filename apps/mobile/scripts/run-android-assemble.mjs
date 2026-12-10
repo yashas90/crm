@@ -8,9 +8,11 @@ import { fileURLToPath } from "node:url";
 
 const variant = process.argv[2] === "release" ? "assembleRelease" : "assembleDebug";
 // Source-built libraries such as libexpo-modules-core.so follow this list.
-// Prebuilt AARs still ship other ABIs, so an arm64-only build crashes on the
+// Prebuilt AARs still ship other ABIs, so an arm64-only debug build crashes on the
 // x86_64 QA emulator with "couldn't find DSO to load: libexpo-modules-core.so".
-const architectures = process.env.REACT_NATIVE_ARCHITECTURES?.trim() || "arm64-v8a,x86_64";
+// Release stays arm64-v8a so the distributed APK does not add the emulator ABI.
+const defaultArchitectures = variant === "assembleRelease" ? "arm64-v8a" : "arm64-v8a,x86_64";
+const architectures = process.env.REACT_NATIVE_ARCHITECTURES?.trim() || defaultArchitectures;
 const mobileRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const androidRoot = path.join(mobileRoot, "android");
 const isWin = process.platform === "win32";

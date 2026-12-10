@@ -112,6 +112,7 @@ let props = fs.readFileSync(gradleProps, "utf8");
 
 const required = {
   EXPO_NO_METRO_WORKSPACE_ROOT: "1",
+  // Local QA debug builds need x86_64. assembleRelease passes arm64-v8a over this.
   reactNativeArchitectures: "arm64-v8a,x86_64",
 };
 
