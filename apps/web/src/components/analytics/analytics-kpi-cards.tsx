@@ -21,6 +21,19 @@ function formatChange(changePercent: number | null) {
 }
 
 function KpiCard({ title, kpi, formatValue, suffix, onClick }: KpiCardProps) {
+  if (!kpi || typeof kpi.value !== "number") {
+    return (
+      <Card>
+        <CardHeader className="pb-2">
+          <CardTitle className="text-sm font-medium text-muted-foreground">{title}</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <p className="text-3xl font-bold tabular-nums">—</p>
+          <p className="mt-2 text-xs text-muted-foreground">Not included in this response</p>
+        </CardContent>
+      </Card>
+    );
+  }
   const rawValue = Number.isFinite(kpi.value) ? kpi.value : 0;
   const display = formatValue ? formatValue(rawValue) : String(rawValue);
   const change = formatChange(kpi.changePercent);

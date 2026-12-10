@@ -66,11 +66,11 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
           collapsed={sidebarCollapsed}
           onToggleCollapsed={toggleSidebarCollapsed}
         />
-        <div className={sidebarCollapsed ? "md:pl-[72px]" : "md:pl-64"}>
+        <div className={sidebarCollapsed ? "min-w-0 md:pl-[72px]" : "min-w-0 md:pl-64"}>
           <Topbar onMenuClick={() => setSidebarOpen(true)} />
           <StaleDataBanner />
-          <main className="p-4 md:p-6 lg:p-8">
-            <div className="mx-auto max-w-7xl">
+          <main className="min-w-0 overflow-x-auto p-4 md:p-6 lg:p-8">
+            <div className="mx-auto min-w-0 max-w-7xl">
               <QueryErrorResetBoundary>
                 {({ reset }) => (
                   <ErrorBoundary onReset={reset} FallbackComponent={DashboardErrorFallback}>
