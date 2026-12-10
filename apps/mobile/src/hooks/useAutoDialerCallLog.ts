@@ -4,8 +4,10 @@ import {
   type CallSessionContext,
   useCallDurationTracking,
 } from "@/hooks/useCallDurationTracking";
+import { ApiRequestError } from "@/lib/apiClient";
 import { waitForOutgoingCall } from "@/lib/callLogNative";
 import { decideAutoLog, outcomeFromTalkSeconds } from "@/lib/callOutcomeFromTalk";
+import { queuePendingPersonalSimEvidence } from "@/lib/pendingPersonalSimEvidence";
 import type { CallOutcome } from "@propninja/types/enums";
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -185,19 +187,27 @@ export function useAutoDialerCallLog({
         const sessionId = personalSessionRef.current;
         if (sessionId && read.kind === "outgoing" && read.callLogId && submitEvidenceRef.current) {
           const observed = new Date().toISOString();
+          const evidence = {
+            sessionId,
+            callLogId: read.callLogId,
+            durationSeconds: read.durationSeconds ?? 0,
+            deviceObservedAt: observed,
+            normalizedCallStart: calledAt,
+            technicalFailure: false,
+          };
           let result: { eligible: boolean; unverified: boolean };
           try {
-            result = await submitEvidenceRef.current({
-              sessionId,
-              callLogId: read.callLogId,
-              durationSeconds: read.durationSeconds ?? 0,
-              deviceObservedAt: observed,
-              normalizedCallStart: calledAt,
-              technicalFailure: false,
-            });
+            result = await submitEvidenceRef.current(evidence);
           } catch (error) {
             onLogErrorRef.current?.(error);
-            setVerificationMessage("Call evidence was not saved. You can retry from the lead.");
+            if (error instanceof ApiRequestError && error.code === "NETWORK_ERROR") {
+              await queuePendingPersonalSimEvidence(evidence);
+              setVerificationMessage(
+                "Call evidence is saved on this phone and will upload when the connection returns.",
+              );
+            } else {
+              setVerificationMessage("Call evidence was not saved. You can retry from the lead.");
+            }
             return;
           }
           setVerificationMessage(

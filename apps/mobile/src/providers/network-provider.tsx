@@ -5,6 +5,7 @@ import { isCallingListQueryKey } from "@/lib/callingQueueList";
 import { flushLocationPingQueue } from "@/lib/locationTracking";
 import { setNetworkOnline } from "@/lib/networkState";
 import { flushOfflineQueue } from "@/lib/offlineQueue";
+import { flushPendingPersonalSimEvidence } from "@/lib/pendingPersonalSimEvidence";
 import { queryClient } from "@/lib/queryClient";
 import { useToast } from "@/providers/toast-provider";
 import NetInfo from "@react-native-community/netinfo";
@@ -51,14 +52,16 @@ export function NetworkProvider({ children }: { children: ReactNode }) {
           refetchType: "active",
           predicate: (query) => !isCallingListQueryKey(query.queryKey),
         });
-        void Promise.all([flushOfflineQueue(), flushLocationPingQueue()]).then(
-          ([callSynced, locationSynced]) => {
-            const synced = callSynced + locationSynced;
-            if (synced > 0) {
-              showToast(`Synced ${synced} pending update${synced === 1 ? "" : "s"}`);
-            }
-          },
-        );
+        void Promise.all([
+          flushOfflineQueue(),
+          flushLocationPingQueue(),
+          flushPendingPersonalSimEvidence(),
+        ]).then(([callSynced, locationSynced, evidenceSynced]) => {
+          const synced = callSynced + locationSynced + evidenceSynced;
+          if (synced > 0) {
+            showToast(`Synced ${synced} pending update${synced === 1 ? "" : "s"}`);
+          }
+        });
       }
     });
 
@@ -66,6 +69,7 @@ export function NetworkProvider({ children }: { children: ReactNode }) {
       const online = state.isConnected !== false;
       setIsOnline(online);
       setNetworkOnline(online);
+      if (online) void flushPendingPersonalSimEvidence();
     });
 
     return unsubscribe;

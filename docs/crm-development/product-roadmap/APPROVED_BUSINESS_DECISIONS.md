@@ -113,6 +113,18 @@ Management cancelled the comprehensive project-management expansion. Phase 5 kee
 
 The simple create form sends the existing residential project type because that column is required and has no database default. Status stays the existing default, `new`, until someone changes it in the retained project details. No developer profile, contact book, phase, tower, inventory, pricing, payment plan, offer, document, comparison, or analytics work is part of this phase. Existing project rows, ids, lead links, visits, bookings, and commission agreements stay in place. Renaming a developer does not merge two existing names.
 
+## Release authorization — 10 Dec 2026
+
+Management approved these release-preparation decisions. They do not authorize production deployment, employee uninstallation, or APK distribution.
+
+| ID | Approved decision |
+|----|-------------------|
+| D-REL-01 | The first CRM Android release uses managed direct APK distribution. This is the application-signing identity for `com.propninja.crm`. It is not a Play upload key and not a Play app-signing key. Direct distribution does not grant `READ_CALL_LOG`; that permission stays a runtime grant |
+| D-REL-02 | Provisional Android versionName `1.0.32`, versionCode `33`. It stays provisional until every employee install is inventoried. It must remain greater than every inventoried install. `MIN_MOBILE_APP_VERSION` stays `1.0.31` |
+| D-REL-03 | An employee with unresolved pending offline operations or unsent call evidence must not uninstall. Synchronization and server reconciliation come before any reinstall |
+| D-REL-04 | Web, API, and Android move in one maintenance window. Mixed operation of the installed debug client and the candidate API is not approved |
+| D-REL-05 | The existing production R2 configuration stays. The separate read-only backup credential is not a replacement for it |
+
 ## Phase 7 booking attribution
 
 Approved on 2026-12-09. The SQL file is not approved to run.
