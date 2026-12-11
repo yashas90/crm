@@ -5,7 +5,6 @@ import { PageHeader, PagePanel } from "@/components/layout/page-header";
 import { InlineEstimatedValue } from "@/components/leads/inline-estimated-value";
 import { LeadActivityTimeline } from "@/components/leads/lead-activity-timeline";
 import { LeadAdInfoPanel } from "@/components/leads/lead-ad-info-panel";
-import { LeadCallsPanel } from "@/components/leads/lead-calls-panel";
 import { ProjectChip, StatusChip, TemperatureChip } from "@/components/leads/lead-chips";
 import { LeadDeleteDialog } from "@/components/leads/lead-delete-dialog";
 import { LeadEditForm } from "@/components/leads/lead-edit-form";
@@ -135,6 +134,23 @@ export default function LeadDetailPage() {
   }
 
   const reportedCalls = lead.leadSummary?.totalCalls ?? callsData?.total;
+  const hasCallActivity = (lead.activities ?? []).some((item) => /call/i.test(item.type));
+  const customerTimeline = hasCallActivity
+    ? lead.activities
+    : [
+        ...lead.activities,
+        ...(callsData?.items ?? []).map((call) => ({
+          id: `call-${call.id}`,
+          type: "call",
+          createdAt: call.startedAt,
+          userName: call.userName ?? null,
+          metadata: {
+            status: call.status,
+            disposition: call.disposition,
+            notes: call.notes,
+          },
+        })),
+      ];
 
   function saveNote() {
     const text = noteText.trim();
@@ -469,8 +485,8 @@ export default function LeadDetailPage() {
         </Card>
       ) : null}
 
-      <div className="space-y-6">
-        <div className="space-y-4">
+      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_320px]">
+        <div className="min-w-0 space-y-4">
           <Card className="sticky top-20 z-10 rounded-xl">
             <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0">
               <CardTitle className="text-base">Do next</CardTitle>
@@ -541,6 +557,123 @@ export default function LeadDetailPage() {
             </CardContent>
           </Card>
 
+          <div id="follow-up" className="scroll-mt-24">
+            <LeadFollowUpPanel
+              leadId={leadId}
+              customerName={`${lead.firstName} ${lead.lastName ?? ""}`.trim()}
+              leadStatus={lead.leadStatus}
+              lastContactedAt={lead.lastContactedAt}
+              nextFollowupAt={lead.nextFollowupAt ?? null}
+              followUpCount={lead.followUpCount}
+            />
+          </div>
+
+          <Card
+            id="notes"
+            className="rounded-xl  transition-all duration-200 hover:shadow-md scroll-mt-24"
+          >
+            <CardHeader>
+              <CardTitle className="text-base">Notes</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <textarea
+                id="lead-note"
+                aria-required="true"
+                aria-invalid={addNote.isError}
+                className="min-h-[120px] w-full rounded-xl border border-input bg-background px-3 py-2 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                placeholder="Add an internal note..."
+                value={noteText}
+                onChange={(e) => setNoteText(e.target.value)}
+              />
+              <p className="text-xs text-muted-foreground">
+                A note is required before it can be saved.
+              </p>
+              {addNote.isError ? (
+                <p role="alert" className="text-sm text-destructive">
+                  The note was not saved. Try again.
+                </p>
+              ) : null}
+              <Button size="sm" onClick={saveNote} disabled={addNote.isPending || !noteText.trim()}>
+                {addNote.isPending ? "Saving..." : "Save note"}
+              </Button>
+              {lead.notes ? (
+                <div className="rounded-xl bg-muted/30 p-3 text-sm text-muted-foreground">
+                  {lead.notes}
+                </div>
+              ) : null}
+            </CardContent>
+          </Card>
+
+          <PagePanel
+            title="Activity timeline"
+            description="Calls, notes, follow-ups, visits, and status changes in one record."
+          >
+            <LeadActivityTimeline activities={customerTimeline} />
+          </PagePanel>
+
+          <div>
+            <PagePanel
+              title="Messages and records"
+              description="Tasks, documents, email, SMS, WhatsApp, and compliance."
+            >
+              <Tabs defaultValue="compliance">
+                <TabsList>
+                  <TabsTrigger value="tasks">Tasks</TabsTrigger>
+                  <TabsTrigger value="documents">Documents</TabsTrigger>
+                  <TabsTrigger value="email">Email</TabsTrigger>
+                  <TabsTrigger value="sms">SMS</TabsTrigger>
+                  <TabsTrigger value="whatsapp">WhatsApp</TabsTrigger>
+                  <TabsTrigger value="activity">Activity chart</TabsTrigger>
+                  <TabsTrigger value="compliance">Compliance</TabsTrigger>
+                </TabsList>
+                <TabsContent value="tasks" className="pt-4">
+                  <TasksPanel leadId={leadId} assignedTo={lead.assignedUser?.id} />
+                </TabsContent>
+                <TabsContent value="documents" className="pt-4">
+                  <LeadSharedDocumentsPanel
+                    leadId={leadId}
+                    leadName={`${lead.firstName} ${lead.lastName}`}
+                    leadPhone={lead.phone}
+                  />
+                </TabsContent>
+                <TabsContent value="email" className="pt-4">
+                  <LeadEmailPanel leadId={leadId} leadEmail={lead.email} />
+                </TabsContent>
+                <TabsContent value="sms" className="space-y-4 pt-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-sm text-muted-foreground">
+                      {smsConsent
+                        ? "SMS consent granted — outbound messages are allowed."
+                        : "SMS consent required before sending messages."}
+                    </p>
+                    <Button size="sm" onClick={() => setShowSmsSend(true)} disabled={!lead.phone}>
+                      Send SMS
+                    </Button>
+                  </div>
+                </TabsContent>
+                <TabsContent value="whatsapp" className="space-y-4 pt-4">
+                  <div className="flex justify-end">
+                    <Button size="sm" onClick={() => setShowWhatsAppSend(true)}>
+                      Send template
+                    </Button>
+                  </div>
+                  <LeadWhatsAppPanel leadId={leadId} />
+                </TabsContent>
+                <TabsContent value="activity">
+                  {callsData ? (
+                    <LeadCallsChart calls={callsData.items} />
+                  ) : (
+                    <p className="text-sm text-muted-foreground">Loading chart...</p>
+                  )}
+                </TabsContent>
+                <TabsContent value="compliance">
+                  <TcfConsentPanel leadId={leadId} data={tcfData} isLoading={tcfLoading} />
+                </TabsContent>
+              </Tabs>
+            </PagePanel>
+          </div>
+        </div>
+        <aside className="space-y-4 xl:sticky xl:top-20">
           <PagePanel
             title="Status and assigned executive"
             description="Pipeline status and the executive who owns this customer."
@@ -613,67 +746,6 @@ export default function LeadDetailPage() {
 
           <LeadSlaPanel lead={lead} />
 
-          <div id="follow-up" className="scroll-mt-24">
-            <LeadFollowUpPanel
-              leadId={leadId}
-              customerName={`${lead.firstName} ${lead.lastName ?? ""}`.trim()}
-              leadStatus={lead.leadStatus}
-              lastContactedAt={lead.lastContactedAt}
-              nextFollowupAt={lead.nextFollowupAt ?? null}
-              followUpCount={lead.followUpCount}
-            />
-          </div>
-
-          <PagePanel
-            title="Activity timeline"
-            description="Notes, status changes, and other activity already recorded."
-          >
-            <LeadActivityTimeline activities={lead.activities} />
-          </PagePanel>
-
-          <PagePanel title="Calls" description="Calls already logged against this customer.">
-            {callsData ? (
-              <LeadCallsPanel calls={callsData.items} />
-            ) : (
-              <p className="text-sm text-muted-foreground">Loading calls...</p>
-            )}
-          </PagePanel>
-
-          <Card
-            id="notes"
-            className="rounded-xl  transition-all duration-200 hover:shadow-md scroll-mt-24"
-          >
-            <CardHeader>
-              <CardTitle className="text-base">Notes</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              <textarea
-                id="lead-note"
-                aria-required="true"
-                aria-invalid={addNote.isError}
-                className="min-h-[120px] w-full rounded-xl border border-input bg-background px-3 py-2 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                placeholder="Add an internal note..."
-                value={noteText}
-                onChange={(e) => setNoteText(e.target.value)}
-              />
-              <p className="text-xs text-muted-foreground">
-                A note is required before it can be saved.
-              </p>
-              {addNote.isError ? (
-                <p role="alert" className="text-sm text-destructive">
-                  The note was not saved. Try again.
-                </p>
-              ) : null}
-              <Button size="sm" onClick={saveNote} disabled={addNote.isPending || !noteText.trim()}>
-                {addNote.isPending ? "Saving..." : "Save note"}
-              </Button>
-              {lead.notes ? (
-                <div className="rounded-xl bg-muted/30 p-3 text-sm text-muted-foreground">
-                  {lead.notes}
-                </div>
-              ) : null}
-            </CardContent>
-          </Card>
           <div id="site-visits" className="scroll-mt-24">
             <PagePanel
               title="Site visits"
@@ -725,69 +797,7 @@ export default function LeadDetailPage() {
               </div>
             </CardContent>
           </Card>
-        </div>
-
-        <div>
-          <PagePanel
-            title="Messages and records"
-            description="Tasks, documents, email, SMS, WhatsApp, and compliance."
-          >
-            <Tabs defaultValue="compliance">
-              <TabsList>
-                <TabsTrigger value="tasks">Tasks</TabsTrigger>
-                <TabsTrigger value="documents">Documents</TabsTrigger>
-                <TabsTrigger value="email">Email</TabsTrigger>
-                <TabsTrigger value="sms">SMS</TabsTrigger>
-                <TabsTrigger value="whatsapp">WhatsApp</TabsTrigger>
-                <TabsTrigger value="activity">Activity chart</TabsTrigger>
-                <TabsTrigger value="compliance">Compliance</TabsTrigger>
-              </TabsList>
-              <TabsContent value="tasks" className="pt-4">
-                <TasksPanel leadId={leadId} assignedTo={lead.assignedUser?.id} />
-              </TabsContent>
-              <TabsContent value="documents" className="pt-4">
-                <LeadSharedDocumentsPanel
-                  leadId={leadId}
-                  leadName={`${lead.firstName} ${lead.lastName}`}
-                  leadPhone={lead.phone}
-                />
-              </TabsContent>
-              <TabsContent value="email" className="pt-4">
-                <LeadEmailPanel leadId={leadId} leadEmail={lead.email} />
-              </TabsContent>
-              <TabsContent value="sms" className="space-y-4 pt-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="text-sm text-muted-foreground">
-                    {smsConsent
-                      ? "SMS consent granted — outbound messages are allowed."
-                      : "SMS consent required before sending messages."}
-                  </p>
-                  <Button size="sm" onClick={() => setShowSmsSend(true)} disabled={!lead.phone}>
-                    Send SMS
-                  </Button>
-                </div>
-              </TabsContent>
-              <TabsContent value="whatsapp" className="space-y-4 pt-4">
-                <div className="flex justify-end">
-                  <Button size="sm" onClick={() => setShowWhatsAppSend(true)}>
-                    Send template
-                  </Button>
-                </div>
-                <LeadWhatsAppPanel leadId={leadId} />
-              </TabsContent>
-              <TabsContent value="activity">
-                {callsData ? (
-                  <LeadCallsChart calls={callsData.items} />
-                ) : (
-                  <p className="text-sm text-muted-foreground">Loading chart...</p>
-                )}
-              </TabsContent>
-              <TabsContent value="compliance">
-                <TcfConsentPanel leadId={leadId} data={tcfData} isLoading={tcfLoading} />
-              </TabsContent>
-            </Tabs>
-          </PagePanel>
-        </div>
+        </aside>
       </div>
 
       {ready && canDeleteLead ? (
