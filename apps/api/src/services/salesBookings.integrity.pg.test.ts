@@ -1,6 +1,6 @@
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { deleteSyntheticSalesBookings } from "./salesBookingTestReset.js";
+import { deleteSyntheticSalesBookings } from "./__tests__/salesBookingTestReset.js";
 
 const orgId = "00000000-0000-0000-0000-0000000000aa";
 const suffix = "p7int";

@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { deleteSyntheticSalesBookings } from "./salesBookingTestReset.js";
+import { deleteSyntheticSalesBookings } from "./__tests__/salesBookingTestReset.js";
 
 const when = 1780632546765;
 const orgId = "00000000-0000-0000-0000-0000000000aa";
