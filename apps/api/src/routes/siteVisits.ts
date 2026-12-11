@@ -477,6 +477,13 @@ siteVisitsRoutes.patch(
     if (authUser.role === "agent" && body.agentId && body.agentId !== authUser.id) {
       return jsonError(c, "FORBIDDEN", "Agents cannot reassign visits", 403);
     }
+    if (body.visitDate !== undefined || body.visitTime !== undefined) {
+      const slotError = validateVisitSlot(
+        body.visitDate ?? existing.visitDate,
+        body.visitTime ?? existing.visitTime,
+      );
+      if (slotError) return jsonError(c, "VALIDATION_ERROR", slotError, 400);
+    }
 
     try {
       const visit = await siteVisitService.update(c.req.param("id"), {

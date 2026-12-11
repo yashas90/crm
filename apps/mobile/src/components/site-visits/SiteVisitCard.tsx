@@ -17,6 +17,7 @@ type SiteVisitCardProps = {
   onPress: () => void;
   showAgent?: boolean;
   accentColor?: string;
+  showUpdate?: boolean;
 };
 
 export const SiteVisitCard = memo(function SiteVisitCard({
@@ -24,6 +25,7 @@ export const SiteVisitCard = memo(function SiteVisitCard({
   onPress,
   showAgent,
   accentColor,
+  showUpdate,
 }: SiteVisitCardProps) {
   const { colors, styles } = useScreenTheme();
 
@@ -54,6 +56,12 @@ export const SiteVisitCard = memo(function SiteVisitCard({
           <Ionicons name="calendar-outline" size={12} color={colors.textMuted} /> {visit.visitDate}
         </Text>
       ) : null}
+      {visit.outcomeNote ? (
+        <Text style={styles.note} numberOfLines={2}>
+          {visit.outcomeNote}
+        </Text>
+      ) : null}
+      {showUpdate ? <Text style={styles.update}>Update</Text> : null}
     </Pressable>
   );
 });
@@ -76,6 +84,8 @@ function createStyles(colors: { [key: string]: string }) {
     leadName: { color: colors.text, fontSize: 16, fontWeight: "700" },
     meta: { color: colors.textMuted, fontSize: 13 },
     dateRow: { color: colors.textMuted, fontSize: 11, marginTop: 2 },
+    note: { color: colors.text, fontSize: 12, marginTop: 4 },
+    update: { color: colors.primary, fontSize: 13, fontWeight: "800", marginTop: 8 },
   });
 }
 

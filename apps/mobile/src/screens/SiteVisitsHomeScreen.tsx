@@ -1,20 +1,21 @@
 import { ScreenScaffold } from "@/components/ScreenScaffold";
 import { SiteVisitCard } from "@/components/site-visits/SiteVisitCard";
+import { UpdateVisitSheet } from "@/components/site-visits/UpdateVisitSheet";
 import { VisitDetailSheet } from "@/components/site-visits/VisitDetailSheet";
 import { VisitLiveSheet } from "@/components/site-visits/VisitLiveSheet";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ListSkeleton } from "@/components/ui/Skeleton";
 import { useIsManager } from "@/hooks/use-role";
-import { type SiteVisit, useManagerVisitBoard, useTodaySiteVisits } from "@/hooks/use-site-visits";
+import { type SiteVisit, useManagerVisitBoard, useSiteVisits } from "@/hooks/use-site-visits";
 import { useTeamMembers } from "@/hooks/use-users";
 import { useRefreshOnFocus } from "@/hooks/useRefreshOnFocus";
 import { FLAT_LIST_PERF } from "@/lib/flatList";
 import { flushVisitPayloadQueue } from "@/lib/siteVisitOfflineQueue";
+import { groupVisitsByDay, scheduledVisitRange } from "@/lib/visitDayGroups";
 import type { VisitsStackParamList } from "@/navigation/types";
 import { useTheme } from "@/providers/theme-provider";
 import { colors, radii, shadows, spacing, typography } from "@/theme";
 import { TAB_BAR_SCROLL_PADDING } from "@/theme/layout";
-import { getIstDateKey } from "@propninja/types/ist";
 import NetInfo from "@react-native-community/netinfo";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -60,19 +61,27 @@ export function SiteVisitsHomeScreen({ navigation }: Props) {
   const [agentPickerOpen, setAgentPickerOpen] = useState(false);
   const [selectedVisit, setSelectedVisit] = useState<SiteVisit | null>(null);
   const [liveVisit, setLiveVisit] = useState<SiteVisit | null>(null);
+  const [updateVisit, setUpdateVisit] = useState<SiteVisit | null>(null);
   const board = useManagerVisitBoard(isManager);
-
-  const todayVisits = useTodaySiteVisits(isManager ? agentFilter : undefined);
-  const visits = useMemo(
-    () =>
-      (todayVisits.data?.items ?? [])
-        .slice()
-        .sort((a, b) => a.visitTime.localeCompare(b.visitTime)),
-    [todayVisits.data?.items],
+  const range = useMemo(() => scheduledVisitRange(), []);
+  const listParams = useMemo(
+    () => ({
+      dateFrom: range.dateFrom,
+      dateTo: range.dateTo,
+      agentId: isManager ? agentFilter : undefined,
+      page: 1,
+      pageSize: 200,
+    }),
+    [agentFilter, isManager, range.dateFrom, range.dateTo],
   );
-  const scheduledCount = visits.filter((v) => v.status === "scheduled").length;
+  const scheduledVisits = useSiteVisits(listParams);
+  const rows = useMemo(
+    () => groupVisitsByDay(scheduledVisits.data?.items ?? [], range.today),
+    [range.today, scheduledVisits.data?.items],
+  );
+  const scheduledCount = rows.filter((row) => row.kind === "visit").length;
 
-  const refetch = useCallback(() => todayVisits.refetch(), [todayVisits]);
+  const refetch = useCallback(() => scheduledVisits.refetch(), [scheduledVisits]);
   useRefreshOnFocus(refetch);
   useEffect(() => {
     const sub = AppState.addEventListener("change", (state) => {
@@ -94,10 +103,7 @@ export function SiteVisitsHomeScreen({ navigation }: Props) {
         : "My visits"
       : (members.data?.items.find((m) => m.id === agentFilter)?.name ?? "Agent");
 
-  const todayLabel = getIstDateKey();
-  const nextVisit = visits[0] ?? null;
-  const laterVisits = visits.slice(1);
-  const visitSummary = `${todayLabel} · ${scheduledCount} scheduled today${
+  const visitSummary = `${scheduledCount} scheduled${
     board.data
       ? ` · in ${board.data.counts.checkedIn} · done ${board.data.counts.completed} · no-show ${board.data.counts.noShow}`
       : ""
@@ -121,41 +127,30 @@ export function SiteVisitsHomeScreen({ navigation }: Props) {
 
       <FlatList
         style={{ flex: 1 }}
-        data={laterVisits}
-        keyExtractor={(item) => item.id}
+        data={rows}
+        keyExtractor={(item) => (item.kind === "day" ? `day-${item.date}` : item.visit.id)}
         {...FLAT_LIST_PERF}
         contentContainerStyle={{ paddingBottom: TAB_BAR_SCROLL_PADDING + insets.bottom }}
         refreshControl={
           <RefreshControl
-            refreshing={todayVisits.isRefetching}
+            refreshing={scheduledVisits.isRefetching}
             onRefresh={() => void refetch()}
             tintColor={colors.primary}
           />
         }
         ListHeaderComponent={
           <>
-            {nextVisit ? (
-              <View style={styles.listItem}>
-                <Text style={styles.sectionTitle}>Next visit</Text>
-                <SiteVisitCard
-                  visit={nextVisit}
-                  showAgent={isManager}
-                  onPress={() => setLiveVisit(nextVisit)}
-                />
-              </View>
-            ) : null}
             <Pressable
               style={styles.calendarBanner}
               onPress={() => navigation.navigate("SiteVisitsCalendarScreen")}
             >
               <Text style={styles.calendarBannerTitle}>Open calendar</Text>
               <Text style={styles.calendarBannerHint}>
-                Week & month view of all scheduled visits
+                Week and month view of all scheduled visits
               </Text>
             </Pressable>
-            <Text style={styles.sectionTitle}>{nextVisit ? "Later today" : "Today"}</Text>
-            {todayVisits.isLoading && !todayVisits.data ? <ListSkeleton rows={3} /> : null}
-            {todayVisits.isError && !todayVisits.data ? (
+            {scheduledVisits.isLoading && !scheduledVisits.data ? <ListSkeleton rows={3} /> : null}
+            {scheduledVisits.isError && !scheduledVisits.data ? (
               <EmptyState
                 icon="cloud-offline-outline"
                 title="Could not load visits"
@@ -165,23 +160,38 @@ export function SiteVisitsHomeScreen({ navigation }: Props) {
           </>
         }
         ListEmptyComponent={
-          visits.length === 0 && !todayVisits.isLoading && !todayVisits.isError ? (
+          scheduledCount === 0 && !scheduledVisits.isLoading && !scheduledVisits.isError ? (
             <EmptyState
               icon="calendar-outline"
-              title="No visits today"
-              message="Scheduled site visits for today will appear here."
+              title="No scheduled visits"
+              message="Each day's scheduled site visits will appear here."
             />
           ) : null
         }
-        renderItem={({ item: visit }) => (
-          <View style={styles.listItem}>
-            <SiteVisitCard
-              visit={visit}
-              showAgent={isManager}
-              onPress={() => setLiveVisit(visit)}
-            />
-          </View>
-        )}
+        renderItem={({ item }) =>
+          item.kind === "day" ? (
+            <Text style={styles.sectionTitle}>
+              {item.title} · {item.count} scheduled
+            </Text>
+          ) : (
+            <View style={styles.listItem}>
+              <SiteVisitCard
+                visit={item.visit}
+                showAgent={isManager}
+                showUpdate
+                onPress={() => setUpdateVisit(item.visit)}
+              />
+            </View>
+          )
+        }
+      />
+
+      <UpdateVisitSheet
+        visit={updateVisit}
+        visible={Boolean(updateVisit)}
+        onClose={() => setUpdateVisit(null)}
+        onUpdated={() => void refetch()}
+        onCheckIn={(visit) => setLiveVisit(visit)}
       />
 
       <VisitLiveSheet

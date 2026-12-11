@@ -5,6 +5,7 @@ const listToday = vi.fn();
 const list = vi.fn();
 const create = vi.fn();
 const getById = vi.fn();
+const update = vi.fn();
 const teamAgentIds = vi.fn();
 
 vi.mock("../services/siteVisitService.js", () => ({
@@ -14,7 +15,7 @@ vi.mock("../services/siteVisitService.js", () => ({
     create,
     getById,
     calendar: vi.fn(),
-    update: vi.fn(),
+    update,
     cancel: vi.fn(),
   },
 }));
@@ -211,6 +212,46 @@ describe("POST /api/site-visits overlap", () => {
     const body = await res.json();
     expect(body.ok).toBe(false);
     expect(body.error.code).toBe("VISIT_OVERLAP");
+  });
+});
+
+describe("PATCH /api/site-visits/:id", () => {
+  let app: Hono;
+
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    const { siteVisitsRoutes } = await import("../routes/siteVisits.js");
+    app = new Hono();
+    app.use("*", async (c, next) => {
+      c.set("authUser", agentUser);
+      c.set("db", {});
+      await next();
+    });
+    app.route("/api/site-visits", siteVisitsRoutes);
+  });
+
+  it("rejects a reschedule into the past", async () => {
+    getById.mockResolvedValue({
+      id: "visit-1",
+      agentId: agentUser.id,
+      visitDate: "2026-12-20",
+      visitTime: "10:00:00",
+      status: "scheduled",
+      confirmedByClient: false,
+    });
+
+    const res = await app.request("/api/site-visits/visit-1", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        visitDate: "2020-01-01",
+        visitTime: "10:00",
+        outcomeNote: "Customer asked to move",
+      }),
+    });
+
+    expect(res.status).toBe(400);
+    expect(update).not.toHaveBeenCalled();
   });
 });
 
