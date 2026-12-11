@@ -47,4 +47,27 @@ describe("preparePersonalSimDial", () => {
     );
     expect(JSON.stringify(jest.mocked(createPersonalSimSession).mock.calls)).not.toContain("X");
   });
+
+  it("surfaces a network failure so the call button can retry", async () => {
+    Platform.OS = "android";
+    jest.mocked(resolveDialablePhone).mockResolvedValue("+919800000922");
+    jest.mocked(registerTrackingDevice).mockResolvedValue({
+      id: "11111111-1111-1111-1111-111111111111",
+      installationId: "install-1",
+    });
+    jest
+      .mocked(createPersonalSimSession)
+      .mockRejectedValueOnce(new Error("Network request failed"));
+    await expect(
+      preparePersonalSimDial({ leadId: "lead-1", phone: "+919800000922" }),
+    ).rejects.toThrow("Network request failed");
+
+    jest.mocked(createPersonalSimSession).mockResolvedValueOnce({
+      sessionId: "session-2",
+      destinationDigits: "9800000922",
+    });
+    await expect(
+      preparePersonalSimDial({ leadId: "lead-1", phone: "+919800000922" }),
+    ).resolves.toEqual({ phone: "+919800000922", sessionId: "session-2" });
+  });
 });

@@ -2,7 +2,7 @@ import { dialLeadPhone, openLeadWhatsApp } from "@/lib/leadDialPhone";
 import { useTheme } from "@/providers/theme-provider";
 import { colors, radii, spacing } from "@/theme";
 import { Ionicons } from "@expo/vector-icons";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { Alert, Pressable, StyleSheet, Text, View } from "react-native";
 
 type LeadContactActionsProps = {
@@ -34,20 +34,34 @@ export function LeadContactActions({
   disabled = false,
 }: LeadContactActionsProps) {
   const { colors, styles } = useScreenTheme();
+  const [calling, setCalling] = useState(false);
 
   const hasPhone = Boolean(phone?.trim());
 
   async function handleCall() {
-    if (onCallPress) {
-      await onCallPress();
-      return;
+    if (calling) return;
+    setCalling(true);
+    try {
+      if (onCallPress) {
+        await onCallPress();
+        return;
+      }
+      if (!phone && !leadId) {
+        Alert.alert("No phone", "This lead has no phone number.");
+        return;
+      }
+      const { opened, phone: dialed } = await dialLeadPhone({ leadId, phone });
+      if (opened && dialed) onCallStarted?.(dialed);
+    } catch (error) {
+      Alert.alert(
+        "Call not started",
+        error instanceof Error && error.message
+          ? error.message
+          : "Could not start the call. Check your connection and try again.",
+      );
+    } finally {
+      setCalling(false);
     }
-    if (!phone && !leadId) {
-      Alert.alert("No phone", "This lead has no phone number.");
-      return;
-    }
-    const { opened, phone: dialed } = await dialLeadPhone({ leadId, phone });
-    if (opened && dialed) onCallStarted?.(dialed);
   }
 
   async function handleWhatsApp() {
@@ -67,10 +81,10 @@ export function LeadContactActions({
       <View style={styles.stack}>
         <ActionChip
           icon="call"
-          label="Call"
+          label={calling ? "Calling…" : "Call"}
           tint={colors.primary}
           onPress={() => void handleCall()}
-          disabled={disabled || !hasPhone}
+          disabled={disabled || calling || !hasPhone}
         />
         <ActionChip
           icon="logo-whatsapp"
@@ -96,13 +110,13 @@ export function LeadContactActions({
   return (
     <View style={styles.row}>
       <Pressable
-        style={[styles.primaryBtn, (!hasPhone || disabled) && styles.disabledBtn]}
+        style={[styles.primaryBtn, (!hasPhone || disabled || calling) && styles.disabledBtn]}
         onPress={() => void handleCall()}
-        disabled={disabled || !hasPhone}
+        disabled={disabled || calling || !hasPhone}
         testID="lead-call-button"
       >
         <Ionicons name="call" size={20} color="#fff" />
-        <Text style={styles.primaryBtnText}>Call</Text>
+        <Text style={styles.primaryBtnText}>{calling ? "Calling…" : "Call"}</Text>
       </Pressable>
       <Pressable
         style={[styles.waBtn, (!hasPhone || disabled) && styles.disabledBtn]}

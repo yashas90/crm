@@ -1,4 +1,4 @@
-import { useProjectUnits, useProjectsList } from "@/hooks/use-projects";
+import { useProjectsList } from "@/hooks/use-projects";
 import { type SiteVisit, formatVisitTime, useCreateSiteVisit } from "@/hooks/use-site-visits";
 import {
   addSiteVisitToDeviceCalendar,
@@ -9,11 +9,7 @@ import { openCustomerSiteVisitWhatsApp } from "@/lib/siteVisitWhatsApp";
 import { useTheme } from "@/providers/theme-provider";
 import { colors, radii, spacing, typography } from "@/theme";
 import { getIstDateKey } from "@propninja/types/ist";
-import {
-  VISIT_COMPANION_LABELS,
-  type VisitCompanions,
-  visitTimeSlots,
-} from "@propninja/types/site-visit-tracking";
+import DateTimePicker, { type DateTimePickerEvent } from "@react-native-community/datetimepicker";
 import { useMemo, useState } from "react";
 import {
   Alert,
@@ -48,21 +44,12 @@ export function ScheduleVisitSheet({
   const { colors, styles } = useScreenTheme();
 
   const createVisit = useCreateSiteVisit();
-  const projects = useProjectsList();
+  const [projectSearch, setProjectSearch] = useState("");
+  const projects = useProjectsList(projectSearch);
   const [visitDate, setVisitDate] = useState(() => getIstDateKey());
   const [visitTime, setVisitTime] = useState("10:00");
-  const [endTime, setEndTime] = useState("11:00");
-  const [duration, setDuration] = useState("60");
-  const [notes, setNotes] = useState("");
-  const [companions, setCompanions] = useState<VisitCompanions>("just_customer");
-  const [propertyAddress, setPropertyAddress] = useState("");
-  const [meetingLocation, setMeetingLocation] = useState("");
-  const [mapsLink, setMapsLink] = useState("");
-  const [customerEmail, setCustomerEmail] = useState("");
-  const [tower, setTower] = useState("");
+  const [picker, setPicker] = useState<"date" | "time" | null>(null);
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
-  const [selectedUnitId, setSelectedUnitId] = useState<string | null>(null);
-  const units = useProjectUnits(selectedProjectId ?? "", undefined);
   const [confirmedVisit, setConfirmedVisit] = useState<SiteVisit | null>(null);
   const [calendarToast, setCalendarToast] = useState(false);
   const [addingToCalendar, setAddingToCalendar] = useState(false);
@@ -71,17 +58,9 @@ export function ScheduleVisitSheet({
   function resetForm() {
     setVisitDate(getIstDateKey());
     setVisitTime("10:00");
-    setEndTime("11:00");
-    setDuration("60");
-    setNotes("");
-    setCompanions("just_customer");
-    setPropertyAddress("");
-    setMeetingLocation("");
-    setMapsLink("");
-    setCustomerEmail("");
-    setTower("");
+    setPicker(null);
+    setProjectSearch("");
     setSelectedProjectId(null);
-    setSelectedUnitId(null);
     setConfirmedVisit(null);
     setCalendarToast(false);
   }
@@ -91,21 +70,25 @@ export function ScheduleVisitSheet({
     onClose();
   }
 
-  function computeDurationFromTimes(start: string, end: string) {
-    const [sh, sm] = start.split(":").map(Number);
-    const [eh, em] = end.split(":").map(Number);
-    const startMins = (sh ?? 0) * 60 + (sm ?? 0);
-    const endMins = (eh ?? 0) * 60 + (em ?? 0);
-    const diff = endMins - startMins;
-    return diff > 0 ? diff : Number(duration) || 60;
+  function onPickerChange(event: DateTimePickerEvent, selected?: Date) {
+    const mode = picker;
+    setPicker(null);
+    if (event.type === "dismissed" || !selected || !mode) return;
+    if (mode === "date") {
+      setVisitDate(istDateKey(selected));
+      return;
+    }
+    const next = istVisitTime(selected);
+    if (!next) {
+      Alert.alert("Visit time", "Choose a 30-minute slot between 9:00 and 19:00 IST.");
+      return;
+    }
+    setVisitTime(next);
   }
 
   async function handleConfirm() {
-    if (!leadPhone?.trim()) {
-      Alert.alert(
-        "Phone required",
-        "This lead needs a mobile number before scheduling a site visit.",
-      );
+    if (!selectedProjectId) {
+      Alert.alert("Project required", "Select the project for this visit.");
       return;
     }
 
@@ -113,17 +96,8 @@ export function ScheduleVisitSheet({
       const created = await createVisit.mutateAsync({
         leadId,
         projectId: selectedProjectId,
-        unitId: selectedUnitId,
-        tower: tower.trim() || null,
         visitDate,
         visitTime,
-        duration: computeDurationFromTimes(visitTime, endTime),
-        notes: notes.trim() || null,
-        companions,
-        propertyAddress: propertyAddress.trim() || null,
-        meetingLocation: meetingLocation.trim() || null,
-        mapsLink: mapsLink.trim() || null,
-        customerEmail: customerEmail.trim() || null,
       });
       onScheduled?.();
       setConfirmedVisit(created);
@@ -240,18 +214,22 @@ export function ScheduleVisitSheet({
             </>
           ) : (
             <>
-              <Text style={styles.title}>Schedule site visit</Text>
-              {leadName ? <Text style={styles.subtitle}>{leadName}</Text> : null}
+              <Text style={styles.title}>Schedule Site Visit</Text>
 
               <Text style={styles.label}>Project</Text>
+              <TextInput
+                style={styles.input}
+                value={projectSearch}
+                onChangeText={setProjectSearch}
+                placeholder="Search projects"
+                placeholderTextColor={colors.textMuted}
+              />
               {projects.isLoading ? (
                 <Text style={styles.hint}>Loading projects…</Text>
               ) : projects.isError ? (
                 <Text style={styles.hint}>Could not load projects. Try again later.</Text>
               ) : (projects.data ?? []).length === 0 ? (
-                <Text style={styles.hint}>
-                  No active projects. Add a project in the web app first.
-                </Text>
+                <Text style={styles.hint}>No matching projects.</Text>
               ) : (
                 <View style={styles.projectList}>
                   {(projects.data ?? []).map((project) => {
@@ -260,10 +238,7 @@ export function ScheduleVisitSheet({
                       <Pressable
                         key={project.id}
                         style={[styles.projectRow, selected && styles.projectRowSelected]}
-                        onPress={() => {
-                          setSelectedProjectId(project.id);
-                          setSelectedUnitId(null);
-                        }}
+                        onPress={() => setSelectedProjectId(project.id)}
                       >
                         <Text style={[styles.projectName, selected && styles.projectNameSelected]}>
                           {project.name}
@@ -275,142 +250,31 @@ export function ScheduleVisitSheet({
                 </View>
               )}
 
-              {selectedProjectId ? (
-                <>
-                  <Text style={styles.label}>Tower</Text>
-                  <TextInput
-                    style={styles.input}
-                    value={tower}
-                    onChangeText={setTower}
-                    placeholder="Tower A"
-                    placeholderTextColor={colors.textMuted}
-                  />
+              <Text style={styles.label}>Visit Date</Text>
+              <Pressable style={styles.input} onPress={() => setPicker("date")}>
+                <Text style={{ color: colors.text }}>{visitDate}</Text>
+              </Pressable>
 
-                  <Text style={styles.label}>Unit</Text>
-                  {units.isLoading ? (
-                    <Text style={styles.hint}>Loading units…</Text>
-                  ) : (
-                    <View style={styles.projectList}>
-                      {(units.data ?? []).map((unit) => {
-                        const selected = selectedUnitId === unit.id;
-                        return (
-                          <Pressable
-                            key={unit.id}
-                            style={[styles.projectRow, selected && styles.projectRowSelected]}
-                            onPress={() => setSelectedUnitId(unit.id)}
-                          >
-                            <Text
-                              style={[styles.projectName, selected && styles.projectNameSelected]}
-                            >
-                              {unit.unitNumber}
-                            </Text>
-                            {selected ? <Text style={styles.checkmark}>✓</Text> : null}
-                          </Pressable>
-                        );
-                      })}
-                    </View>
-                  )}
-                </>
+              <Text style={styles.label}>Visit Time</Text>
+              <Pressable style={styles.input} onPress={() => setPicker("time")}>
+                <Text style={{ color: colors.text }}>{visitTime} IST</Text>
+              </Pressable>
+              {picker ? (
+                <DateTimePicker
+                  value={pickerValue(picker, visitDate, visitTime)}
+                  mode={picker}
+                  minuteInterval={30}
+                  onChange={onPickerChange}
+                />
               ) : null}
-
-              <Text style={styles.label}>Customer phone</Text>
-              <Text style={styles.hint}>
-                {leadPhone?.trim() || "No phone on lead — required to schedule"}
-              </Text>
-
-              <Text style={styles.label}>Customer email (optional)</Text>
-              <TextInput
-                style={styles.input}
-                value={customerEmail}
-                onChangeText={setCustomerEmail}
-                placeholder="For calendar invite"
-                keyboardType="email-address"
-                autoCapitalize="none"
-                placeholderTextColor={colors.textMuted}
-              />
-
-              <Text style={styles.label}>Date (YYYY-MM-DD)</Text>
-              <TextInput
-                style={styles.input}
-                value={visitDate}
-                onChangeText={setVisitDate}
-                placeholderTextColor={colors.textMuted}
-              />
-
-              <Text style={styles.label}>Time slot (IST)</Text>
-              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
-                {visitTimeSlots().map((slot) => (
-                  <Pressable key={slot} onPress={() => setVisitTime(slot)}>
-                    <Text style={{ color: visitTime === slot ? colors.primary : colors.text }}>
-                      {slot}
-                    </Text>
-                  </Pressable>
-                ))}
-              </View>
-              <Text style={styles.label}>Companions</Text>
-              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-                {(Object.keys(VISIT_COMPANION_LABELS) as VisitCompanions[]).map((key) => (
-                  <Pressable key={key} onPress={() => setCompanions(key)}>
-                    <Text style={{ color: companions === key ? colors.primary : colors.text }}>
-                      {VISIT_COMPANION_LABELS[key]}
-                    </Text>
-                  </Pressable>
-                ))}
-              </View>
-
-              <Text style={styles.label}>End time (HH:MM)</Text>
-              <TextInput
-                style={styles.input}
-                value={endTime}
-                onChangeText={setEndTime}
-                placeholder="11:00"
-                placeholderTextColor={colors.textMuted}
-              />
-
-              <Text style={styles.label}>Meeting location</Text>
-              <TextInput
-                style={styles.input}
-                value={meetingLocation}
-                onChangeText={setMeetingLocation}
-                placeholder="Sales office, model flat, etc."
-                placeholderTextColor={colors.textMuted}
-              />
-
-              <Text style={styles.label}>Google Maps link</Text>
-              <TextInput
-                style={styles.input}
-                value={mapsLink}
-                onChangeText={setMapsLink}
-                placeholder="https://maps.google.com/..."
-                autoCapitalize="none"
-                placeholderTextColor={colors.textMuted}
-              />
-
-              <Text style={styles.label}>Property address</Text>
-              <TextInput
-                style={styles.input}
-                value={propertyAddress}
-                onChangeText={setPropertyAddress}
-                placeholder="Site / project address"
-                placeholderTextColor={colors.textMuted}
-              />
-
-              <Text style={styles.label}>Notes</Text>
-              <TextInput
-                style={[styles.input, styles.notes]}
-                value={notes}
-                onChangeText={setNotes}
-                multiline
-                placeholderTextColor={colors.textMuted}
-              />
 
               <Pressable
                 style={[styles.primaryBtn, createVisit.isPending && styles.disabled]}
                 onPress={() => void handleConfirm()}
-                disabled={createVisit.isPending}
+                disabled={createVisit.isPending || !selectedProjectId}
               >
                 <Text style={styles.primaryBtnText}>
-                  {createVisit.isPending ? "Scheduling…" : "Confirm"}
+                  {createVisit.isPending ? "Scheduling…" : "Schedule Site Visit"}
                 </Text>
               </Pressable>
               <Pressable onPress={handleClose}>
@@ -422,6 +286,36 @@ export function ScheduleVisitSheet({
       </KeyboardAvoidingView>
     </Modal>
   );
+}
+
+function istDateKey(date: Date): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(date);
+}
+
+function istVisitTime(date: Date): string | null {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Kolkata",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(date);
+  const hour = Number(parts.find((part) => part.type === "hour")?.value ?? "0");
+  const minute = Number(parts.find((part) => part.type === "minute")?.value ?? "0");
+  const snapped = minute < 30 ? 0 : 30;
+  if (hour < 9 || hour > 19 || (hour === 19 && snapped > 0)) return null;
+  return `${String(hour).padStart(2, "0")}:${String(snapped).padStart(2, "0")}`;
+}
+
+function pickerValue(mode: "date" | "time", visitDate: string, visitTime: string): Date {
+  const [year, month, day] = visitDate.split("-").map(Number);
+  const [hour, minute] = visitTime.split(":").map(Number);
+  if (mode === "date") return new Date(year ?? 2026, (month ?? 1) - 1, day ?? 1, 12, 0, 0);
+  return new Date(year ?? 2026, (month ?? 1) - 1, day ?? 1, hour ?? 10, minute ?? 0, 0);
 }
 
 function createStyles(colors: { [key: string]: string }) {

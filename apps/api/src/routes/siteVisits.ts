@@ -56,7 +56,7 @@ const visitTimeSchema = z
   .string()
   .regex(/^\d{2}:\d{2}(:\d{2})?$/, "Time must be HH:MM or HH:MM:SS");
 
-const createSiteVisitSchema = z.object({
+export const createSiteVisitSchema = z.object({
   leadId: z.string().uuid(),
   projectId: z.string().uuid().nullable().optional(),
   unitId: z.string().uuid().nullable().optional(),
