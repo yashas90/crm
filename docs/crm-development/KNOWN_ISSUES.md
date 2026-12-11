@@ -20,6 +20,7 @@ Synced with Phase 0.1 errata. Prefer this list for active engineering; full risk
 | KI-11 | Unsigned portal/webhook ingest in local dev without secret | Low | Deferred; signature verification preserved when secrets configured |
 | KI-12 | Refresh endpoint has no dedicated rate limit | Medium | Existing gap. Do not invent a threshold. Production release blocker |
 | KI-13 | Qualified-lead exception reason has no durable column | Isolated only | Migration 0073 stores the reason on `propninja_phase3a_test`. Phase 3B local acceptance does not change production. Do not store the reason in notes |
+| KI-14 | Secondary finance, settings, and admin page bodies still use the previous layout inside the new shell | Low | Deferred for the 11 Dec 2026 release. Pages stay functional. Do not treat this as a workflow defect. Primary workspaces are the command centre, sales day, lead inbox, customer record, pipeline, visits, and bookings |
 
 ## Closed / superseded
 
