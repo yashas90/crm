@@ -7,13 +7,15 @@ import { useTheme } from "@/components/providers/theme-provider";
 import { Badge } from "@/components/ui/badge";
 import { type SessionUser, fetchCurrentUser, getSession, logoutSession } from "@/lib/auth";
 import { cn } from "@propninja/ui/lib/utils";
-import { ChevronRight, Home, LogOut, Menu, Moon, Settings, Sun, User } from "lucide-react";
+import { ChevronRight, Home, LogOut, Menu, Moon, Rows3, Settings, Sun, User } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
 const PAGE_TITLES: Record<string, string> = {
   "/": "Overview",
+  "/workspace": "My day",
+  "/command-centre": "Command centre",
   "/leaderboard": "Leaderboard",
   "/whatsapp": "WhatsApp",
   "/whatsapp/inbox": "WhatsApp Inbox",
@@ -198,13 +200,25 @@ export function Topbar({ onMenuClick }: { onMenuClick?: () => void }) {
   const pathname = usePathname();
   const { theme, toggleTheme } = useTheme();
   const [user, setUser] = useState<SessionUser | null>(null);
+  const [compact, setCompact] = useState(false);
 
   useEffect(() => {
     setUser(getSession());
     void fetchCurrentUser().then((fresh) => {
       if (fresh) setUser(fresh);
     });
+    const stored = window.localStorage.getItem("propninja.density");
+    const next = stored === "compact";
+    setCompact(next);
+    document.documentElement.dataset.density = next ? "compact" : "comfortable";
   }, []);
+
+  function toggleDensity() {
+    const next = !compact;
+    setCompact(next);
+    document.documentElement.dataset.density = next ? "compact" : "comfortable";
+    window.localStorage.setItem("propninja.density", next ? "compact" : "comfortable");
+  }
 
   function handleSignOut() {
     void logoutSession().finally(() => {
@@ -241,6 +255,16 @@ export function Topbar({ onMenuClick }: { onMenuClick?: () => void }) {
           PropNinja
         </Badge>
 
+        <button
+          type="button"
+          onClick={toggleDensity}
+          className="hidden h-8 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 text-xs font-medium text-slate-500 shadow-sm md:flex dark:border-white/10 dark:bg-white/5 dark:text-slate-300"
+          aria-pressed={compact}
+          aria-label={compact ? "Use comfortable table density" : "Use compact table density"}
+        >
+          <Rows3 className="h-3.5 w-3.5" />
+          {compact ? "Compact" : "Comfortable"}
+        </button>
         <button
           type="button"
           onClick={toggleTheme}

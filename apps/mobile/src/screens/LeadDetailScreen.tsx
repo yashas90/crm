@@ -59,10 +59,11 @@ import { statusStyle } from "@/theme/status";
 import { Ionicons } from "@expo/vector-icons";
 import { OUTCOME_LABELS, type VisitOutcome } from "@propninja/types/site-visit-tracking";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  Modal,
   PanResponder,
   Pressable,
   ScrollView,
@@ -98,6 +99,8 @@ export function LeadDetailScreen({ route, navigation }: Props) {
     canSwipe,
   } = useLeadBrowser(route, navigation);
   const [isExitingLead, setIsExitingLead] = useState(false);
+  const scrollRef = useRef<ScrollView>(null);
+  const followUpY = useRef(0);
   const { data: lead, isLoading, isError, refetch } = useLead(leadId, { enabled: !isExitingLead });
   const { data: tcfData } = useTcfForLead(leadId);
   const upsertTcf = useUpsertTcfConsent(leadId);
@@ -125,6 +128,7 @@ export function LeadDetailScreen({ route, navigation }: Props) {
   const [scheduleVisitVisible, setScheduleVisitVisible] = useState(false);
   const [selectedVisit, setSelectedVisit] = useState<SiteVisit | null>(null);
   const [followUpAt, setFollowUpAt] = useState<string | null>(null);
+  const [followUpSheet, setFollowUpSheet] = useState(false);
   const [exceptionReason, setExceptionReason] = useState("");
   const [exceptionReload, setExceptionReload] = useState(0);
   const [exceptionHours, setExceptionHours] = useState("48");
@@ -418,6 +422,7 @@ export function LeadDetailScreen({ route, navigation }: Props) {
     <>
       <View style={styles.container} {...panResponder.panHandlers}>
         <ScrollView
+          ref={scrollRef}
           style={styles.scroll}
           contentContainerStyle={[
             styles.content,
@@ -587,7 +592,12 @@ export function LeadDetailScreen({ route, navigation }: Props) {
             </Pressable>
           ) : null}
 
-          <View style={styles.followUpCard}>
+          <View
+            style={styles.followUpCard}
+            onLayout={(event) => {
+              followUpY.current = event.nativeEvent.layout.y;
+            }}
+          >
             <Text style={styles.followUpTitle}>Schedule follow-up</Text>
             <Text style={styles.followUpHint}>
               Qualified and negotiation leads need a future follow-up, an upcoming visit, or an
@@ -871,11 +881,88 @@ export function LeadDetailScreen({ route, navigation }: Props) {
             />
           ) : null}
         </ScrollView>
-        <View style={[styles.bottomActions, { paddingBottom: Math.max(insets.bottom, 8) }]}>
-          <Pressable style={styles.bottomCall} onPress={() => void dialWithConsentCheck("primary")}>
+        <View
+          style={[
+            styles.bottomActions,
+            { paddingBottom: Math.max(insets.bottom, 8), flexDirection: "row", gap: 8 },
+          ]}
+        >
+          <Pressable
+            style={[styles.bottomCall, { flex: 1 }]}
+            onPress={() => void dialWithConsentCheck("primary")}
+          >
             <Text style={styles.bottomCallText}>Call</Text>
           </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Follow-up"
+            style={[styles.bottomFollow, { flex: 1 }]}
+            onPress={() => setFollowUpSheet(true)}
+          >
+            <Text style={styles.bottomFollowText}>Follow-up</Text>
+          </Pressable>
         </View>
+        <Modal
+          visible={followUpSheet}
+          animationType="slide"
+          transparent
+          onRequestClose={() => setFollowUpSheet(false)}
+        >
+          <Pressable
+            accessibilityLabel="Close follow-up"
+            onPress={() => setFollowUpSheet(false)}
+            style={{ flex: 1, justifyContent: "flex-end", backgroundColor: "rgba(28,36,48,0.45)" }}
+          >
+            <Pressable
+              onPress={(event) => event.stopPropagation()}
+              style={{
+                backgroundColor: colors.card,
+                borderTopLeftRadius: 20,
+                borderTopRightRadius: 20,
+                padding: 16,
+                paddingBottom: Math.max(insets.bottom, 16),
+              }}
+            >
+              <Text style={styles.followUpTitle}>
+                Follow-up for {lead.firstName} {lead.lastName}
+              </Text>
+              <Text style={styles.followUpHint}>
+                This uses the same follow-up schedule as this lead. Qualified and negotiation leads
+                still need a future follow-up, an upcoming visit, or an exception.
+              </Text>
+              <FollowUpQuickPicker
+                value={followUpAt ?? lead.nextFollowupAt}
+                onChange={(iso) => {
+                  setFollowUpAt(iso);
+                  if (!iso) {
+                    updateLead.mutate(
+                      { leadId, payload: { nextFollowupAt: null } },
+                      {
+                        onError: (err) =>
+                          Alert.alert(
+                            "Error",
+                            err instanceof Error ? err.message : "Failed to clear follow-up.",
+                          ),
+                      },
+                    );
+                    return;
+                  }
+                  updateFollowUp.mutate(
+                    { nextFollowupAt: iso },
+                    {
+                      onSuccess: () => setFollowUpSheet(false),
+                      onError: (err) =>
+                        Alert.alert(
+                          "Error",
+                          err instanceof Error ? err.message : "Failed to update follow-up.",
+                        ),
+                    },
+                  );
+                }}
+              />
+            </Pressable>
+          </Pressable>
+        </Modal>
         {canSwipe ? (
           <View style={[styles.swipeHint, { bottom: 12 + insets.bottom }]}>
             <Ionicons name="arrow-back" size={14} color={colors.textMuted} />
@@ -1162,6 +1249,16 @@ function createStyles(colors: { [key: string]: string }) {
       justifyContent: "center",
     },
     bottomCallText: { color: "#fff", fontWeight: "700", fontSize: 16 },
+    bottomFollow: {
+      minHeight: 48,
+      borderRadius: 12,
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.background,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    bottomFollowText: { color: colors.text, fontWeight: "700", fontSize: 16 },
     scroll: { flex: 1 },
     content: { padding: spacing.md },
     center: {

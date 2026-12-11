@@ -58,6 +58,8 @@ type LeadsTableProps = {
   highlightQuery?: string;
   showSlaColumn?: boolean;
   slaInactiveDays?: number;
+  focusedId?: string | null;
+  onFocusLead?: (leadId: string) => void;
 };
 
 type ActionIconButtonProps = {
@@ -128,6 +130,8 @@ type LeadsTableRowProps = {
   highlightQuery?: string;
   showSlaColumn?: boolean;
   slaInactiveDays?: number;
+  focused?: boolean;
+  onFocus?: (leadId: string) => void;
 };
 
 const LeadsTableRow = memo(function LeadsTableRow({
@@ -142,6 +146,8 @@ const LeadsTableRow = memo(function LeadsTableRow({
   highlightQuery,
   showSlaColumn,
   slaInactiveDays,
+  focused,
+  onFocus,
 }: LeadsTableRowProps) {
   const status = getLeadStatusDisplay(lead);
   const fullName = `${lead.firstName} ${lead.lastName}`.trim();
@@ -153,8 +159,9 @@ const LeadsTableRow = memo(function LeadsTableRow({
         LEADS_TABLE_ROW_STRIPING,
         LEADS_TABLE_ROW_HOVER,
         isSelected && "bg-[#204060]/10 dark:bg-primary/20",
+        focused && "outline outline-2 outline-primary",
       )}
-      onClick={() => onView(lead.id)}
+      onClick={() => (onFocus ? onFocus(lead.id) : onView(lead.id))}
     >
       <TableCell onClick={(event) => event.stopPropagation()}>
         <input
@@ -352,6 +359,8 @@ export const LeadsTable = memo(function LeadsTable({
   highlightQuery,
   showSlaColumn = false,
   slaInactiveDays,
+  focusedId,
+  onFocusLead,
 }: LeadsTableProps) {
   const router = useRouter();
   const [internalSelected, setInternalSelected] = useState<string[]>([]);
@@ -441,6 +450,8 @@ export const LeadsTable = memo(function LeadsTable({
                     highlightQuery={highlightQuery}
                     showSlaColumn={showSlaColumn}
                     slaInactiveDays={slaInactiveDays}
+                    focused={focusedId === lead.id}
+                    onFocus={onFocusLead}
                   />
                 ))
               )}

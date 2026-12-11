@@ -76,7 +76,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
           <Topbar onMenuClick={() => setSidebarOpen(true)} />
           <StaleDataBanner />
           <main className="min-w-0 overflow-x-auto p-4 md:p-6 lg:p-8">
-            <div className="mx-auto min-w-0 max-w-7xl">
+            <div className="mx-auto min-w-0 max-w-[1600px]">
               <QueryErrorResetBoundary>
                 {({ reset }) => (
                   <ErrorBoundary onReset={reset} FallbackComponent={DashboardErrorFallback}>

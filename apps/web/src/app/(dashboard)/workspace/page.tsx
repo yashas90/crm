@@ -163,15 +163,15 @@ function Kpi({ label, value, hint }: { label: string; value: string | number; hi
 }
 
 function TargetRow({ label, metric }: { label: string; metric: Progress }) {
+  const actual = metric.actualState === "unavailable" ? "Unavailable" : (metric.actual ?? "—");
+  const target = metric.configured ? metric.target : "Not set";
+  const achievement = metric.percent == null ? "—" : `${metric.percent}%`;
   return (
-    <div className="grid grid-cols-5 gap-2 border-b py-2 text-sm last:border-0">
-      <span>{label}</span>
-      <span className="tabular-nums">{metric.configured ? metric.target : "Not set"}</span>
-      <span className="tabular-nums">
-        {metric.actualState === "unavailable" ? "Unavailable" : (metric.actual ?? "—")}
-      </span>
-      <span className="tabular-nums">{metric.remaining ?? "—"}</span>
-      <span className="tabular-nums">{metric.percent == null ? "—" : `${metric.percent}%`}</span>
+    <div className="border-b py-2 text-sm last:border-0">
+      <div className="font-medium">{label}</div>
+      <div className="text-xs text-muted-foreground">
+        Set {target} · Actual {actual} · Left {metric.remaining ?? "—"} · {achievement}
+      </div>
     </div>
   );
 }
@@ -248,12 +248,13 @@ export default function SalesWorkspacePage() {
       ) : null}
 
       {data ? (
-        <>
+        <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_300px]">
           <PagePanel
+            className="xl:col-start-2 xl:row-start-2"
             title="Today"
             description="Counts returned for this workspace. Property sale value is the won estimate, separate from recognized revenue in targets."
           >
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="grid grid-cols-2 gap-3">
               <Kpi label="Assigned today" value={data.kpis.assignedToday} />
               <Kpi label="Active leads" value={data.kpis.activeLeads} />
               <Kpi label="New leads" value={data.kpis.newLeads} />
@@ -346,53 +347,51 @@ export default function SalesWorkspacePage() {
             </form>
           </PagePanel>
 
-          <PagePanel title="Priority queue" description="Leads that need the next action.">
+          <PagePanel
+            className="xl:col-start-1 xl:row-start-1"
+            title="Priority queue"
+            description="Leads that need the next action."
+          >
             {data.queue.items.length === 0 ? (
               <p className="text-sm text-muted-foreground">
                 Nothing in this queue needs attention.
               </p>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[720px] text-left text-sm">
-                  <thead className="text-xs text-muted-foreground">
-                    <tr>
-                      <th className="py-2 pr-3 font-medium">Lead</th>
-                      <th className="py-2 pr-3 font-medium">Why</th>
-                      <th className="py-2 pr-3 font-medium">Status</th>
-                      <th className="py-2 pr-3 font-medium">Next</th>
-                      <th className="py-2 font-medium">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {data.queue.items.map((item) => (
-                      <tr key={item.leadId} className="border-t">
-                        <td className="py-2 pr-3">
-                          <div className="font-medium">{item.name}</div>
-                          <div className="text-xs text-muted-foreground">
-                            {item.leadCode || "No code"}
-                            {item.projectName ? ` · ${item.projectName}` : ""}
-                            {item.bhk ? ` · ${item.bhk}` : ""}
-                          </div>
-                        </td>
-                        <td className="py-2 pr-3">{item.reasonLabel}</td>
-                        <td className="py-2 pr-3">{item.status}</td>
-                        <td className="py-2 pr-3">{when(item.nextFollowupAt)}</td>
-                        <td className="py-2">
-                          <div className="flex flex-wrap gap-2">
-                            {item.phone ? (
-                              <a className="underline" href={`tel:${item.phone}`}>
-                                Call
-                              </a>
-                            ) : null}
-                            <Link className="underline" href={`/leads/${item.leadId}`}>
-                              Open
-                            </Link>
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+              <div className="space-y-2">
+                {data.queue.items.map((item, index) => (
+                  <div
+                    key={item.leadId}
+                    className={
+                      index === 0
+                        ? "rounded-lg border border-border bg-muted/40 p-3"
+                        : "flex flex-wrap items-center justify-between gap-2 border-b border-border py-2"
+                    }
+                  >
+                    <div>
+                      {index === 0 ? (
+                        <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                          Next
+                        </p>
+                      ) : null}
+                      <p className="font-medium">{item.name}</p>
+                      <p className="text-xs text-muted-foreground">
+                        {item.reasonLabel} · {item.status}
+                        {item.projectName ? ` · ${item.projectName}` : ""}
+                        {` · ${when(item.nextFollowupAt)}`}
+                      </p>
+                    </div>
+                    <div className="flex gap-3 text-sm">
+                      {item.phone ? (
+                        <a className="underline" href={`tel:${item.phone}`}>
+                          Call
+                        </a>
+                      ) : null}
+                      <Link className="underline" href={`/leads/${item.leadId}`}>
+                        Open
+                      </Link>
+                    </div>
+                  </div>
+                ))}
               </div>
             )}
             <div className="flex items-center justify-between text-sm">
@@ -482,16 +481,10 @@ export default function SalesWorkspacePage() {
           </div>
 
           <PagePanel
+            className="xl:col-start-2 xl:row-start-1"
             title="Targets"
             description="Recognized revenue uses collected closure share. It is not property sale value."
           >
-            <div className="grid grid-cols-2 gap-2 text-xs text-muted-foreground md:grid-cols-5">
-              <span>Target</span>
-              <span>Set</span>
-              <span>Actual</span>
-              <span>Remaining</span>
-              <span>Achievement</span>
-            </div>
             <TargetRow label="Daily attempts" metric={data.targets.dailyCalls} />
             <TargetRow label="Talk seconds" metric={data.targets.dailyTalkSeconds} />
             <TargetRow label="Follow-ups" metric={data.targets.dailyFollowUps} />
@@ -602,7 +595,7 @@ export default function SalesWorkspacePage() {
               </div>
             </PagePanel>
           ) : null}
-        </>
+        </div>
       ) : null}
     </div>
   );

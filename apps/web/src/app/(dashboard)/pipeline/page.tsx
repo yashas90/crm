@@ -11,6 +11,7 @@ import { cn } from "@propninja/ui/lib/utils";
 import { useQueryClient } from "@tanstack/react-query";
 import { CalendarClock, Flame, Phone, Settings2, Snowflake, Sun, User } from "lucide-react";
 import Link from "next/link";
+import { useState } from "react";
 
 const TEMP_ICONS: Record<string, { icon: typeof Flame; className: string }> = {
   hot: { icon: Flame, className: "text-rose-500" },
@@ -22,21 +23,34 @@ function LeadCard({
   lead,
   stages,
   onStatusChange,
+  selected,
+  onSelect,
 }: {
   lead: LeadRow;
   stages: PipelineStageView[];
   onStatusChange: (id: string, status: string) => void;
+  selected: boolean;
+  onSelect: (id: string) => void;
 }) {
   const isOverdue = lead.nextFollowupAt ? new Date(lead.nextFollowupAt) < new Date() : false;
 
   return (
-    <div className="group rounded-xl border border-slate-200 bg-white p-3 shadow-sm transition-all hover:-translate-y-px hover:shadow-md dark:border-white/10 dark:bg-white/5">
+    <div
+      className={cn(
+        "group rounded-xl border bg-white p-3 shadow-sm transition-all hover:-translate-y-px hover:shadow-md dark:bg-white/5",
+        selected ? "border-primary" : "border-slate-200 dark:border-white/10",
+      )}
+    >
       <div className="flex items-start justify-between gap-2">
-        <Link
-          href={`/leads/${lead.id}`}
-          className="min-w-0 font-medium text-sm hover:text-primary hover:underline underline-offset-2 truncate"
+        <button
+          type="button"
+          className="min-w-0 truncate text-left text-sm font-medium hover:text-primary hover:underline"
+          onClick={() => onSelect(lead.id)}
         >
           {lead.firstName} {lead.lastName}
+        </button>
+        <Link href={`/leads/${lead.id}`} className="shrink-0 text-xs underline">
+          Open
         </Link>
         {lead.temperature && TEMP_ICONS[lead.temperature]
           ? (() => {
@@ -107,12 +121,16 @@ function KanbanColumn({
   total,
   stages,
   onStatusChange,
+  selectedId,
+  onSelect,
 }: {
   stage: PipelineStageView;
   leads: LeadRow[];
   total: number;
   stages: PipelineStageView[];
   onStatusChange: (id: string, status: string) => void;
+  selectedId: string | null;
+  onSelect: (id: string) => void;
 }) {
   const totalValue = leads.reduce(
     (sum, l) => sum + (l.estimatedValue ? Number(l.estimatedValue) : 0),
@@ -138,7 +156,14 @@ function KanbanColumn({
         style={{ maxHeight: "calc(100vh - 260px)" }}
       >
         {leads.map((lead) => (
-          <LeadCard key={lead.id} lead={lead} stages={stages} onStatusChange={onStatusChange} />
+          <LeadCard
+            key={lead.id}
+            lead={lead}
+            stages={stages}
+            onStatusChange={onStatusChange}
+            selected={selectedId === lead.id}
+            onSelect={onSelect}
+          />
         ))}
         {leads.length === 0 ? (
           <div className="rounded-xl border border-dashed border-border/40 py-8 text-center text-xs text-muted-foreground">
@@ -173,6 +198,8 @@ export default function PipelinePage() {
   );
 
   const isLoading = stagesLoading || leadsLoading;
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const selected = leads.find((lead) => lead.id === selectedId) ?? null;
 
   return (
     <div className="space-y-6">
@@ -193,17 +220,58 @@ export default function PipelinePage() {
         {isLoading ? (
           <p className="text-muted-foreground">Loading pipeline...</p>
         ) : (
-          <div className="flex gap-3 overflow-x-auto pb-1">
-            {stages.map((stage) => (
-              <KanbanColumn
-                key={stage.key}
-                stage={stage}
-                stages={stages}
-                leads={byStage[stage.key] ?? []}
-                total={byStage[stage.key]?.length ?? 0}
-                onStatusChange={handleStatusChange}
-              />
-            ))}
+          <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_280px]">
+            <div className="flex gap-3 overflow-x-auto pb-1">
+              {stages.map((stage) => (
+                <KanbanColumn
+                  key={stage.key}
+                  stage={stage}
+                  stages={stages}
+                  leads={byStage[stage.key] ?? []}
+                  total={byStage[stage.key]?.length ?? 0}
+                  onStatusChange={handleStatusChange}
+                  selectedId={selectedId}
+                  onSelect={setSelectedId}
+                />
+              ))}
+            </div>
+            <aside aria-label="Selected lead" className="space-y-2 text-sm">
+              {selected ? (
+                <>
+                  <h3 className="text-base font-semibold">
+                    {selected.firstName} {selected.lastName}
+                  </h3>
+                  <p>
+                    {selected.leadStatus}
+                    {selected.assignedUser?.name ? ` · ${selected.assignedUser.name}` : ""}
+                  </p>
+                  <p>
+                    Estimate{" "}
+                    {selected.estimatedValue ? formatINR(Number(selected.estimatedValue)) : "—"}
+                  </p>
+                  <p>
+                    Next follow-up{" "}
+                    {selected.nextFollowupAt
+                      ? new Date(selected.nextFollowupAt).toLocaleString("en-IN")
+                      : "None"}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    Stage changes still use the existing status action on the card. Booking value
+                    here is the lead estimate, not a new booking record.
+                  </p>
+                  <Link className="underline" href={`/leads/${selected.id}`}>
+                    Open customer
+                  </Link>
+                  <Link className="block underline" href="/bookings">
+                    Bookings
+                  </Link>
+                </>
+              ) : (
+                <p className="text-muted-foreground">
+                  Select a card to see the estimate and next follow-up.
+                </p>
+              )}
+            </aside>
           </div>
         )}
       </PagePanel>

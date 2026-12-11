@@ -13,3 +13,23 @@ export function isPrimaryTab(routeName: string, callsRoute: string): boolean {
     routeName === callsRoute
   );
 }
+
+export function moreSection(routeName: string): "Work" | "Performance" | "Account" {
+  if (
+    routeName === "PipelineTab" ||
+    routeName === "TasksTab" ||
+    routeName === "TodayTab" ||
+    routeName === "MyLeadsTab" ||
+    routeName === "DialPadTab"
+  ) {
+    return "Work";
+  }
+  if (
+    routeName === "LeaderboardTab" ||
+    routeName === "TeamTab" ||
+    routeName === "NotificationsTab"
+  ) {
+    return "Performance";
+  }
+  return "Account";
+}

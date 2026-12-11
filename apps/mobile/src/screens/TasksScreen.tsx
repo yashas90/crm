@@ -69,6 +69,30 @@ export function TasksScreen({ navigation }: Props) {
 
   const tasks = data?.items ?? [];
   const openCount = data?.total ?? tasks.length;
+  const [bucket, setBucket] = useState<"overdue" | "today" | "later">("overdue");
+  const grouped = useMemo(() => {
+    const groups = { overdue: [] as Task[], today: [] as Task[], later: [] as Task[] };
+    const start = new Date();
+    start.setHours(0, 0, 0, 0);
+    const end = new Date(start);
+    end.setDate(end.getDate() + 1);
+    for (const task of tasks) {
+      if (isTaskOverdue(task)) {
+        groups.overdue.push(task);
+        continue;
+      }
+      if (!task.dueAt) {
+        groups.later.push(task);
+        continue;
+      }
+      const due = new Date(task.dueAt);
+      if (due >= start && due < end) groups.today.push(task);
+      else if (due < start) groups.overdue.push(task);
+      else groups.later.push(task);
+    }
+    return groups;
+  }, [tasks]);
+  const visible = grouped[bucket];
 
   if (isLoading && !data) {
     return (
@@ -98,7 +122,34 @@ export function TasksScreen({ navigation }: Props) {
         <Text style={styles.headerTitle} testID="tasks-screen-title">
           My tasks
         </Text>
-        <Text style={styles.headerSubtitle}>{openCount} open · sorted by due date</Text>
+        <Text style={styles.headerSubtitle}>{openCount} open · overdue, today, later</Text>
+      </View>
+      <View style={{ flexDirection: "row", gap: 8, paddingHorizontal: 16, paddingBottom: 8 }}>
+        {(
+          [
+            ["overdue", "Overdue"],
+            ["today", "Today"],
+            ["later", "Later"],
+          ] as const
+        ).map(([key, label]) => (
+          <Pressable
+            key={key}
+            accessibilityRole="button"
+            accessibilityState={{ selected: bucket === key }}
+            onPress={() => setBucket(key)}
+            style={{
+              minHeight: 44,
+              justifyContent: "center",
+              borderRadius: 999,
+              paddingHorizontal: 14,
+              backgroundColor: bucket === key ? colors.primary : colors.card,
+            }}
+          >
+            <Text style={{ color: bucket === key ? "#fff" : colors.text, fontWeight: "700" }}>
+              {label} {grouped[key].length}
+            </Text>
+          </Pressable>
+        ))}
       </View>
 
       {tasks.length === 0 ? (
@@ -109,8 +160,9 @@ export function TasksScreen({ navigation }: Props) {
         </View>
       ) : (
         <FlatList
-          data={tasks}
+          data={visible}
           keyExtractor={(item) => item.id}
+          ListEmptyComponent={<Text style={styles.emptyText}>Nothing in this group.</Text>}
           {...FLAT_LIST_PERF}
           renderItem={({ item }) => (
             <TaskListRow task={item} onPress={() => setSelectedTaskId(item.id)} />

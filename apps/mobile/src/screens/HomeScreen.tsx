@@ -242,6 +242,24 @@ export function HomeScreen({ navigation }: Props) {
           <Text style={styles.offline}>Showing data from {minutes} minutes ago — offline</Text>
         ) : null}
 
+        {workspace.data?.queue.items[0] ? (
+          <Card>
+            <Text style={styles.kicker}>Next</Text>
+            <Text style={styles.metric}>{workspace.data.queue.items[0].name}</Text>
+            <Text style={styles.body}>
+              {workspace.data.queue.items[0].reasonLabel} · {workspace.data.queue.items[0].status}
+            </Text>
+            {workspace.data.queue.items[0].phone ? (
+              <Pressable
+                style={styles.callBtn}
+                onPress={() => void dialPhoneNumber(workspace.data!.queue.items[0].phone!)}
+              >
+                <Text style={styles.actionText}>Call</Text>
+              </Pressable>
+            ) : null}
+          </Card>
+        ) : null}
+
         {loading ? (
           <BlockSkeleton />
         ) : (

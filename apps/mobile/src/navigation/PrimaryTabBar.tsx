@@ -1,4 +1,4 @@
-import { isPrimaryTab, resolveCallsRoute } from "@/navigation/primaryTabs";
+import { isPrimaryTab, moreSection, resolveCallsRoute } from "@/navigation/primaryTabs";
 import { useTheme } from "@/providers/theme-provider";
 import { Ionicons } from "@expo/vector-icons";
 import {
@@ -13,9 +13,9 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 const ICON_SIZE = 24;
 const PRIMARY_META: Record<string, { label: string; icon: keyof typeof Ionicons.glyphMap }> = {
   HomeTab: { label: "Home", icon: "home-outline" },
-  LeadsTab: { label: "Leads", icon: "people-outline" },
-  CallingTab: { label: "Calls", icon: "call-outline" },
-  DialPadTab: { label: "Calls", icon: "call-outline" },
+  LeadsTab: { label: "Inbox", icon: "people-outline" },
+  CallingTab: { label: "Call", icon: "call-outline" },
+  DialPadTab: { label: "Call", icon: "call-outline" },
   VisitsTab: { label: "Visits", icon: "location-outline" },
 };
 
@@ -163,31 +163,50 @@ export function PrimaryTabBar({ state, descriptors, navigation }: BottomTabBarPr
             <Text style={{ fontSize: 18, fontWeight: "700", color: colors.text, marginBottom: 8 }}>
               More
             </Text>
-            {moreRoutes.map((route) => {
-              const options = descriptors[route.key]?.options;
-              const label =
-                typeof options?.tabBarLabel === "string"
-                  ? options.tabBarLabel
-                  : (options?.title ?? route.name);
-              const focused = route.name === focusedName;
+            {(["Work", "Performance", "Account"] as const).map((section) => {
+              const routes = moreRoutes.filter((route) => moreSection(route.name) === section);
+              if (routes.length === 0) return null;
               return (
-                <Pressable
-                  key={route.key}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: focused }}
-                  onPress={() => openRoute(route.name)}
-                  style={{
-                    minHeight: 52,
-                    justifyContent: "center",
-                    borderRadius: 12,
-                    paddingHorizontal: 12,
-                    backgroundColor: focused ? colors.cardElevated : "transparent",
-                  }}
-                >
-                  <Text style={{ fontSize: 16, fontWeight: "600", color: colors.text }}>
-                    {label}
+                <View key={section}>
+                  <Text
+                    style={{
+                      marginTop: 8,
+                      marginBottom: 4,
+                      fontSize: 12,
+                      fontWeight: "700",
+                      color: colors.textMuted,
+                    }}
+                  >
+                    {section}
                   </Text>
-                </Pressable>
+                  {routes.map((route) => {
+                    const options = descriptors[route.key]?.options;
+                    const label =
+                      typeof options?.tabBarLabel === "string"
+                        ? options.tabBarLabel
+                        : (options?.title ?? route.name);
+                    const focused = route.name === focusedName;
+                    return (
+                      <Pressable
+                        key={route.key}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected: focused }}
+                        onPress={() => openRoute(route.name)}
+                        style={{
+                          minHeight: 52,
+                          justifyContent: "center",
+                          borderRadius: 12,
+                          paddingHorizontal: 12,
+                          backgroundColor: focused ? colors.cardElevated : "transparent",
+                        }}
+                      >
+                        <Text style={{ fontSize: 16, fontWeight: "600", color: colors.text }}>
+                          {label}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
               );
             })}
           </Pressable>

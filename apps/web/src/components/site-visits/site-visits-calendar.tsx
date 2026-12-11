@@ -384,73 +384,104 @@ export function SiteVisitsCalendar({ agentId, initialDate }: SiteVisitsCalendarP
 
       <PagePanel
         title="Calendar"
-        description="Month, week, or day. Drag a scheduled visit to move it."
+        description="Month, week, or day. The list is the day you are viewing. Drag a scheduled visit to move it."
       >
-        <div className="min-h-[640px] [&_.rbc-event]:text-white [&_.rbc-event]:text-xs">
-          {calendarQuery.isLoading ? (
-            <p className="p-6 text-sm text-muted-foreground">Loading calendar…</p>
-          ) : showCalendarError ? (
-            <div className="flex flex-col items-center justify-center gap-3 p-10 text-center">
-              <AlertCircle className="h-8 w-8 text-destructive" aria-hidden />
-              <p className="text-sm text-muted-foreground">
-                Could not load site visits for this period.
-              </p>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => void calendarQuery.refetch()}
-              >
-                Retry
-              </Button>
-            </div>
-          ) : (
-            <DragDropCalendar
-              localizer={localizer}
-              culture="en-IN"
-              events={events}
-              view={view}
-              onView={setView}
-              date={currentDate}
-              onNavigate={setCurrentDate}
-              views={["month", "week", "day"]}
-              dayPropGetter={(date: Date) => {
-                const day = date.getDay();
-                if (day === 0 || day === 6)
-                  return { className: "bg-amber-50 dark:bg-amber-950/40" };
-                if (day === 1) return { className: "bg-slate-50 dark:bg-slate-900/50" };
-                return {};
-              }}
-              popup
-              resizable
-              style={{ height: 600 }}
-              onSelectEvent={(event: CalendarEvent) => setSelectedVisit(event.resource)}
-              onEventDrop={({
-                event,
-                start,
-                end,
-              }: { event: CalendarEvent; start: Date; end: Date }) =>
-                void handleRescheduleDrop(event, start, end)
-              }
-              onEventResize={({
-                event,
-                start,
-                end,
-              }: { event: CalendarEvent; start: Date; end: Date }) =>
-                void handleRescheduleDrop(event, start, end)
-              }
-              draggableAccessor={(event: CalendarEvent) => event.resource.status === "scheduled"}
-              eventPropGetter={(event: CalendarEvent) => ({
-                style: {
-                  backgroundColor: visitStatusColor(event.resource.status),
-                  border: "none",
-                },
-              })}
-              tooltipAccessor={(event: CalendarEvent) =>
-                `${event.title} · ${formatVisitTime(event.resource.visitTime)} · ${event.resource.propertyLabel ?? "Property"}`
-              }
-            />
-          )}
+        <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_280px]">
+          <div className="min-h-[640px] [&_.rbc-event]:text-white [&_.rbc-event]:text-xs">
+            {calendarQuery.isLoading ? (
+              <p className="p-6 text-sm text-muted-foreground">Loading calendar…</p>
+            ) : showCalendarError ? (
+              <div className="flex flex-col items-center justify-center gap-3 p-10 text-center">
+                <AlertCircle className="h-8 w-8 text-destructive" aria-hidden />
+                <p className="text-sm text-muted-foreground">
+                  Could not load site visits for this period.
+                </p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => void calendarQuery.refetch()}
+                >
+                  Retry
+                </Button>
+              </div>
+            ) : (
+              <DragDropCalendar
+                localizer={localizer}
+                culture="en-IN"
+                events={events}
+                view={view}
+                onView={setView}
+                date={currentDate}
+                onNavigate={setCurrentDate}
+                views={["month", "week", "day"]}
+                dayPropGetter={(date: Date) => {
+                  const day = date.getDay();
+                  if (day === 0 || day === 6)
+                    return { className: "bg-amber-50 dark:bg-amber-950/40" };
+                  if (day === 1) return { className: "bg-slate-50 dark:bg-slate-900/50" };
+                  return {};
+                }}
+                popup
+                resizable
+                style={{ height: 600 }}
+                onSelectEvent={(event: CalendarEvent) => setSelectedVisit(event.resource)}
+                onSelectSlot={(slot: { start: Date }) => setCurrentDate(slot.start)}
+                selectable
+                onEventDrop={({
+                  event,
+                  start,
+                  end,
+                }: { event: CalendarEvent; start: Date; end: Date }) =>
+                  void handleRescheduleDrop(event, start, end)
+                }
+                onEventResize={({
+                  event,
+                  start,
+                  end,
+                }: { event: CalendarEvent; start: Date; end: Date }) =>
+                  void handleRescheduleDrop(event, start, end)
+                }
+                draggableAccessor={(event: CalendarEvent) => event.resource.status === "scheduled"}
+                eventPropGetter={(event: CalendarEvent) => ({
+                  style: {
+                    backgroundColor: visitStatusColor(event.resource.status),
+                    border: "none",
+                  },
+                })}
+                tooltipAccessor={(event: CalendarEvent) =>
+                  `${event.title} · ${formatVisitTime(event.resource.visitTime)} · ${event.resource.propertyLabel ?? "Property"}`
+                }
+              />
+            )}
+          </div>
+          <aside aria-label="Selected day" className="space-y-2">
+            <h3 className="text-sm font-semibold">{format(currentDate, "d MMM yyyy")}</h3>
+            {events.filter(
+              (event) => format(event.start, "yyyy-MM-dd") === format(currentDate, "yyyy-MM-dd"),
+            ).length === 0 ? (
+              <p className="text-sm text-muted-foreground">No visits on this day.</p>
+            ) : (
+              events
+                .filter(
+                  (event) =>
+                    format(event.start, "yyyy-MM-dd") === format(currentDate, "yyyy-MM-dd"),
+                )
+                .map((event) => (
+                  <button
+                    key={event.resource.id}
+                    type="button"
+                    className="block w-full rounded-lg border border-border px-3 py-2 text-left text-sm"
+                    onClick={() => setSelectedVisit(event.resource)}
+                  >
+                    <span className="font-medium">{event.title}</span>
+                    <span className="mt-1 block text-xs text-muted-foreground">
+                      {formatVisitTime(event.resource.visitTime)} · {event.resource.status}
+                    </span>
+                  </button>
+                ))
+            )}
+          </aside>
         </div>
       </PagePanel>
 

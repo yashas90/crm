@@ -1,4 +1,4 @@
-import { isPrimaryTab, resolveCallsRoute } from "@/navigation/primaryTabs";
+import { isPrimaryTab, moreSection, resolveCallsRoute } from "@/navigation/primaryTabs";
 
 describe("primary field tabs", () => {
   it("sends agents to the calling queue and everyone else to the dial pad", () => {
@@ -16,5 +16,11 @@ describe("primary field tabs", () => {
     expect(isPrimaryTab("PipelineTab", calls)).toBe(false);
     expect(isPrimaryTab("ProfileTab", calls)).toBe(false);
     expect(isPrimaryTab("TasksTab", calls)).toBe(false);
+  });
+
+  it("groups the More sheet into work, performance, and account", () => {
+    expect(moreSection("TasksTab")).toBe("Work");
+    expect(moreSection("LeaderboardTab")).toBe("Performance");
+    expect(moreSection("ProfileTab")).toBe("Account");
   });
 });

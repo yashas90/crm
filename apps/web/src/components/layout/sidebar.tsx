@@ -53,7 +53,7 @@ const navItems: NavItem[] = [
   { href: "/", label: "Dashboard", icon: LayoutDashboard, roles: ["admin", "manager", "agent"] },
   {
     href: "/workspace",
-    label: "Workspace",
+    label: "My day",
     icon: ClipboardList,
     roles: ["admin", "manager", "agent"],
   },
@@ -216,51 +216,50 @@ function isNavItemActive(pathname: string, href: string, items: NavItem[]): bool
 
 const NAV_GROUPS: { label: string; hrefs: string[] }[] = [
   {
-    label: "Work",
-    hrefs: ["/", "/workspace", "/leads", "/pipeline", "/tasks", "/sla"],
+    label: "Today",
+    hrefs: ["/command-centre", "/workspace", "/", "/tasks"],
+  },
+  {
+    label: "Customers",
+    hrefs: ["/leads", "/pipeline", "/sla", "/settings/escalations", "/whatsapp"],
   },
   {
     label: "Field",
-    hrefs: ["/site-visits", "/projects", "/developers", "/bookings", "/documents"],
+    hrefs: ["/site-visits", "/projects", "/developers"],
   },
   {
-    label: "Calling",
+    label: "Revenue",
     hrefs: [
-      "/calling-data",
-      "/reports/calls",
-      "/locations",
-      "/locations/health",
-      "/locations/alerts",
-      "/settings/escalations",
-    ],
-  },
-  {
-    label: "Finance",
-    hrefs: [
+      "/bookings",
       "/tcf",
       "/incentives",
       "/incentives/team",
       "/approvals",
       "/incentives/disbursement",
       "/appraisals",
+      "/documents",
     ],
   },
   {
-    label: "Performance",
+    label: "Company",
     hrefs: [
-      "/leaderboard",
-      "/performance",
-      "/analytics",
-      "/command-centre",
       "/reports",
+      "/reports/calls",
       "/reports/revenue",
       "/reports/sources",
+      "/analytics",
+      "/performance",
+      "/leaderboard",
+      "/calling-data",
+      "/locations",
+      "/locations/health",
+      "/locations/alerts",
+      "/users",
+      "/settings/meta",
+      "/settings/meta/live",
+      "/settings/security",
+      "/settings",
     ],
-  },
-  { label: "People", hrefs: ["/users", "/whatsapp"] },
-  {
-    label: "System",
-    hrefs: ["/settings/meta", "/settings/meta/live", "/settings/security", "/settings"],
   },
 ];
 
