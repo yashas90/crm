@@ -260,6 +260,161 @@ describe.skipIf(!url)("personal SIM service runtime", () => {
     await saveEscalationSchedule({ enabled: true });
   });
 
+  it("initializes a missing episode for the current assignee and leaves ownership unchanged", async () => {
+    const lead = await makeLead();
+    const [before] = await sql<
+      { assigned_to: string; lead_status: string; phone: string; updated_at: Date }[]
+    >`
+      update leads set assignment_episode_id = null
+      where id = ${lead.id}
+      returning assigned_to, lead_status, phone, updated_at
+    `;
+    const session = await createPersonalSimSession({
+      actorUserId: fx.agentId,
+      leadId: lead.id,
+      agentDeviceId: fx.deviceId,
+      installationId: fx.installationId,
+      destination: lead.phone,
+    });
+    const [after] = await sql<
+      {
+        assigned_to: string;
+        lead_status: string;
+        phone: string;
+        episode: string | null;
+        updated_at: Date;
+      }[]
+    >`
+      select assigned_to, lead_status, phone, assignment_episode_id as episode, updated_at
+      from leads where id = ${lead.id}
+    `;
+    expect(after?.assigned_to).toBe(before?.assigned_to);
+    expect(after?.lead_status).toBe(before?.lead_status);
+    expect(after?.phone).toBe(before?.phone);
+    expect(after?.updated_at.getTime()).toBe(before?.updated_at.getTime());
+    expect(after?.episode).toBeTruthy();
+    const [stored] = await sql<{ assignment_episode_id: string }[]>`
+      select assignment_episode_id from call_attempt_sessions where id = ${session.sessionId}
+    `;
+    expect(stored?.assignment_episode_id).toBe(after?.episode);
+    const [history] = await sql<{ count: number }[]>`
+      select count(*)::int as count from lead_assignments where lead_id = ${lead.id}
+    `;
+    expect(history?.count).toBe(0);
+    const [escalations] = await sql<{ count: number }[]>`
+      select count(*)::int as count from lead_assignment_escalations where lead_id = ${lead.id}
+    `;
+    expect(escalations?.count).toBe(0);
+  });
+
+  it("keeps an existing episode when the assigned executive opens a call", async () => {
+    const lead = await makeLead();
+    const session = await createPersonalSimSession({
+      actorUserId: fx.agentId,
+      leadId: lead.id,
+      agentDeviceId: fx.deviceId,
+      installationId: fx.installationId,
+      destination: lead.phone,
+    });
+    const [row] = await sql<{ episode: string; assignment_episode_id: string }[]>`
+      select l.assignment_episode_id as episode, s.assignment_episode_id
+      from leads l
+      join call_attempt_sessions s on s.id = ${session.sessionId}
+      where l.id = ${lead.id}
+    `;
+    expect(row?.episode).toBe(lead.episode);
+    expect(row?.assignment_episode_id).toBe(lead.episode);
+  });
+
+  it("rejects another employee and an assignee change that lands before the session", async () => {
+    const lead = await makeLead();
+    await expect(
+      createPersonalSimSession({
+        actorUserId: fx.loneAgentId,
+        leadId: lead.id,
+        agentDeviceId: fx.deviceId,
+        installationId: fx.installationId,
+        destination: lead.phone,
+      }),
+    ).rejects.toMatchObject({ status: 403 });
+    const replacement = crypto.randomUUID();
+    await sql`
+      update leads
+      set assigned_to = ${fx.loneAgentId}, assignment_episode_id = ${replacement}
+      where id = ${lead.id}
+    `;
+    await expect(
+      createPersonalSimSession({
+        actorUserId: fx.agentId,
+        leadId: lead.id,
+        agentDeviceId: fx.deviceId,
+        installationId: fx.installationId,
+        destination: lead.phone,
+      }),
+    ).rejects.toMatchObject({ status: 403 });
+    const [unchanged] = await sql<{ episode: string; assigned_to: string }[]>`
+      select assignment_episode_id as episode, assigned_to from leads where id = ${lead.id}
+    `;
+    expect(unchanged?.assigned_to).toBe(fx.loneAgentId);
+    expect(unchanged?.episode).toBe(replacement);
+  });
+
+  it("rejects a missing or invalid customer number before opening a session", async () => {
+    const lead = await makeLead();
+    await expect(
+      createPersonalSimSession({
+        actorUserId: fx.agentId,
+        leadId: lead.id,
+        agentDeviceId: fx.deviceId,
+        installationId: fx.installationId,
+        destination: "12",
+      }),
+    ).rejects.toBeInstanceOf(PersonalSimCallingError);
+    const [sessions] = await sql<{ count: number }[]>`
+      select count(*)::int as count from call_attempt_sessions where lead_id = ${lead.id}
+    `;
+    expect(sessions?.count).toBe(0);
+  });
+
+  it("creates one episode and one open session when two requests arrive together", async () => {
+    const lead = await makeLead();
+    await sql`update leads set assignment_episode_id = null where id = ${lead.id}`;
+    const [first, second] = await Promise.all([
+      createPersonalSimSession({
+        actorUserId: fx.agentId,
+        leadId: lead.id,
+        agentDeviceId: fx.deviceId,
+        installationId: fx.installationId,
+        destination: lead.phone,
+      }),
+      createPersonalSimSession({
+        actorUserId: fx.agentId,
+        leadId: lead.id,
+        agentDeviceId: fx.deviceId,
+        installationId: fx.installationId,
+        destination: lead.phone,
+      }),
+    ]);
+    const episodes = await sql<{ episode: string }[]>`
+      select assignment_episode_id as episode from leads where id = ${lead.id}
+    `;
+    expect(episodes).toHaveLength(1);
+    expect(episodes[0]?.episode).toBeTruthy();
+    const [open] = await sql<{ count: number }[]>`
+      select count(*)::int as count from call_attempt_sessions
+      where lead_id = ${lead.id} and state = 'authorized'
+    `;
+    expect(open?.count).toBe(1);
+    expect([first.sessionId, second.sessionId]).toContain(
+      (
+        await sql<{ id: string }[]>`
+          select id from call_attempt_sessions
+          where lead_id = ${lead.id} and state = 'authorized'
+        `
+      )[0]?.id,
+    );
+  });
+
   it("accepts one, two, and three second evidence and stores zero and technical failure as unverified", async () => {
     const lead = await makeLead();
     const opened = await createPersonalSimSession({

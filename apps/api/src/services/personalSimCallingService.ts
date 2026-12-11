@@ -9,6 +9,7 @@ import {
   users,
 } from "@propninja/db";
 import { and, asc, eq, sql } from "drizzle-orm";
+import { decideAssignmentEpisode } from "../lib/assignmentEpisode.js";
 import { SINGLE_TENANT_ORG_ID } from "../lib/constants.js";
 import type { Database } from "../lib/db.js";
 import { getDb } from "../lib/db.js";
@@ -258,8 +259,31 @@ async function insertPersonalSimSession(
     if (!lead || lead.orgId !== SINGLE_TENANT_ORG_ID) {
       throw new PersonalSimCallingError("lead was not found", 404);
     }
-    if (lead.assignedTo !== input.actorUserId || !lead.episode) {
+    if (lead.assignedTo !== input.actorUserId) {
       throw new PersonalSimCallingError("only the assigned executive can open this call", 403);
+    }
+    let episodeId = lead.episode;
+    if (!episodeId) {
+      // Existing assignments from before the episode column have no row to replay.
+      // Touch fills that gap for the current owner and does not open an escalation.
+      const decision = decideAssignmentEpisode({
+        assignedTo: lead.assignedTo,
+        assignmentEpisodeId: null,
+        nextAssignedTo: lead.assignedTo,
+        mode: "touch",
+      });
+      if (
+        !decision.assignmentEpisodeId ||
+        decision.episodeReplaced ||
+        decision.assignedTo !== lead.assignedTo
+      ) {
+        throw new PersonalSimCallingError("only the assigned executive can open this call", 403);
+      }
+      await tx
+        .update(leads)
+        .set({ assignmentEpisodeId: decision.assignmentEpisodeId })
+        .where(and(eq(leads.id, lead.id), eq(leads.assignedTo, input.actorUserId)));
+      episodeId = decision.assignmentEpisodeId;
     }
     await tx
       .update(callAttemptSessions)
@@ -273,7 +297,7 @@ async function insertPersonalSimSession(
         destination_e164, destination_digits, state, created_at, expires_at, evidence_accept_until
       )
       select
-        ${lead.orgId}, ${lead.id}, ${input.actorUserId}, ${lead.episode},
+        ${lead.orgId}, ${lead.id}, ${input.actorUserId}, ${episodeId},
         ${input.agentDeviceId}, ${input.installationId}, ${input.destination}, ${digits},
         'authorized', started, started + interval '15 minutes', started + interval '7 days'
       from (select clock_timestamp() as started) clock
