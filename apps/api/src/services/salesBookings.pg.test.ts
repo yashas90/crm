@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { deleteSyntheticSalesBookings } from "./salesBookingTestReset.js";
 
 const when = 1780632546765;
 const orgId = "00000000-0000-0000-0000-0000000000aa";
@@ -49,7 +50,9 @@ async function applyForward(db: postgres.Sql) {
 }
 
 async function dropObjects(db: postgres.Sql) {
-  await db`delete from sales_bookings where lead_id in (${leadId}, ${otherLead})`;
+  await deleteSyntheticSalesBookings(db, async (sql) => {
+    await sql`delete from sales_bookings where lead_id in (${leadId}, ${otherLead})`;
+  });
 }
 
 describe.sequential.skipIf(!sql || !other)("phase 7 corrected sales booking SQL", () => {

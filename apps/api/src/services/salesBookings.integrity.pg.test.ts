@@ -1,5 +1,6 @@
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { deleteSyntheticSalesBookings } from "./salesBookingTestReset.js";
 
 const orgId = "00000000-0000-0000-0000-0000000000aa";
 const suffix = "p7int";
@@ -40,7 +41,9 @@ async function applyForward(db: postgres.Sql) {
 }
 
 async function dropObjects(db: postgres.Sql) {
-  await db`delete from sales_bookings where lead_id = ${leadId}`;
+  await deleteSyntheticSalesBookings(db, async (sql) => {
+    await sql`delete from sales_bookings where lead_id = ${leadId}`;
+  });
 }
 
 describe.sequential.skipIf(!sql || !other)("phase 7 booking integrity", () => {
