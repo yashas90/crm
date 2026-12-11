@@ -19,7 +19,9 @@ vi.mock("@/hooks/use-session", () => ({
 
 vi.mock("@/hooks/use-leads", () => ({
   useLeads: () => ({ data: { items: [] } }),
-  useLead: () => ({ data: { id: "lead-1", assignedTo: "agent-1" } }),
+  useLead: () => ({
+    data: { id: "lead-1", assignedUser: { id: "agent-1", name: "Agent", email: "a@example.test" } },
+  }),
 }));
 
 vi.mock("@/hooks/use-projects", () => ({

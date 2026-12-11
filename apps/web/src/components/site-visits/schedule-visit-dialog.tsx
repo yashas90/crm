@@ -112,7 +112,7 @@ export function ScheduleVisitDialog({
       visitDate,
       visitTime,
     };
-    const assignedTo = selectedLead.data?.assignedTo;
+    const assignedTo = selectedLead.data?.assignedUser?.id;
     if (isManager && assignedTo) payload.agentId = assignedTo;
 
     try {
