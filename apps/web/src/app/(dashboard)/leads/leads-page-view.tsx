@@ -2,6 +2,7 @@
 
 import { EmptyState } from "@/components/common/empty-state";
 import { PageHeader, PagePanel } from "@/components/layout/page-header";
+import { ResizableColumns } from "@/components/layout/resizable-columns";
 import { LeadEditModal } from "@/components/leads/lead-edit-modal";
 import { LeadFilterDialog } from "@/components/leads/lead-filter-dialog";
 import { LeadForm } from "@/components/leads/lead-form";
@@ -382,7 +383,11 @@ export function LeadsPageView() {
         </div>
       ) : null}
 
-      <div className="grid items-start gap-4 xl:grid-cols-[280px_minmax(0,1fr)]">
+      <ResizableColumns
+        label="Lead inbox"
+        storageKey="propninja.leads.inbox"
+        initial={[24, 46, 30]}
+      >
         <div className="space-y-4">
           <PagePanel title="Lead counts" description="Scope and stage for the list below.">
             <LeadWorkspaceMetrics
@@ -537,62 +542,60 @@ export function LeadsPageView() {
               title="Leads"
               description="Select a row to work the customer without leaving the list."
             >
-              <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_300px]">
-                <section aria-label="Leads results">
-                  {!tableLoading && data?.total === 0 && (filters.source || filters.adLeadsOnly) ? (
-                    <div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-sky-500/30 bg-sky-500/10 px-4 py-3 text-sm">
-                      <span className="text-sky-900 dark:text-sky-100">
-                        No leads found for this source filter. Try &quot;All Sources&quot; to see
-                        all leads.
-                      </span>
-                      <Button variant="outline" size="sm" onClick={handleClearSourceFilter}>
-                        Show all sources
-                      </Button>
-                    </div>
-                  ) : null}
-                  <p className="text-sm text-muted-foreground">
-                    {data ? (
-                      <>
-                        {data.total} leads
-                        {isFetching && !tableLoading ? (
-                          <span className="ml-2 text-xs text-muted-foreground">Updating…</span>
-                        ) : null}
-                      </>
-                    ) : (
-                      "Loading leads…"
-                    )}
-                  </p>
-                  <LeadsTable
-                    leads={displayLeads}
-                    isLoading={tableLoading}
-                    columnsToShow={columns}
-                    page={page}
-                    pageSize={pageSize}
-                    total={data?.total ?? 0}
-                    onPageChange={setPage}
-                    onPageSizeChange={(size) => {
-                      if ((LEADS_PAGE_SIZES as readonly number[]).includes(size)) {
-                        setPageSize(size as LeadsPageSize);
-                      }
-                    }}
-                    pageSizeOptions={LEADS_PAGE_SIZES}
-                    selectedIds={selectedLeadIds}
-                    onSelectionChange={setSelectedLeadIds}
-                    onEdit={setEditingLead}
-                    onAddLead={() => setShowForm(true)}
-                    highlightQuery={filters.search}
-                    showSlaColumn={scope === "sla"}
-                    slaInactiveDays={filters.slaInactiveDays}
-                    focusedId={focusedLeadId}
-                    onFocusLead={setFocusedLeadId}
-                  />
-                </section>
-                <LeadInboxPreview leadId={focusedLeadId} />
-              </div>
+              <section aria-label="Leads results">
+                {!tableLoading && data?.total === 0 && (filters.source || filters.adLeadsOnly) ? (
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-sky-500/30 bg-sky-500/10 px-4 py-3 text-sm">
+                    <span className="text-sky-900 dark:text-sky-100">
+                      No leads found for this source filter. Try &quot;All Sources&quot; to see all
+                      leads.
+                    </span>
+                    <Button variant="outline" size="sm" onClick={handleClearSourceFilter}>
+                      Show all sources
+                    </Button>
+                  </div>
+                ) : null}
+                <p className="text-sm text-muted-foreground">
+                  {data ? (
+                    <>
+                      {data.total} leads
+                      {isFetching && !tableLoading ? (
+                        <span className="ml-2 text-xs text-muted-foreground">Updating…</span>
+                      ) : null}
+                    </>
+                  ) : (
+                    "Loading leads…"
+                  )}
+                </p>
+                <LeadsTable
+                  leads={displayLeads}
+                  isLoading={tableLoading}
+                  columnsToShow={columns}
+                  page={page}
+                  pageSize={pageSize}
+                  total={data?.total ?? 0}
+                  onPageChange={setPage}
+                  onPageSizeChange={(size) => {
+                    if ((LEADS_PAGE_SIZES as readonly number[]).includes(size)) {
+                      setPageSize(size as LeadsPageSize);
+                    }
+                  }}
+                  pageSizeOptions={LEADS_PAGE_SIZES}
+                  selectedIds={selectedLeadIds}
+                  onSelectionChange={setSelectedLeadIds}
+                  onEdit={setEditingLead}
+                  onAddLead={() => setShowForm(true)}
+                  highlightQuery={filters.search}
+                  showSlaColumn={scope === "sla"}
+                  slaInactiveDays={filters.slaInactiveDays}
+                  focusedId={focusedLeadId}
+                  onFocusLead={setFocusedLeadId}
+                />
+              </section>
             </PagePanel>
           )}
         </div>
-      </div>
+        <LeadInboxPreview leadId={focusedLeadId} />
+      </ResizableColumns>
 
       <LeadFilterDialog
         open={advancedOpen}

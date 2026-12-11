@@ -123,29 +123,30 @@ export default function CallingDataPage() {
         title="Calling data"
         description="Upload the shared pool, then agents pull a locked calling list. Interested contacts become leads. Everything else leaves the calling list."
       />
-      <PagePanel title="Sections" description="Choose which part of the calling pool to work.">
-        <div className="flex flex-wrap gap-2">
+      <div className="grid items-start gap-4 lg:grid-cols-[200px_minmax(0,1fr)]">
+        <nav aria-label="Calling workspace" className="flex flex-col gap-1">
           {tabs.map((item) => (
             <Button
               key={item.id}
               variant={tab === item.id ? "default" : "outline"}
               size="sm"
+              className="justify-start"
               onClick={() => setTab(item.id)}
             >
               {item.label}
             </Button>
           ))}
-        </div>
-      </PagePanel>
-      <PagePanel title={tabs.find((item) => item.id === tab)?.label ?? "Calling data"}>
-        {tab === "overview" ? <Overview /> : null}
-        {tab === "upload" ? <UploadPanel /> : null}
-        {tab === "batches" ? <Batches /> : null}
-        {tab === "pool" ? <PoolTable /> : null}
-        {tab === "agents" ? <Agents /> : null}
-        {tab === "leads" ? <LeadsPanel /> : null}
-        {tab === "controls" ? <Controls /> : null}
-      </PagePanel>
+        </nav>
+        <PagePanel title={tabs.find((item) => item.id === tab)?.label ?? "Calling data"}>
+          {tab === "overview" ? <Overview /> : null}
+          {tab === "upload" ? <UploadPanel /> : null}
+          {tab === "batches" ? <Batches /> : null}
+          {tab === "pool" ? <PoolTable /> : null}
+          {tab === "agents" ? <Agents /> : null}
+          {tab === "leads" ? <LeadsPanel /> : null}
+          {tab === "controls" ? <Controls /> : null}
+        </PagePanel>
+      </div>
     </div>
   );
 }

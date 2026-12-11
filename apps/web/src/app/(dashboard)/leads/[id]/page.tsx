@@ -471,19 +471,39 @@ export default function LeadDetailPage() {
 
       <div className="space-y-6">
         <div className="space-y-4">
-          <Card className="rounded-xl  transition-all duration-200 hover:shadow-md">
+          <Card className="sticky top-20 z-10 rounded-xl">
             <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0">
-              <CardTitle className="text-base">Contact actions</CardTitle>
-              {lead.phone ? (
-                <div className="flex gap-2">
-                  <Button size="sm" variant="outline" asChild>
+              <CardTitle className="text-base">Do next</CardTitle>
+              <div className="flex flex-wrap gap-2">
+                {lead.phone ? (
+                  <Button size="sm" asChild>
                     <a href={`tel:${lead.phone}`}>Call</a>
                   </Button>
+                ) : null}
+                {lead.phone ? (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setWhatsappPickerPhone(lead.phone!)}
+                  >
+                    WhatsApp
+                  </Button>
+                ) : null}
+                <Button size="sm" variant="outline" asChild>
+                  <a href="#follow-up">Follow-up</a>
+                </Button>
+                <Button size="sm" variant="outline" asChild>
+                  <a href="#site-visits">Site visit</a>
+                </Button>
+                <Button size="sm" variant="outline" asChild>
+                  <a href="#notes">Note</a>
+                </Button>
+                {lead.phone ? (
                   <Button size="sm" variant="outline" onClick={() => setShowLogCall(true)}>
                     Log a call
                   </Button>
-                </div>
-              ) : null}
+                ) : null}
+              </div>
             </CardHeader>
             <CardContent className="space-y-3">
               {lead.phone ? (
@@ -593,14 +613,16 @@ export default function LeadDetailPage() {
 
           <LeadSlaPanel lead={lead} />
 
-          <LeadFollowUpPanel
-            leadId={leadId}
-            customerName={`${lead.firstName} ${lead.lastName ?? ""}`.trim()}
-            leadStatus={lead.leadStatus}
-            lastContactedAt={lead.lastContactedAt}
-            nextFollowupAt={lead.nextFollowupAt ?? null}
-            followUpCount={lead.followUpCount}
-          />
+          <div id="follow-up" className="scroll-mt-24">
+            <LeadFollowUpPanel
+              leadId={leadId}
+              customerName={`${lead.firstName} ${lead.lastName ?? ""}`.trim()}
+              leadStatus={lead.leadStatus}
+              lastContactedAt={lead.lastContactedAt}
+              nextFollowupAt={lead.nextFollowupAt ?? null}
+              followUpCount={lead.followUpCount}
+            />
+          </div>
 
           <PagePanel
             title="Activity timeline"
@@ -652,12 +674,14 @@ export default function LeadDetailPage() {
               ) : null}
             </CardContent>
           </Card>
-          <PagePanel
-            title="Site visits"
-            description="Visits scheduled or completed for this customer."
-          >
-            <LeadSiteVisitsPanel leadId={leadId} />
-          </PagePanel>
+          <div id="site-visits" className="scroll-mt-24">
+            <PagePanel
+              title="Site visits"
+              description="Visits scheduled or completed for this customer."
+            >
+              <LeadSiteVisitsPanel leadId={leadId} />
+            </PagePanel>
+          </div>
 
           <PagePanel
             title="Bookings"
