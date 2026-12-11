@@ -2323,7 +2323,7 @@ export const leadService = {
       if (
         row &&
         !input.markComplete &&
-        decision?.satisfiedBy !== "exception" &&
+        !(decision?.ok && decision.satisfiedBy === "exception") &&
         requestedFollowUpAt.getTime() > at.getTime()
       ) {
         await closeForReason(tx, input.leadId, {
