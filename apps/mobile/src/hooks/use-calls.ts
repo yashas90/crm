@@ -94,6 +94,44 @@ export function useTodayCalls() {
   });
 }
 
+export type TodayCallReportRow = {
+  incomingAnswered: number;
+  incomingMissed: number;
+  incomingTotal: number;
+  outgoingAnswered: number;
+  outgoingNotConnected: number;
+  outgoingTotal: number;
+  totalTalkTimeSeconds: number;
+  avgTalkTimeSeconds: number;
+  totalCalls: number;
+  siteVisitsBooked: number;
+  siteVisitsConducted: number;
+};
+
+export function useTodayCallReport() {
+  const ready = useAuthReady();
+  const { dateFrom, dateTo } = todayRange();
+  const params = new URLSearchParams({
+    group_by: "user",
+    date_from: dateFrom,
+    date_to: dateTo,
+    page: "1",
+    page_size: "1",
+  });
+
+  return useQuery({
+    queryKey: ["reports", "calls", "today", dateFrom, dateTo],
+    queryFn: () =>
+      apiGet<{ items: TodayCallReportRow[]; totals: TodayCallReportRow }>(
+        `/api/reports/calls?${params.toString()}`,
+      ),
+    enabled: ready,
+    staleTime: 30_000,
+    ...live,
+    meta: { suppressErrorToast: true },
+  });
+}
+
 export function useTodayCallSummary() {
   const ready = useAuthReady();
   const userId = getCurrentUserId();

@@ -55,15 +55,15 @@ const STAGE_COLORS = [
 ];
 
 export default function FunnelReportPage() {
-  const { canViewReports, ready } = usePermissions();
+  const { canViewTeamReport, ready } = usePermissions();
 
   const funnel = useQuery({
     queryKey: ["reports", "funnel"],
     queryFn: () => apiGet<FunnelData>("/api/reports/funnel"),
-    enabled: ready && canViewReports,
+    enabled: ready && canViewTeamReport,
   });
 
-  if (ready && !canViewReports) return <AccessDeniedEmptyState />;
+  if (ready && !canViewTeamReport) return <AccessDeniedEmptyState />;
 
   const data = funnel.data;
   const maxCount = data ? Math.max(...data.stages.map((s) => s.count), 1) : 1;

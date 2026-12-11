@@ -1,7 +1,7 @@
 import {
   calculateCallDurationMinutes,
   callStartIso,
-  shouldOpenCallLogSheet,
+  shouldFinishDialerReturn,
 } from "@/lib/callDuration";
 import {
   type PendingCallRecord,
@@ -64,8 +64,9 @@ export function useCallDurationTracking({
   const finishReturn = useCallback(
     (startMs: number) => {
       if (handledReturnRef.current) return;
-      if (!shouldOpenCallLogSheet(startMs)) {
-        clearCallSession();
+      if (!shouldFinishDialerReturn(Date.now() - startMs)) {
+        // The dialer can flicker the app active before the call starts.
+        wentToBackgroundRef.current = false;
         return;
       }
 
@@ -78,7 +79,7 @@ export function useCallDurationTracking({
       callStartTimeRef.current = null;
       wentToBackgroundRef.current = false;
     },
-    [clearCallSession, onReturn],
+    [onReturn],
   );
 
   useEffect(() => {

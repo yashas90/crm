@@ -12,6 +12,8 @@ describe("call log plugin contract", () => {
     expect(source).toContain("callType != 100");
     expect(source).toContain("101 is VoWiFi incoming");
     expect(source).not.toContain("callType == 101");
+    expect(source).toContain("phoneLast10");
+    expect(source).toContain("substring(digits.length - 10)");
     expect(source).not.toContain("takeLast(10)");
     expect(source).toContain('OutgoingMatch("ambiguous")');
     expect(source).toContain('OutgoingMatch("no_match")');

@@ -12,6 +12,7 @@ import { useCurrentUser } from "@/hooks/use-auth";
 import {
   submitPersonalSimEvidence,
   useLogCall,
+  useTodayCallReport,
   useTodayCallSummary,
   useTodayCalls,
 } from "@/hooks/use-calls";
@@ -213,6 +214,43 @@ function TodayVisitsSection({
   );
 }
 
+function formatTalk(seconds: number) {
+  const safe = Math.max(0, Math.floor(seconds));
+  const hours = Math.floor(safe / 3600);
+  const minutes = Math.floor((safe % 3600) / 60);
+  const secs = safe % 60;
+  return [hours, minutes, secs].map((part) => String(part).padStart(2, "0")).join(":");
+}
+
+function reportMetrics(
+  row:
+    | {
+        totalCalls: number;
+        incomingAnswered: number;
+        incomingMissed: number;
+        outgoingAnswered: number;
+        outgoingNotConnected: number;
+        totalTalkTimeSeconds: number;
+        avgTalkTimeSeconds: number;
+        siteVisitsBooked: number;
+        siteVisitsConducted: number;
+      }
+    | undefined,
+  fallbackTotal?: number,
+) {
+  return [
+    { label: "Total calls", value: String(row?.totalCalls ?? fallbackTotal ?? 0) },
+    { label: "Talk time", value: formatTalk(row?.totalTalkTimeSeconds ?? 0) },
+    { label: "Incoming answered", value: String(row?.incomingAnswered ?? 0) },
+    { label: "Incoming missed", value: String(row?.incomingMissed ?? 0) },
+    { label: "Outgoing answered", value: String(row?.outgoingAnswered ?? 0) },
+    { label: "Not connected", value: String(row?.outgoingNotConnected ?? 0) },
+    { label: "Average talk", value: formatTalk(row?.avgTalkTimeSeconds ?? 0) },
+    { label: "Visits booked", value: String(row?.siteVisitsBooked ?? 0) },
+    { label: "Visits done", value: String(row?.siteVisitsConducted ?? 0) },
+  ];
+}
+
 export function TodayScreen({ route, navigation }: Props) {
   const { colors, styles } = useScreenTheme();
 
@@ -222,6 +260,7 @@ export function TodayScreen({ route, navigation }: Props) {
   const queue = useTodayQueue();
   const calls = useTodayCalls();
   const summary = useTodayCallSummary();
+  const callReport = useTodayCallReport();
   const todayVisits = useTodaySiteVisits();
   const logCall = useLogCall();
   const updateLead = useUpdateLead();
@@ -252,12 +291,14 @@ export function TodayScreen({ route, navigation }: Props) {
     logCall: (payload) => logCall.mutateAsync(payload),
     submitDeviceEvidence: (input) => submitPersonalSimEvidence(input),
     onLogged: async (_outcome, meta) => {
-      // useLogCall already invalidates calls/reports; avoid triple-refetching the
-      // Today queue while the status sheet opens (main post-call lag driver).
-      void feedbackCallSaved();
+      const counted = meta.counted !== false;
+      if (counted) {
+        void feedbackCallSaved();
+        void Promise.all([calls.refetch(), summary.refetch(), callReport.refetch()]);
+      }
       if (meta.leadId) {
         setPostCallLeadId(meta.leadId);
-        setStatusSheetAfterCall(true);
+        setStatusSheetAfterCall(counted);
         setStatusSheetOpen(true);
       }
     },
@@ -355,7 +396,12 @@ export function TodayScreen({ route, navigation }: Props) {
         dialerLog.clearAutoLoggedCall();
         setSavedToast("Marked not interested");
         setTimeout(() => setSavedToast(null), 1200);
-        void Promise.all([queue.refetch(), calls.refetch(), summary.refetch()]);
+        void Promise.all([
+          queue.refetch(),
+          calls.refetch(),
+          summary.refetch(),
+          callReport.refetch(),
+        ]);
         const nextLead = browserQueue.find((item) => item.id !== lead.id);
         if (nextLead) {
           openLeadDetail(nextLead);
@@ -369,20 +415,31 @@ export function TodayScreen({ route, navigation }: Props) {
       dialerLog.clearAutoLoggedCall();
       setSavedToast(afterCall ? "Call logged · status updated" : "Lead status updated");
       setTimeout(() => setSavedToast(null), 2500);
-      void Promise.all([queue.refetch(), calls.refetch(), summary.refetch()]);
+      void Promise.all([queue.refetch(), calls.refetch(), summary.refetch(), callReport.refetch()]);
     } catch (err) {
       Alert.alert("Error", err instanceof Error ? err.message : "Could not update lead.");
     }
   }
 
   const refreshAll = useCallback(
-    () => Promise.all([queue.refetch(), calls.refetch(), summary.refetch(), todayVisits.refetch()]),
-    [queue, calls, summary, todayVisits],
+    () =>
+      Promise.all([
+        queue.refetch(),
+        calls.refetch(),
+        summary.refetch(),
+        callReport.refetch(),
+        todayVisits.refetch(),
+      ]),
+    [queue, calls, summary, callReport, todayVisits],
   );
 
   const visitItems = todayVisits.data?.items ?? [];
   const isRefreshing =
-    queue.isRefetching || calls.isRefetching || summary.isRefetching || todayVisits.isRefetching;
+    queue.isRefetching ||
+    calls.isRefetching ||
+    summary.isRefetching ||
+    callReport.isRefetching ||
+    todayVisits.isRefetching;
 
   useRefreshOnFocus(refreshAll);
 
@@ -421,9 +478,18 @@ export function TodayScreen({ route, navigation }: Props) {
               <Text style={styles.heroGreeting}>
                 {greeting()}, {userName}
               </Text>
-              <Text style={styles.heroSub}>
-                You have {summary.data?.total_calls ?? 0} calls logged today.
-              </Text>
+              <Text style={styles.heroSub}>Calling report</Text>
+              <View style={styles.reportGrid}>
+                {reportMetrics(
+                  callReport.data?.items?.[0] ?? callReport.data?.totals,
+                  summary.data?.total_calls,
+                ).map((metric) => (
+                  <View key={metric.label} style={styles.reportCell}>
+                    <Text style={styles.reportValue}>{metric.value}</Text>
+                    <Text style={styles.reportLabel}>{metric.label}</Text>
+                  </View>
+                ))}
+              </View>
               <View style={styles.chipRow}>
                 <View style={styles.chip}>
                   <Text style={styles.chipText}>Planned calls: {planned}</Text>
@@ -590,7 +656,28 @@ function createStyles(colors: { [key: string]: string }) {
       ...typography.body,
       color: colors.textMuted,
       marginTop: spacing.sm,
-      fontWeight: "500",
+      fontWeight: "700",
+      textTransform: "uppercase",
+      fontSize: 12,
+    },
+    reportGrid: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      gap: spacing.sm,
+      marginTop: spacing.md,
+    },
+    reportCell: {
+      width: "47%",
+      gap: 2,
+    },
+    reportValue: {
+      color: colors.text,
+      fontSize: 18,
+      fontWeight: "700",
+    },
+    reportLabel: {
+      color: colors.textMuted,
+      fontSize: 12,
     },
     chipRow: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm, marginTop: spacing.md },
     chip: {

@@ -21,6 +21,14 @@ export function calculateCallDurationMinutes(
   return Math.round(elapsedMs / 1000 / 60);
 }
 
+/**
+ * Whether this return from the dialer is the end of the call.
+ * A shorter gap is the dialer opening, and must leave the session in place.
+ */
+export function shouldFinishDialerReturn(elapsedMs: number): boolean {
+  return Number.isFinite(elapsedMs) && elapsedMs >= MIN_CALL_LOG_ELAPSED_MS;
+}
+
 /** Whether the agent was away long enough to treat the dialer session as a real call. */
 export function shouldOpenCallLogSheet(
   callStartTimeMs: number | null | undefined,
@@ -31,7 +39,7 @@ export function shouldOpenCallLogSheet(
   }
 
   const elapsedMs = endTimeMs - callStartTimeMs;
-  return elapsedMs >= MIN_CALL_LOG_ELAPSED_MS;
+  return shouldFinishDialerReturn(elapsedMs);
 }
 
 export function callStartIso(callStartTimeMs: number): string {

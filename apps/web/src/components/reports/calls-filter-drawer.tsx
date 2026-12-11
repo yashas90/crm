@@ -34,6 +34,7 @@ type CallsFilterDrawerProps = {
   onOpenChange: (open: boolean) => void;
   applied: CallsReportFilterState;
   onApply: (filters: CallsReportFilterState) => void;
+  showUserFilter?: boolean;
 };
 
 export function CallsFilterDrawer({
@@ -41,10 +42,14 @@ export function CallsFilterDrawer({
   onOpenChange,
   applied,
   onApply,
+  showUserFilter = true,
 }: CallsFilterDrawerProps) {
   const [draft, setDraft] = useState<CallsReportFilterState>(applied);
   const userListParams = { status: "all" as const, pageSize: USER_PICKER_PAGE_SIZE };
-  const usersPage1 = useUsersList({ ...userListParams, page: 1 }, { enabled: open });
+  const usersPage1 = useUsersList(
+    { ...userListParams, page: 1 },
+    { enabled: open && showUserFilter },
+  );
   const userTotal = usersPage1.data?.total ?? 0;
   const usersPage2 = useUsersList(
     { ...userListParams, page: 2 },
@@ -129,7 +134,9 @@ export function CallsFilterDrawer({
             <div>
               <h3 className="text-lg font-semibold">Advanced filters</h3>
               <p className="text-sm text-muted-foreground">
-                Refine call report by user, lead source, project, and date.
+                {showUserFilter
+                  ? "Refine call report by user, lead source, project, and date."
+                  : "Refine your calling report by lead source, project, and date."}
               </p>
             </div>
             <Button variant="ghost" size="icon" onClick={() => onOpenChange(false)}>
@@ -139,51 +146,53 @@ export function CallsFilterDrawer({
 
           <div className="grid gap-6 lg:grid-cols-[1fr_280px]">
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              <div className="space-y-2 sm:col-span-2 lg:col-span-1">
-                <Label>User</Label>
-                <div className="max-h-36 overflow-y-auto rounded-md border border-input bg-background p-2">
-                  {users.length ? (
-                    users.map((user) => {
-                      const checked = draft.userIds.includes(user.id);
-                      return (
-                        <label
-                          key={user.id}
-                          className="flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-sm hover:bg-muted/60"
-                        >
-                          <input
-                            type="checkbox"
-                            className="h-4 w-4 rounded border-input"
-                            checked={checked}
-                            onChange={() => toggleUser(user.id)}
-                          />
-                          <span className="truncate">{user.name}</span>
-                          <span className="ml-auto shrink-0 text-xs text-muted-foreground">
-                            {getUserRoleLabel(user)}
-                          </span>
-                        </label>
-                      );
-                    })
-                  ) : (
-                    <p className="px-2 py-1 text-sm text-muted-foreground">No users found.</p>
-                  )}
+              {showUserFilter ? (
+                <div className="space-y-2 sm:col-span-2 lg:col-span-1">
+                  <Label>User</Label>
+                  <div className="max-h-36 overflow-y-auto rounded-md border border-input bg-background p-2">
+                    {users.length ? (
+                      users.map((user) => {
+                        const checked = draft.userIds.includes(user.id);
+                        return (
+                          <label
+                            key={user.id}
+                            className="flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-sm hover:bg-muted/60"
+                          >
+                            <input
+                              type="checkbox"
+                              className="h-4 w-4 rounded border-input"
+                              checked={checked}
+                              onChange={() => toggleUser(user.id)}
+                            />
+                            <span className="truncate">{user.name}</span>
+                            <span className="ml-auto shrink-0 text-xs text-muted-foreground">
+                              {getUserRoleLabel(user)}
+                            </span>
+                          </label>
+                        );
+                      })
+                    ) : (
+                      <p className="px-2 py-1 text-sm text-muted-foreground">No users found.</p>
+                    )}
+                  </div>
+                  <label className="flex items-center gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      className="h-4 w-4 rounded border-input"
+                      checked={draft.withTeam}
+                      disabled={draft.userIds.length === 0}
+                      onChange={(event) =>
+                        setDraft((current) => ({ ...current, withTeam: event.target.checked }))
+                      }
+                    />
+                    <span>With Team</span>
+                  </label>
+                  <p className="text-xs text-muted-foreground">
+                    Include direct reports of the selected user(s). If nobody is linked as reporting
+                    to them, every associate is included.
+                  </p>
                 </div>
-                <label className="flex items-center gap-2 text-sm">
-                  <input
-                    type="checkbox"
-                    className="h-4 w-4 rounded border-input"
-                    checked={draft.withTeam}
-                    disabled={draft.userIds.length === 0}
-                    onChange={(event) =>
-                      setDraft((current) => ({ ...current, withTeam: event.target.checked }))
-                    }
-                  />
-                  <span>With Team</span>
-                </label>
-                <p className="text-xs text-muted-foreground">
-                  Include direct reports of the selected user(s). If nobody is linked as reporting
-                  to them, every associate is included.
-                </p>
-              </div>
+              ) : null}
 
               <div className="space-y-2">
                 <Label htmlFor="calls-filter-source">Source</Label>

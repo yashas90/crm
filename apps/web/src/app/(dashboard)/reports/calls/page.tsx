@@ -70,7 +70,7 @@ function directionChartLabel(direction: string): string {
 }
 
 export default function CallsReportPage() {
-  const { canViewReports, isManager, ready } = usePermissions();
+  const { canViewReports, canExportReports, canViewTeamReport, isAgent, ready } = usePermissions();
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [userReportPage, setUserReportPage] = useState(1);
   const [userReportPageSize, setUserReportPageSize] = useState<CallsReportPageSize>(50);
@@ -187,9 +187,9 @@ export default function CallsReportPage() {
   const reportTitle = !ready
     ? "Call report"
     : showTeamReport
-      ? isManager
+      ? canViewTeamReport
         ? "Team call report"
-        : "Leads – Call Report"
+        : "Calling report"
       : "My calls";
 
   return (
@@ -199,15 +199,13 @@ export default function CallsReportPage() {
         title={reportTitle}
         description={`${labelRange.from} → ${labelRange.to}${
           showTeamReport
-            ? isManager
-              ? " · Lead and calling-data calls, including lead phone-log talk. Personal dialer calls are excluded."
-              : ""
+            ? " · Lead and calling-data calls, including lead phone-log talk. Personal dialer calls are excluded."
             : ready
               ? " · Your lead and calling-data calls only. Personal dialer calls are excluded."
               : ""
         }`}
         actions={
-          showTeamReport ? (
+          showTeamReport && canViewTeamReport ? (
             <Button variant="outline" asChild>
               <Link href="/reports">All reports</Link>
             </Button>
@@ -220,6 +218,7 @@ export default function CallsReportPage() {
         onOpenChange={setFilterDrawerOpen}
         applied={appliedFilters}
         onApply={setAppliedFilters}
+        showUserFilter={!isAgent}
       />
 
       {showTeamReport ? (
@@ -231,35 +230,46 @@ export default function CallsReportPage() {
           </TabsList>
 
           <TabsContent value="report" className="mt-4 space-y-4">
-            <PagePanel title="Filters" description="Who is included in the call report.">
-              <QuickFilterTabs
-                tabs={USER_STATUS_TABS}
-                value={userStatus}
-                onChange={setUserStatus}
-                variant="pill"
-                ariaLabel="User status"
-              />
+            <PagePanel
+              title="Filters"
+              description={
+                isAgent
+                  ? "Date, source, and project for your calling report."
+                  : "Who is included in the call report."
+              }
+            >
+              {isAgent ? null : (
+                <QuickFilterTabs
+                  tabs={USER_STATUS_TABS}
+                  value={userStatus}
+                  onChange={setUserStatus}
+                  variant="pill"
+                  ariaLabel="User status"
+                />
+              )}
 
               <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
-                <div className="relative w-full sm:max-w-xs">
-                  <Search
-                    className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
-                    aria-hidden
-                  />
-                  <Input
-                    type="search"
-                    value={userNameDraft}
-                    onChange={(event) => setUserNameDraft(event.target.value)}
-                    onKeyDown={(event) => {
-                      if (event.key === "Enter") {
-                        setUserNameSearch(userNameDraft.trim());
-                      }
-                    }}
-                    placeholder="Search by User"
-                    className="h-9 pl-9"
-                    aria-label="Search by user name"
-                  />
-                </div>
+                {isAgent ? null : (
+                  <div className="relative w-full sm:max-w-xs">
+                    <Search
+                      className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
+                      aria-hidden
+                    />
+                    <Input
+                      type="search"
+                      value={userNameDraft}
+                      onChange={(event) => setUserNameDraft(event.target.value)}
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter") {
+                          setUserNameSearch(userNameDraft.trim());
+                        }
+                      }}
+                      placeholder="Search by User"
+                      className="h-9 pl-9"
+                      aria-label="Search by user name"
+                    />
+                  </div>
+                )}
 
                 <div className="flex flex-wrap items-center gap-2 xl:justify-end">
                   <Button variant="outline" onClick={() => setFilterDrawerOpen(true)}>
@@ -271,15 +281,17 @@ export default function CallsReportPage() {
                       </span>
                     ) : null}
                   </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    disabled={isExporting}
-                    onClick={() => void handleExport()}
-                  >
-                    <Download className="mr-2 h-4 w-4" />
-                    {isExporting ? "Exporting..." : "Export (tabular)"}
-                  </Button>
+                  {canExportReports ? (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={isExporting}
+                      onClick={() => void handleExport()}
+                    >
+                      <Download className="mr-2 h-4 w-4" />
+                      {isExporting ? "Exporting..." : "Export (tabular)"}
+                    </Button>
+                  ) : null}
                   <div className="flex items-center gap-2">
                     <Label htmlFor="calls-page-size" className="text-sm text-muted-foreground">
                       Show Entries
@@ -360,17 +372,19 @@ export default function CallsReportPage() {
               />
             ) : showAnalytics ? (
               <>
-                <div className="flex flex-wrap items-center justify-end gap-2">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={() => void handleExportAnalytics()}
-                    disabled={isExportingAnalytics}
-                  >
-                    <Download className="mr-2 h-4 w-4" />
-                    {isExportingAnalytics ? "Exporting..." : "Export (analytics)"}
-                  </Button>
-                </div>
+                {canExportReports ? (
+                  <div className="flex flex-wrap items-center justify-end gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => void handleExportAnalytics()}
+                      disabled={isExportingAnalytics}
+                    >
+                      <Download className="mr-2 h-4 w-4" />
+                      {isExportingAnalytics ? "Exporting..." : "Export (analytics)"}
+                    </Button>
+                  </div>
+                ) : null}
 
                 <LineAreaChart
                   title="Calls over time (click a point to drill down)"

@@ -1,6 +1,7 @@
 import {
   MIN_CALL_LOG_ELAPSED_MS,
   calculateCallDurationMinutes,
+  shouldFinishDialerReturn,
   shouldOpenCallLogSheet,
 } from "@/lib/callDuration";
 
@@ -41,5 +42,16 @@ describe("shouldOpenCallLogSheet", () => {
     const start = 1_000;
     expect(shouldOpenCallLogSheet(start, start + MIN_CALL_LOG_ELAPSED_MS)).toBe(true);
     expect(shouldOpenCallLogSheet(start, start + 120_000)).toBe(true);
+  });
+});
+
+describe("shouldFinishDialerReturn", () => {
+  it("keeps the dial session through the flicker when the dialer opens", () => {
+    expect(shouldFinishDialerReturn(MIN_CALL_LOG_ELAPSED_MS - 1)).toBe(false);
+    expect(shouldFinishDialerReturn(Number.NaN)).toBe(false);
+  });
+
+  it("finishes the session once the employee has been away for the call", () => {
+    expect(shouldFinishDialerReturn(MIN_CALL_LOG_ELAPSED_MS)).toBe(true);
   });
 });

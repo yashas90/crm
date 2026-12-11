@@ -293,6 +293,7 @@ export const AGENT_PERMISSIONS: Permission[] = [
   PERMISSIONS.leads.updateDocuments,
   PERMISSIONS.leads.updateTags,
   PERMISSIONS.leads.communications,
+  PERMISSIONS.reports.view,
   PERMISSIONS.properties.view,
   PERMISSIONS.properties.search,
   PERMISSIONS.properties.create,

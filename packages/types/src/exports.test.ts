@@ -164,6 +164,8 @@ describe("@propninja/types exports", () => {
     expect(roleHasPermission("manager", "reports:view")).toBe(true);
     expect(roleHasPermission("manager", "reports:view_reportees")).toBe(true);
     expect(roleHasPermission("manager", "reports:view_all")).toBe(false);
-    expect(roleHasPermission("agent", "reports:view")).toBe(false);
+    expect(roleHasPermission("agent", "reports:view")).toBe(true);
+    expect(roleHasPermission("agent", "reports:view_all")).toBe(false);
+    expect(roleHasPermission("agent", "reports:view_reportees")).toBe(false);
   });
 });

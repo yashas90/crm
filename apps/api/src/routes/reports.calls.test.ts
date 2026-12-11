@@ -36,7 +36,14 @@ const adminUser = {
 
 const agentId = "00000000-0000-4000-8000-000000000010";
 
-function buildApp(user: typeof managerUser) {
+function buildApp(user: {
+  id: string;
+  email: string;
+  name: string;
+  role: "admin" | "manager" | "agent";
+  orgId: string;
+  isFirstLogin: boolean;
+}) {
   const app = new Hono();
   app.use("*", async (c, next) => {
     c.set("authUser", user);
@@ -106,5 +113,46 @@ describe("GET /api/reports/calls manager scope", () => {
         userIds: undefined,
       }),
     );
+  });
+
+  it("shows an employee only their own calling report", async () => {
+    const { reportsRoutes } = await import("./reports.js");
+    const app = buildApp({
+      ...managerUser,
+      id: agentId,
+      role: "agent",
+      email: "agent@demo.propninja",
+      name: "Agent",
+    });
+    app.route("/api/reports", reportsRoutes);
+
+    const res = await app.request(
+      `/api/reports/calls?group_by=user&with_team=true&user_ids=${managerUser.id}`,
+    );
+    expect(res.status).toBe(200);
+    expect(getCallsReportPerUser).toHaveBeenCalledWith(
+      expect.objectContaining({
+        userIds: [agentId],
+        withTeam: false,
+      }),
+    );
+  });
+
+  it("keeps team and export reports closed to employees", async () => {
+    const { reportsRoutes } = await import("./reports.js");
+    const app = buildApp({
+      ...managerUser,
+      id: agentId,
+      role: "agent",
+      email: "agent@demo.propninja",
+      name: "Agent",
+    });
+    app.route("/api/reports", reportsRoutes);
+
+    const team = await app.request("/api/reports/team-today");
+    const exported = await app.request("/api/reports/calls/export?group_by=user");
+    expect(team.status).toBe(403);
+    expect(exported.status).toBe(403);
+    expect(getCallsReportPerUser).not.toHaveBeenCalled();
   });
 });

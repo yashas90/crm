@@ -5,7 +5,7 @@ import {
   useCallDurationTracking,
 } from "@/hooks/useCallDurationTracking";
 import { ApiRequestError } from "@/lib/apiClient";
-import { waitForOutgoingCall } from "@/lib/callLogNative";
+import { requestCallLogPermission, waitForOutgoingCall } from "@/lib/callLogNative";
 import { decideAutoLog, outcomeFromTalkSeconds } from "@/lib/callOutcomeFromTalk";
 import { queuePendingPersonalSimEvidence } from "@/lib/pendingPersonalSimEvidence";
 import type { CallOutcome } from "@propninja/types/enums";
@@ -46,6 +46,8 @@ export type AutoLoggedCall = {
   durationSeconds: number;
   durationIsTalkOnly: boolean;
   outcome: CallOutcome;
+  /** False when the dialer returned but this call was not added to the report. */
+  counted: boolean;
 };
 
 export { outcomeFromTalkSeconds as defaultOutcomeFromDuration };
@@ -147,6 +149,7 @@ export function useAutoDialerCallLog({
           durationSeconds: talkSeconds,
           durationIsTalkOnly: pending.durationIsTalkOnly,
           outcome: resolvedOutcome,
+          counted: true,
         };
         setAutoLoggedCall(meta);
         onLoggedRef.current?.(resolvedOutcome, meta);
@@ -177,13 +180,31 @@ export function useAutoDialerCallLog({
       const abort = new AbortController();
       talkAbortRef.current = abort;
 
-      void waitForOutgoingCall(
-        context.phoneNumber,
-        callStartMs - 5_000,
-        undefined,
-        abort.signal,
-      ).then(async (read) => {
+      const openStatusSheet = (outcome: CallOutcome, durationSeconds: number, counted: boolean) => {
+        const meta: AutoLoggedCall = {
+          leadId: context.leadId,
+          phoneNumber: context.phoneNumber,
+          durationSeconds,
+          durationIsTalkOnly: true,
+          outcome,
+          counted,
+        };
+        if (counted) setAutoLoggedCall(meta);
+        onLoggedRef.current?.(outcome, meta);
+      };
+
+      const readCall = () =>
+        waitForOutgoingCall(context.phoneNumber, callStartMs - 5_000, undefined, abort.signal);
+
+      void readCall().then(async (firstRead) => {
         if (generation !== nativeReadGenerationRef.current || abort.signal.aborted) return;
+        let read = firstRead;
+        if (read.kind === "permission_denied") {
+          const granted = await requestCallLogPermission({ allowSkip: true });
+          if (generation !== nativeReadGenerationRef.current || abort.signal.aborted) return;
+          if (granted) read = await readCall();
+          if (generation !== nativeReadGenerationRef.current || abort.signal.aborted) return;
+        }
         const sessionId = personalSessionRef.current;
         if (sessionId && read.kind === "outgoing" && read.callLogId && submitEvidenceRef.current) {
           const observed = new Date().toISOString();
@@ -208,6 +229,19 @@ export function useAutoDialerCallLog({
             } else {
               setVerificationMessage("Call evidence was not saved. You can retry from the lead.");
             }
+            openStatusSheet(
+              outcomeFromTalkSeconds(read.durationSeconds ?? 0),
+              read.durationSeconds ?? 0,
+              false,
+            );
+            return;
+          }
+          const decision = decideAutoLog(read);
+          if (result.eligible && decision.log) {
+            setVerificationMessage(
+              "Device reported a connected duration. That does not prove a person answered.",
+            );
+            openStatusSheet(decision.outcome, decision.durationSeconds, true);
             return;
           }
           setVerificationMessage(
@@ -215,24 +249,23 @@ export function useAutoDialerCallLog({
               ? "Call not verified. No operational record was created."
               : "Device reported a connected duration. That does not prove a person answered.",
           );
-          if (!result.eligible) return;
-          const decision = decideAutoLog(read);
-          if (!decision.log) return;
-          onLoggedRef.current?.(decision.outcome, {
-            leadId: context.leadId,
-            phoneNumber: context.phoneNumber,
-            durationSeconds: decision.durationSeconds,
-            durationIsTalkOnly: true,
-            outcome: decision.outcome,
-          });
+          openStatusSheet(
+            decision.log ? decision.outcome : "no_answer",
+            read.durationSeconds ?? 0,
+            false,
+          );
           return;
         }
         if (sessionId && read.kind !== "outgoing") {
           setVerificationMessage("Call not verified. No device evidence was submitted.");
+          openStatusSheet("no_answer", 0, false);
           return;
         }
         const decision = decideAutoLog(read);
-        if (!decision.log) return;
+        if (!decision.log) {
+          openStatusSheet("no_answer", read.durationSeconds ?? 0, false);
+          return;
+        }
         const pending: PostCallPrompt = {
           durationSeconds: decision.durationSeconds,
           durationIsTalkOnly: true,
@@ -240,7 +273,9 @@ export function useAutoDialerCallLog({
           leadId: context.leadId,
           calledAt,
         };
-        void submitCallLog(pending, decision.outcome).catch(() => undefined);
+        void submitCallLog(pending, decision.outcome).catch(() => {
+          openStatusSheet(decision.outcome, decision.durationSeconds, false);
+        });
       });
     },
     [submitCallLog],

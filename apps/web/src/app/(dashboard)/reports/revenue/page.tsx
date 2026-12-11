@@ -54,7 +54,7 @@ function sortValue(row: RevenuePipelineProjectRow, key: SortKey): string | numbe
 
 export default function RevenuePipelineReportPage() {
   const router = useRouter();
-  const { ready, canViewReports, canExportReports } = usePermissions();
+  const { ready, canViewTeamReport, canExportReports } = usePermissions();
   const { filters, setFilters, dateFrom, dateTo, labelFrom, labelTo } = useReportFilters();
   const [sortKey, setSortKey] = useState<SortKey>("projectName");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
@@ -62,13 +62,13 @@ export default function RevenuePipelineReportPage() {
 
   useEffect(() => {
     if (!ready) return;
-    if (!canViewReports) router.replace("/");
-  }, [ready, canViewReports, router]);
+    if (!canViewTeamReport) router.replace("/");
+  }, [ready, canViewTeamReport, router]);
 
   const report = useRevenuePipelineReport({
     dateFrom,
     dateTo,
-    enabled: ready && canViewReports,
+    enabled: ready && canViewTeamReport,
   });
 
   const rows = useMemo(() => {
@@ -131,7 +131,7 @@ export default function RevenuePipelineReportPage() {
     return <p className="text-muted-foreground">Loading…</p>;
   }
 
-  if (!canViewReports) {
+  if (!canViewTeamReport) {
     return (
       <AccessDeniedEmptyState description="Revenue Pipeline is limited to managers and admins." />
     );

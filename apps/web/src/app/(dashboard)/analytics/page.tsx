@@ -30,7 +30,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 
 export default function AnalyticsPage() {
-  const { canViewReports, ready } = usePermissions();
+  const { canViewTeamReport, ready } = usePermissions();
   const [filters, setFilters] = useState<AnalyticsFilterValue>(defaultAnalyticsFilters);
   const [periodReady, setPeriodReady] = useState(false);
   const queryClient = useQueryClient();
@@ -43,9 +43,9 @@ export default function AnalyticsPage() {
     [filters],
   );
 
-  const overview = useAnalyticsOverview(dateFrom, dateTo, ready && canViewReports);
+  const overview = useAnalyticsOverview(dateFrom, dateTo, ready && canViewTeamReport);
 
-  if (ready && !canViewReports) {
+  if (ready && !canViewTeamReport) {
     return (
       <div className="space-y-6">
         <PageHeader

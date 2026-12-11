@@ -1,5 +1,6 @@
 jest.mock("@/lib/callLogNative", () => ({
   waitForOutgoingCall: jest.fn(),
+  requestCallLogPermission: jest.fn().mockResolvedValue(false),
 }));
 
 jest.mock("@/hooks/useCallDurationTracking", () => ({
@@ -127,8 +128,11 @@ describe("useAutoDialerCallLog auto-record", () => {
       callLogId: "row-9",
     });
     const logCall = jest.fn().mockResolvedValue({ ok: true });
+    const onLogged = jest.fn();
     const submitDeviceEvidence = jest.fn().mockResolvedValue({ eligible: true, unverified: false });
-    const { result } = renderHook(() => useAutoDialerCallLog({ logCall, submitDeviceEvidence }));
+    const { result } = renderHook(() =>
+      useAutoDialerCallLog({ logCall, submitDeviceEvidence, onLogged }),
+    );
     act(() => {
       result.current.beginCall(
         { leadId: "lead-1", leadName: "Test", phoneNumber: "+918971558855" },
@@ -150,7 +154,46 @@ describe("useAutoDialerCallLog auto-record", () => {
       );
     });
     expect(logCall).not.toHaveBeenCalled();
+    expect(onLogged).toHaveBeenCalledWith(
+      "answered",
+      expect.objectContaining({ leadId: "lead-1", counted: true, durationSeconds: 4 }),
+    );
     expect(result.current.verificationMessage).toMatch(/does not prove a person answered/);
+  });
+
+  it("opens the lead status sheet when the call log cannot be matched and does not invent a count", async () => {
+    (waitForOutgoingCall as jest.Mock).mockResolvedValue({ kind: "no_match" });
+    const logCall = jest.fn().mockResolvedValue({ ok: true });
+    const onLogged = jest.fn();
+    const { result } = renderHook(() =>
+      useAutoDialerCallLog({
+        logCall,
+        onLogged,
+        submitDeviceEvidence: jest.fn(),
+      }),
+    );
+    act(() => {
+      result.current.beginCall(
+        { leadId: "lead-1", leadName: "Test", phoneNumber: "+918971558855" },
+        "session-1",
+      );
+    });
+    const tracking = (useCallDurationTracking as jest.Mock).mock.results.at(-1)?.value as {
+      __onReturn: (info: { calledAt: string; durationMinutes: number }) => void;
+    };
+    act(() => {
+      tracking.__onReturn({
+        calledAt: new Date(Date.now() - 20_000).toISOString(),
+        durationMinutes: 0,
+      });
+    });
+    await waitFor(() => {
+      expect(onLogged).toHaveBeenCalledWith(
+        "no_answer",
+        expect.objectContaining({ leadId: "lead-1", counted: false }),
+      );
+    });
+    expect(logCall).not.toHaveBeenCalled();
   });
 
   it("keeps the explicit session and asks for a retry when evidence submission fails", async () => {

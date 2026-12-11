@@ -109,10 +109,10 @@ class CallLogModule(private val reactContext: ReactApplicationContext) :
 
     private fun digitsOnly(value: String): String = value.replace(Regex("[^\\\\d]"), "")
 
-    private fun indianNational(digits: String): String? = when {
-        digits.length == 10 -> digits
-        digits.length == 12 && digits.startsWith("91") -> digits.substring(2)
-        else -> null
+    /** Same last-10 key the CRM uses, so 0…, 91…, and +91… are one mobile. */
+    private fun phoneLast10(digits: String): String? {
+        if (digits.length < 10) return null
+        return digits.substring(digits.length - 10)
     }
 
     private fun numbersMatch(a: String, b: String): Boolean {
@@ -120,9 +120,9 @@ class CallLogModule(private val reactContext: ReactApplicationContext) :
         val right = digitsOnly(b)
         if (left.isEmpty() || right.isEmpty()) return false
         if (left == right) return true
-        val leftIndian = indianNational(left)
-        val rightIndian = indianNational(right)
-        return leftIndian != null && leftIndian == rightIndian
+        val leftKey = phoneLast10(left)
+        val rightKey = phoneLast10(right)
+        return leftKey != null && leftKey == rightKey
     }
 }
 `;

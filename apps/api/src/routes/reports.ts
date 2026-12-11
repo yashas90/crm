@@ -32,14 +32,13 @@ function defaultTodayRange() {
   return { dateFrom: start, dateTo: end };
 }
 
-// If an agent could access reports, user_id from query would be ignored and forced to authUser.id.
-// In practice agents are blocked by requireReportsAccess (canViewReports) before handlers run.
+// Other report routes still reject agents. If one is opened later, ignore a requested user id.
 function resolveReportUserId(authUser: AuthUser, requested?: string) {
   if (authUser.role === "agent") return authUser.id;
   return requested;
 }
 
-// canViewReports: admin/manager only; agents receive 403 on all /reports/* routes.
+// Team, revenue, source, and overview reports stay with managers and admins.
 function requireReportsAccess(c: {
   get: (key: "authUser") => AuthUser;
   json: (body: unknown, status?: number) => Response;
@@ -60,6 +59,24 @@ function requireReportsAccess(c: {
     );
   }
   return null;
+}
+
+// Employees may read their own calling report. The user scope below forces their id.
+function requireCallsReportAccess(c: {
+  get: (key: "authUser") => AuthUser;
+  json: (body: unknown, status?: number) => Response;
+}) {
+  const authUser = c.get("authUser") as AuthUser;
+  if (authUser.role === "agent") {
+    if (!canViewReports(authUser)) {
+      return c.json(
+        { ok: false, error: { code: "FORBIDDEN", message: "Reports access denied" } },
+        403,
+      );
+    }
+    return null;
+  }
+  return requireReportsAccess(c);
 }
 
 function requireReportsExportAccess(c: {
@@ -190,6 +207,7 @@ async function parseCallsReportRequest(
       : resolveReportUserId(authUser, scopedUsers.userId ?? parsed.data.userId),
     userIds: scopedUsers.userIds,
     status: parsed.data.status,
+    withTeam: authUser.role === "agent" ? false : parsed.data.withTeam,
   };
 
   return { ok: true, scopedQuery, parsed: parsed.data };
@@ -281,7 +299,7 @@ reportsRoutes.get("/calls/export", async (c) => {
 });
 
 reportsRoutes.get("/calls", async (c) => {
-  const denied = requireReportsAccess(c);
+  const denied = requireCallsReportAccess(c);
   if (denied) return denied;
   const authUser = c.get("authUser") as AuthUser;
   const result = await parseCallsReportRequest(authUser, c.req.query());

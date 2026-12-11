@@ -195,11 +195,13 @@ export function LeadDetailScreen({ route, navigation }: Props) {
     logCall: (payload) => logCall.mutateAsync(payload),
     submitDeviceEvidence: (input) => submitPersonalSimEvidence(input),
     onLogged: async (_outcome, meta) => {
-      // Invalidation in useLogCall already marks calls/lead detail stale — do not
-      // force a second refetch while the status sheet is opening (post-call hitch).
-      void feedbackCallSaved();
+      const counted = meta.counted !== false;
+      if (counted) {
+        void feedbackCallSaved();
+        void Promise.all([refetch(), refetchCalls()]);
+      }
       if (meta.leadId) {
-        setStatusSheetAfterCall(true);
+        setStatusSheetAfterCall(counted);
         setStatusSheetOpen(true);
       }
     },
