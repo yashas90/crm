@@ -19,6 +19,17 @@ export type FailedLeadRetryRow = {
   createdAt: Date;
 };
 
+/**
+ * Space Graph re-pulls after a failure. The first retry can run on the next
+ * 30s tick. Later attempts wait longer so a database rejection cannot call
+ * the leadgen API once per tick.
+ */
+export function metaFailedLeadRetryDelayMs(retryCount: number): number {
+  if (retryCount <= 0) return 30_000;
+  const step = Math.min(retryCount, 5);
+  return Math.min(60_000 * 2 ** (step - 1), 15 * 60 * 1000);
+}
+
 export function isMetaLeadRetryDue(
   row: FailedLeadRetryRow,
   now = Date.now(),

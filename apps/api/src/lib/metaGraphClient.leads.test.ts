@@ -3,8 +3,10 @@ import {
   MetaGraphApiError,
   collectGraphLeadPage,
   filterGraphLeadsSince,
+  isMetaPageAccessError,
   isMetaRateLimitError,
   leadCreatedTimeUnix,
+  metaRateLimitPauseMs,
 } from "./metaGraphClient.js";
 
 describe("isMetaRateLimitError", () => {
@@ -14,6 +16,28 @@ describe("isMetaRateLimitError", () => {
     expect(isMetaRateLimitError(new MetaGraphApiError(400, "limit", { code: 80004 }))).toBe(true);
     expect(isMetaRateLimitError(new MetaGraphApiError(400, "other", { code: 190 }))).toBe(false);
     expect(isMetaRateLimitError(new Error("no"))).toBe(false);
+  });
+
+  it("waits longer after a leadgen account limit than a generic limit", () => {
+    expect(metaRateLimitPauseMs(new MetaGraphApiError(400, "leadgen", { code: 80005 }))).toBe(
+      15 * 60 * 1000,
+    );
+    expect(metaRateLimitPauseMs(new MetaGraphApiError(429, "too many"))).toBe(5 * 60 * 1000);
+  });
+
+  it("treats a missing or unauthorized page as a page access error", () => {
+    expect(isMetaPageAccessError(new MetaGraphApiError(400, "bad token", { code: 190 }))).toBe(
+      true,
+    );
+    expect(
+      isMetaPageAccessError(
+        new MetaGraphApiError(400, "Unsupported get request", { code: 100, errorSubcode: 33 }),
+      ),
+    ).toBe(true);
+    expect(isMetaPageAccessError(new MetaGraphApiError(400, "leadgen", { code: 80005 }))).toBe(
+      false,
+    );
+    expect(isMetaPageAccessError(new Error("no"))).toBe(false);
   });
 });
 

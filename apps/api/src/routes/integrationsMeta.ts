@@ -16,6 +16,7 @@ import {
 import { enqueueMetaLeadIngest, isDurableJobsEnabled } from "../lib/jobQueue.js";
 import { logger } from "../lib/logger.js";
 import { isMetaLeadgenAllowed } from "../lib/metaWebhookScope.js";
+import { sanitizeDiagnosticMessage } from "../lib/postgresErrorMeta.js";
 import { metaWebhookRateLimit } from "../middleware/rateLimit.js";
 import {
   processLeadgenWebhook,
@@ -102,7 +103,9 @@ async function processMetaLeadWebhook(body: MetaLeadgenWebhookBody) {
       logger.error("Failed to ingest Meta lead", {
         leadgenId: change.leadgen_id,
         pageId: change.page_id,
-        error: error instanceof Error ? error.message : String(error),
+        error: sanitizeDiagnosticMessage(
+          error instanceof Error ? error.message : String(error),
+        ).slice(0, 300),
       });
     }
   }

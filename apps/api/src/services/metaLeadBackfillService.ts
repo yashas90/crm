@@ -8,8 +8,23 @@ import { SINGLE_TENANT_ORG_ID } from "../lib/constants.js";
 import { db } from "../lib/db.js";
 import { asMetaId } from "../lib/facebook.js";
 import { logger } from "../lib/logger.js";
-import { getFormLeads, getLeadForms, isMetaRateLimitError } from "../lib/metaGraphClient.js";
-import { pauseMetaGraphPull } from "../lib/metaRateLimitPause.js";
+import {
+  getFormLeads,
+  getLeadForms,
+  isMetaPageAccessError,
+  isMetaRateLimitError,
+  metaRateLimitPauseMs,
+} from "../lib/metaGraphClient.js";
+import {
+  MetaGraphCooldownError,
+  isolateMetaPage,
+  metaGraphPullPaused,
+  metaGraphPullPausedMs,
+  metaPageIsolated,
+  pauseMetaGraphPull,
+} from "../lib/metaRateLimitPause.js";
+import { ensureMetaRateLimitPauseLoaded } from "../lib/metaRateLimitPauseStore.js";
+import { sanitizeDiagnosticMessage } from "../lib/postgresErrorMeta.js";
 import { processLeadgenWebhook } from "./metaLeadIngestService.js";
 import { getPageAccessToken } from "./metaTokenService.js";
 
@@ -65,6 +80,8 @@ async function loadGraphForms(
 
   const forms: FormScanTarget[] = [];
   for (const page of pages) {
+    if (metaGraphPullPaused()) break;
+    if (metaPageIsolated(page.metaPageId)) continue;
     const pageToken = await getPageAccessToken(orgId, page.metaPageId);
     if (!pageToken) continue;
     try {
@@ -75,10 +92,18 @@ async function loadGraphForms(
         forms.push({ formId, metaPageId: page.metaPageId });
       }
     } catch (error) {
+      const raw = error instanceof Error ? error.message : String(error);
       logger.warn("Meta lead backfill: listing Graph forms failed", {
         pageId: page.metaPageId,
-        error: error instanceof Error ? error.message : String(error),
+        error: sanitizeDiagnosticMessage(raw).slice(0, 180),
       });
+      if (error instanceof MetaGraphCooldownError || isMetaRateLimitError(error)) {
+        if (isMetaRateLimitError(error)) pauseMetaGraphPull(metaRateLimitPauseMs(error));
+        break;
+      }
+      if (isMetaPageAccessError(error)) {
+        isolateMetaPage(page.metaPageId, 15 * 60 * 1000);
+      }
     }
   }
   return forms;
@@ -121,6 +146,22 @@ export async function backfillMetaLeads(
   const via =
     syncType === "leads_continuity" || !includeUnselected ? "reconciliation" : "manual_pull";
 
+  await ensureMetaRateLimitPauseLoaded();
+  if (metaGraphPullPaused()) {
+    logger.info("Skipping Meta lead backfill during Graph cooldown", {
+      pausedMs: metaGraphPullPausedMs(),
+      syncType,
+    });
+    return {
+      formsScanned: 0,
+      leadsSeen: 0,
+      ingested: 0,
+      skipped: 0,
+      failed: 0,
+      errors: [],
+    };
+  }
+
   const discoverFormsFromGraph = options.discoverFormsFromGraph ?? includeUnselected;
   const dbForms = await loadDbForms(orgId, includeUnselected);
   const graphForms = discoverFormsFromGraph ? await loadGraphForms(orgId, includeUnselected) : [];
@@ -140,7 +181,8 @@ export async function backfillMetaLeads(
 
   try {
     for (const form of forms) {
-      if (stopForRateLimit) break;
+      if (stopForRateLimit || metaGraphPullPaused()) break;
+      if (metaPageIsolated(form.metaPageId)) continue;
       result.formsScanned += 1;
       const pageToken = await getPageAccessToken(orgId, form.metaPageId);
       if (!pageToken) {
@@ -178,20 +220,25 @@ export async function backfillMetaLeads(
         }
         graphLeads = listed.leads;
       } catch (error) {
-        result.failed += 1;
-        const message = error instanceof Error ? error.message : String(error);
-        result.errors.push({ formId: form.formId, error: message });
-        logger.error("Meta lead backfill form list failed", {
-          formId: form.formId,
-          error: message,
-        });
-        if (isMetaRateLimitError(error)) {
-          pauseMetaGraphPull();
+        const message = sanitizeDiagnosticMessage(
+          error instanceof Error ? error.message : String(error),
+        ).slice(0, 300);
+        if (error instanceof MetaGraphCooldownError || isMetaRateLimitError(error)) {
+          if (isMetaRateLimitError(error)) pauseMetaGraphPull(metaRateLimitPauseMs(error));
           stopForRateLimit = true;
           logger.warn("Meta lead pull backing off after a Graph rate limit", {
             formId: form.formId,
           });
           break;
+        }
+        result.failed += 1;
+        result.errors.push({ formId: form.formId, error: message });
+        logger.error("Meta lead backfill form list failed", {
+          formId: form.formId,
+          error: message,
+        });
+        if (isMetaPageAccessError(error)) {
+          isolateMetaPage(form.metaPageId, 15 * 60 * 1000);
         }
         continue;
       }
@@ -216,7 +263,7 @@ export async function backfillMetaLeads(
         }
 
         try {
-          await processLeadgenWebhook(
+          const outcome = await processLeadgenWebhook(
             {
               leadgen_id: leadgenId,
               page_id: form.metaPageId,
@@ -230,23 +277,37 @@ export async function backfillMetaLeads(
             },
             { orgId, via },
           );
-          result.ingested += 1;
+          if (outcome === "deferred") {
+            result.skipped += 1;
+            if (metaGraphPullPaused()) {
+              stopForRateLimit = true;
+              break;
+            }
+            continue;
+          }
+          if (outcome === "ingested") result.ingested += 1;
+          else result.skipped += 1;
         } catch (error) {
+          const message = sanitizeDiagnosticMessage(
+            error instanceof Error ? error.message : String(error),
+          ).slice(0, 300);
+          if (isMetaRateLimitError(error)) {
+            pauseMetaGraphPull(metaRateLimitPauseMs(error));
+            stopForRateLimit = true;
+            logger.warn("Meta lead pull backing off after a Graph rate limit", {
+              formId: form.formId,
+            });
+            break;
+          }
           result.failed += 1;
-          const message = error instanceof Error ? error.message : String(error);
           result.errors.push({ formId: form.formId, leadgenId, error: message });
           logger.error("Meta lead backfill ingest failed", {
             formId: form.formId,
             leadgenId,
             error: message,
           });
-          if (isMetaRateLimitError(error)) {
-            pauseMetaGraphPull();
-            stopForRateLimit = true;
-            logger.warn("Meta lead pull backing off after a Graph rate limit", {
-              formId: form.formId,
-            });
-            break;
+          if (isMetaPageAccessError(error)) {
+            isolateMetaPage(form.metaPageId, 15 * 60 * 1000);
           }
         }
       }

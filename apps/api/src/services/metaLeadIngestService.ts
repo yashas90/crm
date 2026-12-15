@@ -26,8 +26,25 @@ import {
   normalizeMetaLeadgenChange,
 } from "../lib/facebook.js";
 import { logger } from "../lib/logger.js";
-import { type GraphLeadDetails, getLeadDetails } from "../lib/metaGraphClient.js";
+import {
+  type GraphLeadDetails,
+  getLeadDetails,
+  isMetaPageAccessError,
+  isMetaRateLimitError,
+  metaRateLimitPauseMs,
+} from "../lib/metaGraphClient.js";
+import {
+  MetaGraphCooldownError,
+  isolateMetaPage,
+  metaLeadReadPaused,
+  pauseMetaGraphPull,
+} from "../lib/metaRateLimitPause.js";
+import { ensureMetaRateLimitPauseLoaded } from "../lib/metaRateLimitPauseStore.js";
 import { publishMetaLiveLead } from "../lib/metaRealtimeBus.js";
+import {
+  extractPostgresErrorMetaFromChain,
+  sanitizeDiagnosticMessage,
+} from "../lib/postgresErrorMeta.js";
 import { adLeadService } from "./adLeadService.js";
 import { enqueueConversionForLeadStatusChange } from "./metaConversionService.js";
 import { pickMetaFormAssignee } from "./metaFormAssignment.js";
@@ -174,7 +191,10 @@ async function upsertFacebookLeadMirror(
     })
     .onConflictDoUpdate({
       target: [facebookLeads.orgId, facebookLeads.leadgenId],
-      set: { leadId: crmLeadId },
+      set: {
+        leadId: crmLeadId,
+        ...(leadDetails.created_time ? { createdTime: new Date(leadDetails.created_time) } : {}),
+      },
     });
 }
 
@@ -190,6 +210,8 @@ export type MetaLeadIngestJobPayload = {
   webhookId?: string | null;
 };
 
+export type LeadgenProcessResult = "ingested" | "deferred" | "skipped";
+
 /**
  * Full DB-driven ingest for a single `leadgen` webhook change: resolves the
  * page access token from `facebook_pages`, fetches lead details from Graph,
@@ -200,7 +222,7 @@ export type MetaLeadIngestJobPayload = {
 export async function processLeadgenWebhook(
   changeInput: MetaLeadgenWebhookValue,
   options: ProcessLeadgenOptions = {},
-): Promise<void> {
+): Promise<LeadgenProcessResult> {
   const change = normalizeMetaLeadgenChange(changeInput);
   if (!change) {
     throw new Error("Meta leadgen payload missing leadgen_id or page_id");
@@ -215,7 +237,16 @@ export async function processLeadgenWebhook(
     logger.info("Meta leadgen webhook already processed — skipping", {
       leadgenId: change.leadgen_id,
     });
-    return;
+    return "skipped";
+  }
+
+  await ensureMetaRateLimitPauseLoaded();
+  if (metaLeadReadPaused(change.page_id)) {
+    logger.info("Preserved Meta lead during Graph cooldown", {
+      leadgenId: change.leadgen_id,
+      pageId: change.page_id,
+    });
+    return "deferred";
   }
 
   if (record.webhookId) {
@@ -408,20 +439,52 @@ export async function processLeadgenWebhook(
       pageId: change.page_id,
       via,
     });
+    return "ingested";
   } catch (error) {
+    if (error instanceof MetaGraphCooldownError) {
+      if (record.webhookId) {
+        await db
+          .update(facebookWebhooks)
+          .set({
+            status: "queued",
+            errorMessage: "Waiting for the Graph lead-read cooldown",
+          })
+          .where(eq(facebookWebhooks.id, record.webhookId));
+      }
+      logger.info("Preserved Meta lead during Graph cooldown", {
+        leadgenId: change.leadgen_id,
+        pageId: change.page_id,
+      });
+      return "deferred";
+    }
+
     const message = error instanceof Error ? error.message : String(error);
+    const dbError = extractPostgresErrorMetaFromChain(error);
+    if (isMetaRateLimitError(error)) {
+      pauseMetaGraphPull(metaRateLimitPauseMs(error));
+    } else if (isMetaPageAccessError(error)) {
+      isolateMetaPage(change.page_id, 15 * 60 * 1000);
+    }
     logger.error("Meta leadgen webhook processing failed", {
       leadgenId: change.leadgen_id,
       pageId: change.page_id,
-      error: message,
+      error: dbError
+        ? "database rejected the lead write"
+        : sanitizeDiagnosticMessage(message).slice(0, 300),
+      ...(dbError ? { dbError } : {}),
     });
 
+    const storedError = dbError
+      ? `database rejected the lead write (${[dbError.code, dbError.constraint, dbError.column]
+          .filter(Boolean)
+          .join(" ")})`
+      : sanitizeDiagnosticMessage(message);
     if (record.webhookId) {
       await db
         .update(facebookWebhooks)
         .set({
           status: "failed",
-          errorMessage: message,
+          errorMessage: storedError.slice(0, 500),
           retryCount: sql`${facebookWebhooks.retryCount} + 1`,
         })
         .where(eq(facebookWebhooks.id, record.webhookId));

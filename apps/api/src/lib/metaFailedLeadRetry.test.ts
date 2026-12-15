@@ -4,6 +4,7 @@ import {
   META_FAILED_LEAD_MAX_ATTEMPTS,
   META_STUCK_LEAD_MS,
   isMetaLeadRetryDue,
+  metaFailedLeadRetryDelayMs,
 } from "./metaFailedLeadRetry.js";
 
 const now = Date.parse("2026-10-23T12:00:00.000Z");
@@ -44,5 +45,12 @@ describe("isMetaLeadRetryDue", () => {
 
   it("does not retry a lead that already landed", () => {
     expect(isMetaLeadRetryDue(row("processed", 0, 60_000), now, true)).toBe(false);
+  });
+
+  it("spaces later Graph re-pulls instead of calling on every tick", () => {
+    expect(metaFailedLeadRetryDelayMs(0)).toBe(30_000);
+    expect(metaFailedLeadRetryDelayMs(1)).toBe(60_000);
+    expect(metaFailedLeadRetryDelayMs(3)).toBe(4 * 60_000);
+    expect(metaFailedLeadRetryDelayMs(8)).toBe(15 * 60 * 1000);
   });
 });

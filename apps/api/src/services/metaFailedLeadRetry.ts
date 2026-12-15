@@ -15,7 +15,26 @@ import {
   META_FAILED_LEAD_MAX_ATTEMPTS,
   META_STUCK_LEAD_MS,
   isMetaLeadRetryDue,
+  metaFailedLeadRetryDelayMs,
 } from "../lib/metaFailedLeadRetry.js";
+import {
+  isMetaPageAccessError,
+  isMetaRateLimitError,
+  metaRateLimitPauseMs,
+} from "../lib/metaGraphClient.js";
+import {
+  isolateMetaPage,
+  metaGraphPullPaused,
+  metaPageIsolated,
+  pauseMetaGraphPull,
+} from "../lib/metaRateLimitPause.js";
+import {
+  ensureMetaRateLimitPauseLoaded,
+  forgetPersistedRetryDeadline,
+  persistedRetryDeadline,
+  rememberPersistedRetryDeadline,
+} from "../lib/metaRateLimitPauseStore.js";
+import { sanitizeDiagnosticMessage } from "../lib/postgresErrorMeta.js";
 import { processLeadgenWebhook } from "./metaLeadIngestService.js";
 
 export type FailedMetaLeadRetryResult = {
@@ -26,6 +45,7 @@ export type FailedMetaLeadRetryResult = {
 };
 
 let retryInFlight = false;
+const nextRetryAt = new Map<string, number>();
 
 export async function retryFailedMetaLeads(
   orgId: string = SINGLE_TENANT_ORG_ID,
@@ -39,6 +59,11 @@ export async function retryFailedMetaLeads(
   };
 
   if (retryInFlight) return result;
+  await ensureMetaRateLimitPauseLoaded();
+  if (metaGraphPullPaused()) {
+    logger.info("Skipping Meta failed-lead re-pull during Graph rate-limit backoff");
+    return result;
+  }
   retryInFlight = true;
 
   const thorough = options.thorough === true;
@@ -81,11 +106,15 @@ export async function retryFailedMetaLeads(
 
     for (const row of rows) {
       if (!isMetaLeadRetryDue(row, now, thorough)) continue;
+      const waitingUntil = Math.max(nextRetryAt.get(row.id) ?? 0, persistedRetryDeadline(row.id));
+      if (waitingUntil > now) continue;
       result.checked += 1;
 
       const change = normalizeMetaLeadgenChange(
         row.payload as Parameters<typeof normalizeMetaLeadgenChange>[0],
       );
+      if (change && metaPageIsolated(change.page_id)) continue;
+
       if (!change) {
         await db
           .update(facebookWebhooks)
@@ -111,20 +140,41 @@ export async function retryFailedMetaLeads(
       }
 
       try {
-        await processLeadgenWebhook(change, {
+        const outcome = await processLeadgenWebhook(change, {
           orgId,
           webhookId: row.id,
           via: "reconciliation",
         });
-        result.recovered += 1;
-        logger.info("Re-pulled a failed Meta lead", { leadgenId: change.leadgen_id });
+        if (outcome === "deferred") {
+          if (metaGraphPullPaused()) break;
+          continue;
+        }
+        nextRetryAt.delete(row.id);
+        forgetPersistedRetryDeadline(row.id);
+        if (outcome === "ingested") {
+          result.recovered += 1;
+          logger.info("Re-pulled a failed Meta lead", { leadgenId: change.leadgen_id });
+        } else {
+          result.alreadyIngested += 1;
+        }
       } catch (error) {
         result.stillFailed += 1;
+        const retryAt = now + metaFailedLeadRetryDelayMs(row.retryCount + 1);
+        nextRetryAt.set(row.id, retryAt);
+        rememberPersistedRetryDeadline(row.id, retryAt);
+        const raw = error instanceof Error ? error.message : String(error);
         logger.warn("Re-pull of a failed Meta lead did not land", {
           leadgenId: change.leadgen_id,
           attempt: row.retryCount + 1,
-          error: error instanceof Error ? error.message : String(error),
+          error: sanitizeDiagnosticMessage(raw).slice(0, 180),
         });
+        if (isMetaRateLimitError(error)) {
+          pauseMetaGraphPull(metaRateLimitPauseMs(error));
+          break;
+        }
+        if (isMetaPageAccessError(error)) {
+          isolateMetaPage(change.page_id, 15 * 60 * 1000);
+        }
       }
     }
 

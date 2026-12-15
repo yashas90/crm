@@ -13,6 +13,7 @@ import { getApiVersion, getDeployIdentity, getDeployMarker } from "./lib/apiVers
 import { resolveCorsOrigins } from "./lib/cors.js";
 import { env } from "./lib/env.js";
 import { logger } from "./lib/logger.js";
+import { installMetaRateLimitPersistence } from "./lib/metaRateLimitPauseStore.js";
 import { jsonError } from "./lib/response.js";
 import { parseSchedulerMode } from "./lib/schedulerMode.js";
 import { startTokenBlocklistRefresh } from "./lib/tokenBlocklist.js";
@@ -188,6 +189,7 @@ function tuneHttpKeepAlive(server: Server) {
 
 // Skip binding a port when Vitest imports this module for integration tests.
 if (process.env.VITEST !== "true") {
+  installMetaRateLimitPersistence();
   logger.info("API boot identity", {
     version: getApiVersion(),
     deployMarker: getDeployMarker(),

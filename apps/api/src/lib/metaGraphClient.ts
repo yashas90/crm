@@ -8,6 +8,7 @@
  */
 import { env } from "./env.js";
 import { logger } from "./logger.js";
+import { MetaGraphCooldownError, metaGraphPullPaused } from "./metaRateLimitPause.js";
 
 export const GRAPH_API_VERSION = env.META_GRAPH_API_VERSION?.trim() || "v21.0";
 const GRAPH_BASE_URL = "https://graph.facebook.com";
@@ -54,6 +55,30 @@ export function isMetaRateLimitError(error: unknown): boolean {
   if (code == null) return false;
   if (META_RATE_LIMIT_CODES.has(code)) return true;
   return code >= 80000 && code <= 80014;
+}
+
+/** Leadgen account limits (#80000–#80014, including #80005) need a longer quiet period than a generic 429. */
+export function metaRateLimitPauseMs(error: unknown): number {
+  const code = error instanceof MetaGraphApiError ? error.code : undefined;
+  if (code != null && code >= 80000 && code <= 80014) return 15 * 60 * 1000;
+  return 5 * 60 * 1000;
+}
+
+/**
+ * Page token, permission, or missing-object errors. These must not pause
+ * healthy pages. Rate-limit codes are excluded.
+ */
+export function isMetaPageAccessError(error: unknown): boolean {
+  if (!(error instanceof MetaGraphApiError) || isMetaRateLimitError(error)) return false;
+  const code = error.code;
+  if (code === 10 || code === 102 || code === 190 || code === 200 || code === 210 || code === 230) {
+    return true;
+  }
+  if (code !== 100) return false;
+  if (error.errorSubcode === 33) return true;
+  return /does not exist|unsupported get request|missing permissions|cannot be loaded/i.test(
+    error.message,
+  );
 }
 
 type GraphErrorBody = {
@@ -547,6 +572,9 @@ export async function getLeadDetails(
   leadId: string,
   accessToken: string,
 ): Promise<GraphLeadDetails> {
+  if (metaGraphPullPaused()) {
+    throw new MetaGraphCooldownError();
+  }
   const { data } = await graphGet<GraphLeadDetails>(leadId, accessToken, {
     fields: "id,created_time,ad_id,adset_id,campaign_id,form_id,field_data",
   });
@@ -647,6 +675,9 @@ export async function getFormLeads(
   let truncated = false;
 
   while (page < maxPages) {
+    if (metaGraphPullPaused()) {
+      throw new MetaGraphCooldownError();
+    }
     page += 1;
     let json: GraphPagedResponse<GraphFormLeadSummary>;
 

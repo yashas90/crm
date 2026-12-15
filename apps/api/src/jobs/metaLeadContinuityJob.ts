@@ -14,6 +14,7 @@
  */
 import { logger } from "../lib/logger.js";
 import { metaGraphPullPaused, metaGraphPullPausedMs } from "../lib/metaRateLimitPause.js";
+import { ensureMetaRateLimitPauseLoaded } from "../lib/metaRateLimitPauseStore.js";
 import { retryFailedMetaLeads } from "../services/metaFailedLeadRetry.js";
 import { backfillMetaLeads } from "../services/metaLeadBackfillService.js";
 import { subscribeSelectedPagesToLeadgen } from "../services/metaPageSyncService.js";
@@ -39,6 +40,7 @@ function preferMode(current: PullMode, incoming: PullMode): PullMode {
 }
 
 async function pullRecentMetaLeads(mode: PullMode) {
+  await ensureMetaRateLimitPauseLoaded();
   if (metaGraphPullPaused()) {
     logger.info("Skipping Meta lead pull during Graph rate-limit backoff", {
       mode,
