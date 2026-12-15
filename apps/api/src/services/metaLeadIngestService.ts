@@ -25,6 +25,7 @@ import {
   mapFacebookLeadToNormalizedAdLead,
   normalizeMetaLeadgenChange,
 } from "../lib/facebook.js";
+import { phoneLast10Digits } from "../lib/leadPhone.js";
 import { logger } from "../lib/logger.js";
 import { META_FAILED_LEAD_MAX_ATTEMPTS } from "../lib/metaFailedLeadRetry.js";
 import {
@@ -51,6 +52,7 @@ import {
 import { adLeadService } from "./adLeadService.js";
 import { enqueueConversionForLeadStatusChange } from "./metaConversionService.js";
 import { pickMetaFormAssignee } from "./metaFormAssignment.js";
+import { ingestApprovedMetaEnquiry } from "./metaInboundConversion.js";
 import { getPageAccessToken } from "./metaTokenService.js";
 import { taskService } from "./taskService.js";
 
@@ -323,7 +325,32 @@ export async function processLeadgenWebhook(
     const normalized = mapFacebookLeadToNormalizedAdLead(change.leadgen_id, leadDetails, change);
     const projectId = await resolveProjectId(change, orgId);
 
-    const lead = await adLeadService.ingestAdLead(normalized, { skipNotification: true });
+    const phoneKey = phoneLast10Digits(normalized.phone ?? "");
+    let lead: typeof leads.$inferSelect;
+    if (phoneKey) {
+      const resolved = await ingestApprovedMetaEnquiry(normalized);
+      if (resolved.kind === "admin_review") {
+        await upsertFacebookLeadMirror(orgId, change, leadDetails, null);
+        if (record.webhookId) {
+          await db
+            .update(facebookWebhooks)
+            .set({
+              status: "failed",
+              errorMessage: `permanent admin review: ${resolved.reason}`,
+            })
+            .where(eq(facebookWebhooks.id, record.webhookId));
+        }
+        logger.warn("Meta enquiry preserved for admin review", {
+          leadgenId: change.leadgen_id,
+          pageId: change.page_id,
+          reason: resolved.reason,
+        });
+        return "permanent_failure";
+      }
+      lead = resolved.lead;
+    } else {
+      lead = await adLeadService.ingestAdLead(normalized, { skipNotification: true });
+    }
 
     if (projectId && (!lead.projectId || !lead.projectName?.trim())) {
       const [project] = await db
