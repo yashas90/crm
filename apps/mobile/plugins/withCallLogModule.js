@@ -100,6 +100,98 @@ class CallLogModule(private val reactContext: ReactApplicationContext) :
     }
 
     /**
+     * Returns only rows whose Indian mobile key is in the CRM key list.
+     * Unmatched personal numbers are not included.
+     */
+    @ReactMethod
+    fun matchCustomerCalls(phoneKeysJson: String, sinceTimestampMs: Double, promise: Promise) {
+        val result = Arguments.createArray()
+        if (!hasPermission()) {
+            val denied = Arguments.createMap()
+            denied.putString("kind", "permission_denied")
+            result.pushMap(denied)
+            promise.resolve(result)
+            return
+        }
+        val keys = HashSet<String>()
+        try {
+            val parsed = org.json.JSONArray(phoneKeysJson)
+            for (index in 0 until parsed.length()) {
+                val key = parsed.optString(index)
+                if (key.length == 10) keys.add(key)
+            }
+        } catch (_: Exception) {
+            promise.resolve(result)
+            return
+        }
+        if (keys.isEmpty()) {
+            promise.resolve(result)
+            return
+        }
+        val projection = arrayOf(Calls._ID, Calls.NUMBER, Calls.TYPE, Calls.DURATION, Calls.DATE)
+        try {
+            val cursor = reactContext.contentResolver.query(
+                Calls.CONTENT_URI,
+                projection,
+                Calls.DATE + " >= ?",
+                arrayOf(sinceTimestampMs.toLong().toString()),
+                Calls.DATE + " DESC",
+            )
+            cursor?.use {
+                val idIdx = it.getColumnIndexOrThrow(Calls._ID)
+                val numberIdx = it.getColumnIndexOrThrow(Calls.NUMBER)
+                val typeIdx = it.getColumnIndexOrThrow(Calls.TYPE)
+                val durationIdx = it.getColumnIndexOrThrow(Calls.DURATION)
+                val dateIdx = it.getColumnIndexOrThrow(Calls.DATE)
+                var scanned = 0
+                while (it.moveToNext() && scanned < 200) {
+                    scanned += 1
+                    val callType = it.getInt(typeIdx)
+                    val allowed =
+                        callType == Calls.INCOMING_TYPE ||
+                            callType == Calls.OUTGOING_TYPE ||
+                            callType == Calls.MISSED_TYPE ||
+                            callType == 5 ||
+                            callType == 100 ||
+                            callType == 101
+                    if (!allowed) continue
+                    val number = it.getString(numberIdx) ?: continue
+                    val key = indianMobileKey(number) ?: continue
+                    if (!keys.contains(key)) continue
+                    val row = Arguments.createMap()
+                    row.putString("kind", "matched")
+                    row.putString("callLogId", it.getLong(idIdx).toString())
+                    row.putString("phoneKey", key)
+                    row.putInt("callType", callType)
+                    row.putDouble("durationSeconds", it.getLong(durationIdx).toDouble())
+                    row.putDouble("startedAtMs", it.getLong(dateIdx).toDouble())
+                    result.pushMap(row)
+                }
+            }
+            promise.resolve(result)
+        } catch (_: Exception) {
+            val failed = Arguments.createMap()
+            failed.putString("kind", "read_failed")
+            result.pushMap(failed)
+            promise.resolve(result)
+        }
+    }
+
+    private fun indianMobileKey(raw: String): String? {
+        val digits = raw.replace(Regex("[^\\\\d]"), "")
+        val national = when {
+            digits.length == 12 && digits.startsWith("91") -> digits.substring(2)
+            digits.length == 11 && digits.startsWith("0") -> digits.substring(1)
+            digits.length == 10 -> digits
+            else -> return null
+        }
+        if (national.length != 10) return null
+        val first = national[0]
+        if (first < '6' || first > '9') return null
+        return national
+    }
+
+    /**
      * Broad call-history reads are disabled. This does not query the phone call log.
      */
     @ReactMethod

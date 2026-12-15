@@ -47,14 +47,20 @@ describe("leadMasking", () => {
     expect(masked.email).toBe("r***@gmail.com");
   });
 
-  it("masks for managers", () => {
+  it("removes customer contact from manager responses", () => {
     const lead = {
       phone: "9876543210",
+      secondaryPhone: "9123456789",
       email: "rahul@gmail.com",
+      notes: "Call 9876543210 tomorrow",
       assignedTo: null,
     };
     expect(shouldMaskLeadContact(manager, lead)).toBe(true);
-    expect(maskLeadContactFields(manager, lead).phone).toBe("98XXXXX210");
+    const hidden = maskLeadContactFields(manager, lead);
+    expect(hidden.phone).toBeNull();
+    expect(hidden.secondaryPhone).toBeNull();
+    expect(hidden.email).toBeNull();
+    expect(hidden.notes).toBe("Call [contact hidden] tomorrow");
   });
 
   it("does not mask for admins", () => {

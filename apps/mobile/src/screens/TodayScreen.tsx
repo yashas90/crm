@@ -28,6 +28,7 @@ import { useAssignableUsers } from "@/hooks/use-users";
 import { useAutoDialerCallLog } from "@/hooks/useAutoDialerCallLog";
 import { useRefreshOnFocus } from "@/hooks/useRefreshOnFocus";
 import { getCurrentUserId, getUser } from "@/lib/auth";
+import { syncCustomerCalls } from "@/lib/customerCallSync";
 import { formatDuration } from "@/lib/dates";
 import { feedbackCallSaved } from "@/lib/feedback";
 import { FLAT_LIST_PERF } from "@/lib/flatList";
@@ -41,6 +42,7 @@ import { colors, radii, shadows, spacing, typography } from "@/theme";
 import { TAB_BAR_SCROLL_PADDING } from "@/theme/layout";
 import { neuCard, neuSticky } from "@/theme/neubrutal";
 import { Ionicons } from "@expo/vector-icons";
+import { outgoingConnectionRate } from "@propninja/types/call-metrics";
 import {
   formatDateTimeIst,
   getIstDayBounds,
@@ -49,7 +51,7 @@ import {
   isSameIstCalendarDay,
 } from "@propninja/types/ist";
 import type { BottomTabScreenProps } from "@react-navigation/bottom-tabs";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Alert, FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -230,6 +232,7 @@ function reportMetrics(
         incomingMissed: number;
         outgoingAnswered: number;
         outgoingNotConnected: number;
+        outgoingTotal: number;
         totalTalkTimeSeconds: number;
         avgTalkTimeSeconds: number;
         siteVisitsBooked: number;
@@ -245,6 +248,13 @@ function reportMetrics(
     { label: "Incoming missed", value: String(row?.incomingMissed ?? 0) },
     { label: "Outgoing answered", value: String(row?.outgoingAnswered ?? 0) },
     { label: "Not connected", value: String(row?.outgoingNotConnected ?? 0) },
+    {
+      label: "Connection",
+      value:
+        outgoingConnectionRate(row?.outgoingAnswered ?? 0, row?.outgoingTotal ?? 0) == null
+          ? "—"
+          : `${outgoingConnectionRate(row?.outgoingAnswered ?? 0, row?.outgoingTotal ?? 0)}%`,
+    },
     { label: "Average talk", value: formatTalk(row?.avgTalkTimeSeconds ?? 0) },
     { label: "Visits booked", value: String(row?.siteVisitsBooked ?? 0) },
     { label: "Visits done", value: String(row?.siteVisitsConducted ?? 0) },
@@ -286,6 +296,23 @@ export function TodayScreen({ route, navigation }: Props) {
   const [statusSheetAfterCall, setStatusSheetAfterCall] = useState(false);
   const [postCallLeadId, setPostCallLeadId] = useState<string | null>(null);
   const [savedToast, setSavedToast] = useState<string | null>(null);
+  const [callSyncWarning, setCallSyncWarning] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (sessionUser?.role !== "agent") return;
+    void syncCustomerCalls()
+      .then((status) => {
+        setCallSyncWarning(
+          status === "permission_denied"
+            ? "Call log permission is off, so incoming and unanswered calls cannot sync."
+            : null,
+        );
+        if (status === "synced") void callReport.refetch();
+      })
+      .catch(() => {
+        setCallSyncWarning("Call evidence is still waiting to sync.");
+      });
+  }, [sessionUser?.role, callReport.refetch]);
 
   const dialerLog = useAutoDialerCallLog({
     logCall: (payload) => logCall.mutateAsync(payload),
@@ -490,6 +517,7 @@ export function TodayScreen({ route, navigation }: Props) {
                   </View>
                 ))}
               </View>
+              {callSyncWarning ? <Text style={styles.heroSub}>{callSyncWarning}</Text> : null}
               <View style={styles.chipRow}>
                 <View style={styles.chip}>
                   <Text style={styles.chipText}>Planned calls: {planned}</Text>

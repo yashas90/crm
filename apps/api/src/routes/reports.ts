@@ -123,7 +123,9 @@ reportsRoutes.get("/overview", async (c) => {
     userId: resolveReportUserId(authUser, parsed.data.userId),
   });
 
-  if (authUser.role !== "admin" && Array.isArray(data.hot_leads_list)) {
+  if (authUser.role === "manager" && Array.isArray(data.hot_leads_list)) {
+    data.hot_leads_list = data.hot_leads_list.map((row) => ({ ...row, phone: null }));
+  } else if (authUser.role !== "admin" && Array.isArray(data.hot_leads_list)) {
     data.hot_leads_list = data.hot_leads_list.map((row) => ({
       ...row,
       phone: row.phone ? maskPhone(row.phone) : row.phone,

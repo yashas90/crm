@@ -11,6 +11,7 @@ import {
 } from "@/components/ui/table";
 import type { CallsUserReportRow, CallsUserReportTotals } from "@/hooks/use-reports";
 import { formatTalkTime } from "@/lib/format-talk-time";
+import { outgoingConnectionRate } from "@propninja/types/call-metrics";
 import { Button } from "@propninja/ui/button";
 import { cn } from "@propninja/ui/lib/utils";
 import { ChevronFirst, ChevronLast, ChevronLeft, ChevronRight } from "lucide-react";
@@ -79,6 +80,11 @@ function TalkTimeCell({
   );
 }
 
+function ConnectionCell({ answered, outgoing }: { answered: number; outgoing: number }) {
+  const rate = outgoingConnectionRate(answered, outgoing);
+  return <TableCell className={DATA_CELL}>{rate == null ? EMPTY : `${rate}%`}</TableCell>;
+}
+
 function ReportTableHeader() {
   return (
     <TableHeader className="sticky top-0 z-10">
@@ -90,7 +96,7 @@ function ReportTableHeader() {
           Incoming
         </TableHead>
         <TableHead
-          colSpan={3}
+          colSpan={4}
           className={cn(HEADER_CELL, GROUP_BORDER, "border-b border-slate-700")}
         >
           Outgoing
@@ -124,6 +130,7 @@ function ReportTableHeader() {
         <TableHead className={cn(HEADER_CELL, GROUP_BORDER, "font-medium")}>Answered</TableHead>
         <TableHead className={cn(HEADER_CELL, "font-medium")}>Not Connected</TableHead>
         <TableHead className={cn(HEADER_CELL, "font-medium")}>Total</TableHead>
+        <TableHead className={cn(HEADER_CELL, "font-medium")}>Connected</TableHead>
       </TableRow>
     </TableHeader>
   );
@@ -214,7 +221,7 @@ function CallsUserReportTableSkeleton({ rowCount }: { rowCount: number }) {
                 <TableCell>
                   <Skeleton className="h-4 w-28" />
                 </TableCell>
-                {Array.from({ length: 13 }, (__, cellIndex) => (
+                {Array.from({ length: 14 }, (__, cellIndex) => (
                   <TableCell
                     key={cellIndex}
                     className={cn(
@@ -280,6 +287,7 @@ export function CallsUserReportTable({
                   />
                   <NumericCell value={row.outgoingNotConnected} hasActivity={hasCallActivity} />
                   <NumericCell value={row.outgoingTotal} hasActivity={hasCallActivity} />
+                  <ConnectionCell answered={row.outgoingAnswered} outgoing={row.outgoingTotal} />
                   <TalkTimeCell
                     seconds={row.totalTalkTimeSeconds}
                     hasActivity={hasCallActivity}
@@ -293,15 +301,8 @@ export function CallsUserReportTable({
                     hasActivity={hasCallActivity}
                     className={GROUP_BORDER}
                   />
-                  <NumericCell
-                    value={row.siteVisitsBooked}
-                    hasActivity={row.siteVisitsBooked > 0}
-                    className={GROUP_BORDER}
-                  />
-                  <NumericCell
-                    value={row.siteVisitsConducted}
-                    hasActivity={row.siteVisitsConducted > 0}
-                  />
+                  <NumericCell value={row.siteVisitsBooked} hasActivity className={GROUP_BORDER} />
+                  <NumericCell value={row.siteVisitsConducted} hasActivity />
                 </TableRow>
               );
             })}
@@ -317,6 +318,7 @@ export function CallsUserReportTable({
               />
               <NumericCell value={totals.outgoingNotConnected} hasActivity={totalsHaveActivity} />
               <NumericCell value={totals.outgoingTotal} hasActivity={totalsHaveActivity} />
+              <ConnectionCell answered={totals.outgoingAnswered} outgoing={totals.outgoingTotal} />
               <TalkTimeCell
                 seconds={totals.totalTalkTimeSeconds}
                 hasActivity={totalsHaveActivity}
@@ -330,20 +332,18 @@ export function CallsUserReportTable({
                 hasActivity={totalsHaveActivity}
                 className={GROUP_BORDER}
               />
-              <NumericCell
-                value={totals.siteVisitsBooked}
-                hasActivity={totals.siteVisitsBooked > 0}
-                className={GROUP_BORDER}
-              />
-              <NumericCell
-                value={totals.siteVisitsConducted}
-                hasActivity={totals.siteVisitsConducted > 0}
-              />
+              <NumericCell value={totals.siteVisitsBooked} hasActivity className={GROUP_BORDER} />
+              <NumericCell value={totals.siteVisitsConducted} hasActivity />
             </TableRow>
           </TableBody>
         </Table>
       </div>
 
+      <p className="text-xs text-muted-foreground">
+        Rejected incoming customer calls are included in Incoming missed. Site visits booked count
+        the visit when it was scheduled. Site visits conducted count a completed visit on its visit
+        date.
+      </p>
       <CallsReportPagination
         page={page}
         pageSize={pageSize}

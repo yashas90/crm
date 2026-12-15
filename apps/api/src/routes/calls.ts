@@ -7,6 +7,10 @@ import { clearCachesAfterCallMutation } from "../lib/responseCache.js";
 import type { AuthUser } from "../middleware/auth.js";
 import { callsLogRateLimit } from "../middleware/rateLimit.js";
 import { callService } from "../services/callService.js";
+import {
+  listAssignedCustomerKeys,
+  recordCustomerDeviceCalls,
+} from "../services/customerDeviceCallService.js";
 import { leadService } from "../services/leadService.js";
 import {
   PersonalSimCallingError,
@@ -213,6 +217,47 @@ const sessionSchema = z.object({
   agentDeviceId: z.string().uuid(),
   installationId: z.string().min(1),
   destination: z.string().min(8),
+});
+
+callsRoute.get("/customer-match-keys", async (c) => {
+  const authUser = c.get("authUser") as AuthUser;
+  if (authUser.role !== "agent") {
+    return c.json({ ok: true, data: { keys: [] } });
+  }
+  const keys = await listAssignedCustomerKeys(authUser.id);
+  return c.json({ ok: true, data: { keys } });
+});
+
+const customerDeviceSchema = z.object({
+  deviceId: z.string().min(1).max(200),
+  calls: z
+    .array(
+      z.object({
+        callLogId: z.string().min(1).max(64),
+        phoneKey: z.string().min(10).max(16),
+        callType: z.number().int(),
+        durationSeconds: z.number().int().nonnegative().max(14400),
+        startedAt: z.string().datetime(),
+      }),
+    )
+    .max(100),
+});
+
+callsRoute.post("/customer-device-evidence", callsLogRateLimit, async (c) => {
+  const authUser = c.get("authUser") as AuthUser;
+  const parsed = customerDeviceSchema.safeParse(await c.req.json());
+  if (!parsed.success) {
+    return c.json({ ok: false, error: { code: "VALIDATION_ERROR", message: "Invalid body" } }, 400);
+  }
+  const data = await recordCustomerDeviceCalls({
+    actorUserId: authUser.id,
+    deviceId: parsed.data.deviceId,
+    calls: parsed.data.calls.map((call) => ({
+      ...call,
+      startedAt: new Date(call.startedAt),
+    })),
+  });
+  return c.json({ ok: true, data });
 });
 
 callsRoute.post("/personal-sim/sessions", async (c) => {

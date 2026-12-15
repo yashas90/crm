@@ -836,6 +836,7 @@ async function fetchSiteVisitCountsByUser(query: CallsReportQuery) {
         gte(siteVisits.createdAt, scope.dateFrom),
         lte(siteVisits.createdAt, scope.dateTo),
         ne(siteVisits.status, "cancelled"),
+        ne(siteVisits.status, "rescheduled"),
         leadFilter,
         userWhere,
       ),

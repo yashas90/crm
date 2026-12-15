@@ -507,7 +507,7 @@ export async function getSalesWorkspace(db: Database, user: AuthUser, query: Wor
       leadId: text(row.id),
       leadCode: text(row.lead_code),
       name: `${text(row.first_name)} ${text(row.last_name)}`.trim(),
-      phone: text(row.phone) || null,
+      phone: user.role === "manager" ? null : text(row.phone) || null,
       status: text(row.lead_status),
       projectName: text(row.project_name) || null,
       nextFollowupAt: row.next_followup_at

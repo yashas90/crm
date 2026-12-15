@@ -419,6 +419,10 @@ export async function buildMorningBrief(
   }
   overdue.sort((a, b) => (a.at < b.at ? -1 : 1));
   today.sort((a, b) => (a.at < b.at ? -1 : 1));
+  if (user.role === "manager") {
+    for (const item of overdue) item.phone = null;
+    for (const item of today) item.phone = null;
+  }
 
   const device = deviceRows[0];
   const trackingOn = Boolean(device?.trackingEnabled);

@@ -1,3 +1,4 @@
+import { getUser } from "@/lib/auth";
 import { dialLeadPhone, openLeadWhatsApp } from "@/lib/leadDialPhone";
 import { useTheme } from "@/providers/theme-provider";
 import { colors, radii, spacing } from "@/theme";
@@ -35,8 +36,9 @@ export function LeadContactActions({
 }: LeadContactActionsProps) {
   const { colors, styles } = useScreenTheme();
   const [calling, setCalling] = useState(false);
+  const hideContact = getUser()?.role === "manager";
 
-  const hasPhone = Boolean(phone?.trim());
+  const hasPhone = Boolean(phone?.trim()) && !hideContact;
 
   async function handleCall() {
     if (calling) return;

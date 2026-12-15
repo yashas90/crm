@@ -46,8 +46,8 @@ export function maskEmail(email: string): string {
 }
 
 /**
- * Display masking: only admins see full contact in list/detail responses.
- * Agents and managers see masked phones; dialing uses GET /leads/:id/dial-phone.
+ * Display masking: admins see full contact. Agents see a masked phone and dial through
+ * GET /leads/:id/dial-phone. Managers receive no customer contact.
  */
 export function shouldMaskLeadContact(user: AuthUser, _lead?: LeadContact): boolean {
   return user.role !== "admin";
@@ -58,7 +58,25 @@ export function canDownloadLeadPhones(user: AuthUser): boolean {
   return user.role === "admin";
 }
 
+/** Hide phone-like runs when a note is shown to a manager. Stored text is unchanged. */
+export function redactPhoneNumbersInText(value: string): string {
+  return value.replace(/(?:\+?\d[\d\s-]{8,}\d)/g, "[contact hidden]");
+}
+
 export function maskLeadContactFields<T extends LeadContact>(user: AuthUser, lead: T): T {
+  if (user.role === "manager") {
+    const hidden = {
+      ...lead,
+      phone: null,
+      secondaryPhone: null,
+      email: null,
+    };
+    const notes = (hidden as unknown as { notes?: unknown }).notes;
+    if (typeof notes === "string") {
+      (hidden as unknown as { notes?: string }).notes = redactPhoneNumbersInText(notes);
+    }
+    return hidden;
+  }
   if (!shouldMaskLeadContact(user, lead)) return lead;
   return {
     ...lead,
@@ -77,6 +95,13 @@ export function maskCallPhoneFields<
   T extends { phoneNumber?: string | null; lead?: { phone?: string | null } | null },
 >(user: AuthUser, call: T): T {
   if (user.role === "admin") return call;
+  if (user.role === "manager") {
+    return {
+      ...call,
+      phoneNumber: null,
+      lead: call.lead ? { ...call.lead, phone: null } : call.lead,
+    };
+  }
   return {
     ...call,
     phoneNumber: call.phoneNumber ? maskPhone(call.phoneNumber) : call.phoneNumber,

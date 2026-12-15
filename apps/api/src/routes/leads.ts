@@ -857,6 +857,15 @@ leadsRoute.get("/:id", async (c) => {
  */
 leadsRoute.get("/:id/dial-phone", async (c) => {
   const authUser = c.get("authUser") as AuthUser;
+  if (authUser.role === "manager") {
+    return c.json(
+      {
+        ok: false,
+        error: { code: "FORBIDDEN", message: "Managers cannot access customer contact details" },
+      },
+      403,
+    );
+  }
   const id = c.req.param("id");
   const which = c.req.query("which") === "secondary" ? "secondary" : "primary";
   const { lead, response } = await loadLeadForView(c, id, authUser);

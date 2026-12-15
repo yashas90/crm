@@ -140,6 +140,37 @@ export function classifyCall(
   };
 }
 
+/**
+ * Indian mobile identity: 10 digits starting 6–9, after a single 0 or 91 prefix.
+ * A longer foreign number is not reduced to its last 10 digits.
+ */
+export function indianMobileKey(raw: string | null | undefined): string | null {
+  const digits = (raw ?? "").replace(/\D/g, "");
+  let national = digits;
+  if (digits.length === 12 && digits.startsWith("91")) national = digits.slice(2);
+  else if (digits.length === 11 && digits.startsWith("0")) national = digits.slice(1);
+  else if (digits.length !== 10) return null;
+  if (national.length !== 10 || !/^[6-9]/.test(national)) return null;
+  return national;
+}
+
+/** AOSP 1/2/3/5 and OnePlus VoWiFi 100/101. Other types are not customer-call evidence. */
+export function deviceCallTypeName(
+  callType: number,
+): "INCOMING" | "OUTGOING" | "MISSED" | "REJECTED" | null {
+  if (callType === 1 || callType === 101) return "INCOMING";
+  if (callType === 2 || callType === 100) return "OUTGOING";
+  if (callType === 3) return "MISSED";
+  if (callType === 5) return "REJECTED";
+  return null;
+}
+
+/** Outgoing answered / outgoing total, as a whole percent. Null when there are no outgoing calls. */
+export function outgoingConnectionRate(answered: number, outgoingTotal: number): number | null {
+  if (outgoingTotal <= 0) return null;
+  return Math.round((answered / outgoingTotal) * 100);
+}
+
 export function callMetricStatusLabel(kind: CallMetricKind): string {
   switch (kind) {
     case "answered":
