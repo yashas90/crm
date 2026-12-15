@@ -65,7 +65,9 @@ Existing call records, sessions, evidence, assignment episodes, finance, incenti
 
 ### Proposed filename
 
-`0075_data_centre_call_origin.sql`
+The migration journal already contains `0075_missing_manager_recovery_delivery` through `0078_commission_collections`. This proposal is the next free number and has not been applied:
+
+`0079_data_centre_call_origin.sql`
 
 Do not add this file under `packages/db/migrations` until management approves it. The SQL below is the complete forward migration. SHA-256 is of that SQL body only, UTF-8, LF line endings, with the trailing newline.
 

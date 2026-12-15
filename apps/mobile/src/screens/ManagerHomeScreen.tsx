@@ -1,3 +1,4 @@
+import { CallingReportPanel } from "@/components/CallingReportPanel";
 import { RoleGate } from "@/components/RoleGate";
 import { Card } from "@/components/ui/Card";
 import { ErrorState } from "@/components/ui/ErrorState";
@@ -122,6 +123,8 @@ function TeamHomeContent({ navigation }: Props) {
           </View>
         </View>
 
+        <CallingReportPanel />
+
         {isLoading ? (
           <ActivityIndicator color={colors.primary} style={{ marginVertical: spacing.xl }} />
         ) : (
@@ -141,7 +144,7 @@ function TeamHomeContent({ navigation }: Props) {
             <StatCard
               icon="call-outline"
               value={String(teamCallsToday)}
-              label="Calls today"
+              label="Lead calls today"
               accent="#60a5fa"
               onPress={() => navigation.navigate("TeamCallLogsScreen")}
             />

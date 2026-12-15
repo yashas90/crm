@@ -1,3 +1,4 @@
+import { CallingReportPanel } from "@/components/CallingReportPanel";
 import { LeadContactActions } from "@/components/LeadContactActions";
 import {
   type UpdateLeadStatusPayload,
@@ -514,10 +515,7 @@ export function TodayScreen({ route, navigation }: Props) {
               </Text>
               <Text style={styles.heroSub}>Calling report</Text>
               <View style={styles.reportGrid}>
-                {reportMetrics(
-                  callReport.data?.items?.[0] ?? callReport.data?.totals,
-                  summary.data?.total_calls,
-                ).map((metric) => (
+                {reportMetrics(callReport.data?.totals, summary.data?.total_calls).map((metric) => (
                   <View key={metric.label} style={styles.reportCell}>
                     <Text style={styles.reportValue}>{metric.value}</Text>
                     <Text style={styles.reportLabel}>{metric.label}</Text>
@@ -536,6 +534,7 @@ export function TodayScreen({ route, navigation }: Props) {
                 </View>
               </View>
             </View>
+            <CallingReportPanel />
             <CallingTodayStrip />
             <TodayVisitsSection
               visits={visitItems}

@@ -39,6 +39,7 @@ import {
 import { quarterFromDate, quarterKey } from "../lib/quarters.js";
 import { sqlTimestamptz } from "../lib/sqlTimestamp.js";
 import type { AuthUser } from "../middleware/auth.js";
+import { listDashboardTeamUserIds } from "./adminDashboardService.js";
 import { createIncentiveService } from "./incentiveService.js";
 import { operationalRevenueTarget } from "./individualTargetService.js";
 import { loadLeaderboardFacts } from "./leaderboardService.js";
@@ -638,17 +639,7 @@ function buildFeed(
  */
 async function scopeIdsFor(db: Database, user: AuthUser) {
   if (user.role !== "manager") return [user.id];
-  const reports = await db
-    .select({ id: users.id })
-    .from(users)
-    .where(
-      and(
-        eq(users.orgId, SINGLE_TENANT_ORG_ID),
-        eq(users.isActive, true),
-        eq(users.reportingToId, user.id),
-      ),
-    );
-  return [...new Set([user.id, ...reports.map((row) => row.id)])];
+  return listDashboardTeamUserIds(db, user.id);
 }
 
 export async function completeMorningCallback(

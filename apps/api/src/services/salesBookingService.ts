@@ -14,6 +14,7 @@ import { SINGLE_TENANT_ORG_ID } from "../lib/constants.js";
 import { sqlRows } from "../lib/contactPool/sql.js";
 import type { Database } from "../lib/db.js";
 import { badRequest, conflict, forbidden, notFound } from "../lib/errors.js";
+import { listDashboardTeamUserIds } from "./adminDashboardService.js";
 
 function canExecute(db: Database): db is Database & {
   execute: (query: ReturnType<typeof sql>) => Promise<unknown>;
@@ -175,14 +176,8 @@ function asBooking(row: Record<string, unknown>) {
   };
 }
 
-async function teamIds(db: Pick<Database, "execute">, managerId: string) {
-  const rows = sqlRows(
-    await db.execute(sql`
-      select id from users
-      where org_id = ${ORG} and (id = ${managerId} or reporting_to_id = ${managerId})
-    `),
-  );
-  return rows.map((row) => String(row.id));
+async function teamIds(db: Database, managerId: string) {
+  return listDashboardTeamUserIds(db, managerId);
 }
 
 async function visibleOwnerIds(db: Database, actor: SalesActor, scope: "mine" | "team" | "all") {
@@ -221,11 +216,7 @@ async function findByKey(db: Database, submissionKey: string) {
   return rows[0] ?? null;
 }
 
-async function assertMayCreate(
-  db: Pick<Database, "execute">,
-  actor: SalesActor,
-  ownerUserId: string,
-) {
+function assertMayCreate(actor: SalesActor, ownerUserId: string, team: string[]) {
   if (actor.role === "admin") return;
   if (actor.role === "agent") {
     if (ownerUserId !== actor.id) {
@@ -233,7 +224,6 @@ async function assertMayCreate(
     }
     return;
   }
-  const team = await teamIds(db, actor.id);
   if (!team.includes(ownerUserId)) {
     throw forbidden("You can only confirm bookings for your team");
   }
@@ -281,9 +271,9 @@ export async function createSalesBooking(
   if (!/^\d{4}-\d{2}-\d{2}$/.test(input.bookingDate)) {
     throw badRequest("Booking date must be YYYY-MM-DD");
   }
+  const team = actor.role === "agent" ? [] : await teamIds(db, actor.id);
   const existing = await findByKey(db, submissionKey);
   if (existing) {
-    const team = actor.role === "agent" ? [] : await teamIds(db, actor.id);
     return replayResult(actor, team, asStored(existing), input, existing);
   }
 
@@ -309,7 +299,7 @@ export async function createSalesBooking(
           "LEAD_UNASSIGNED",
         );
       }
-      await assertMayCreate(tx, actor, ownerUserId);
+      assertMayCreate(actor, ownerUserId, team);
       await tx.execute(sql`select id from projects where id = ${input.projectId} for update`);
       const unitReference = normalizeUnitReference(input.unitReference);
       const configuration = input.configuration

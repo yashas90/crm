@@ -17,6 +17,7 @@ import type { Database } from "../lib/db.js";
 import { canonicalizeLeadSource, leadSourceLowerVariants } from "../lib/leadSourceAliases.js";
 import { loadAgentTalktime } from "../lib/loadCombinedCallEvents.js";
 import { sqlTimestamptz } from "../lib/sqlTimestamp.js";
+import { createReportingHierarchyService } from "./reportingHierarchyService.js";
 
 export type AdminOverviewScope = {
   period: AdminDashboardPeriod;
@@ -434,22 +435,7 @@ async function loadTopClosers(
 }
 
 export async function listDashboardTeamUserIds(db: Database, managerId: string) {
-  const result = await db.execute(sql`
-    select id
-    from users
-    where org_id = ${SINGLE_TENANT_ORG_ID}::uuid
-      and is_active = true
-      and (
-        id = ${managerId}::uuid
-        or reporting_to_id = ${managerId}::uuid
-        or general_manager_id = ${managerId}::uuid
-      )
-  `);
-  const ids = rowsOf(result)
-    .map((row) => text(row.id))
-    .filter(Boolean);
-  if (!ids.includes(managerId)) ids.push(managerId);
-  return ids;
+  return createReportingHierarchyService(db).visibleUserIds(managerId, "manager");
 }
 
 export async function getAdminOverview(

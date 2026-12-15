@@ -961,7 +961,8 @@ async function loadExclusiveCallEvents(query: CallsReportQuery, userIds: string[
   const leadAttributeFilter = reportUsesLeadFilter(query);
   const bucket = query.callBucket ?? "combined";
   if (userIds.length === 0) {
-    return { selected: [] as CombinedCallEvent[], ambiguous: [] as CombinedCallEvent[] };
+    const parts = emptyCallParts();
+    return { selected: parts.combined, ambiguous: parts.ambiguous, parts };
   }
   const events = await loadCombinedCallEvents(db, {
     from: query.dateFrom,
@@ -977,7 +978,37 @@ async function loadExclusiveCallEvents(query: CallsReportQuery, userIds: string[
   let selected = bucket === "data" ? parts.data : bucket === "lead" ? parts.lead : parts.combined;
   if (leadAttributeFilter && bucket === "data") selected = [];
   if (leadAttributeFilter && bucket === "combined") selected = parts.lead;
-  return { selected, ambiguous: parts.ambiguous };
+  return { selected, ambiguous: parts.ambiguous, parts };
+}
+
+function emptyCallParts() {
+  return {
+    data: [] as CombinedCallEvent[],
+    lead: [] as CombinedCallEvent[],
+    combined: [] as CombinedCallEvent[],
+    ambiguous: [] as CombinedCallEvent[],
+  };
+}
+
+function snapshotBucket(
+  events: CombinedCallEvent[],
+  siteVisitsBooked: number,
+  siteVisitsConducted: number,
+) {
+  const stats = aggregateCombinedCalls(events).totals;
+  return {
+    incomingAnswered: stats.incomingAnswered,
+    incomingMissed: stats.incomingMissed,
+    incomingTotal: stats.incomingTotal,
+    outgoingAnswered: stats.outgoingAnswered,
+    outgoingNotConnected: stats.outgoingNotConnected,
+    outgoingTotal: stats.outgoingTotal,
+    totalTalkTimeSeconds: stats.totalTalkTimeSeconds,
+    avgTalkTimeSeconds: stats.avgTalkTimeSeconds,
+    totalCalls: stats.totalCalls,
+    siteVisitsBooked,
+    siteVisitsConducted,
+  };
 }
 
 async function buildCallsPerUserReport(query: CallsReportQuery) {
@@ -1055,7 +1086,25 @@ async function buildCallsPerUserReport(query: CallsReportQuery) {
         : 0;
   }
 
-  return { rows, totals };
+  const leadAttributeFilter = reportUsesLeadFilter(query);
+  const parts = exclusive.parts;
+  const snapshot = {
+    combined: snapshotBucket(
+      leadAttributeFilter ? parts.lead : parts.combined,
+      siteVisitsBooked,
+      siteVisitsConducted,
+    ),
+    data: snapshotBucket(
+      leadAttributeFilter ? [] : parts.data,
+      siteVisitsBooked,
+      siteVisitsConducted,
+    ),
+    lead: snapshotBucket(parts.lead, siteVisitsBooked, siteVisitsConducted),
+    ambiguousCalls: parts.ambiguous.length,
+    ambiguousTalkTimeSeconds,
+  };
+
+  return { rows, totals, snapshot };
 }
 
 async function fetchCallsReportPerUserPaginated(query: CallsReportQuery) {
@@ -1071,6 +1120,7 @@ async function fetchCallsReportPerUserPaginated(query: CallsReportQuery) {
     page,
     pageSize,
     totals: built.totals,
+    snapshot: built.snapshot,
   };
 }
 

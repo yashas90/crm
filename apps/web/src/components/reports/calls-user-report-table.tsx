@@ -396,6 +396,14 @@ export function CallsUserReportTable({
         the visit when it was scheduled. Site visits conducted count a completed visit on its visit
         date.
       </p>
+      {(totals.ambiguousCalls ?? 0) > 0 ? (
+        <p className="text-xs text-muted-foreground">
+          Unresolved attribution: {totals.ambiguousCalls} call
+          {totals.ambiguousCalls === 1 ? "" : "s"} (
+          {formatTalkTime(totals.ambiguousTalkTimeSeconds ?? 0)}) match both a sales lead and a Data
+          Centre contact. They stay out of Data, Lead, and Combined. Customer numbers are not shown.
+        </p>
+      ) : null}
       <CallsReportPagination
         page={page}
         pageSize={pageSize}

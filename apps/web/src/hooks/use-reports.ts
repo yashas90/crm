@@ -73,7 +73,10 @@ export type CallsUserReportRow = {
   conversionPercent?: number;
 };
 
-export type CallsUserReportTotals = Omit<CallsUserReportRow, "userId" | "userName">;
+export type CallsUserReportTotals = Omit<CallsUserReportRow, "userId" | "userName"> & {
+  ambiguousCalls?: number;
+  ambiguousTalkTimeSeconds?: number;
+};
 
 export type CallsUserReportResponse = {
   items: CallsUserReportRow[];
