@@ -591,6 +591,100 @@ function MetaDashboardInner() {
                 ) : null}
               </div>
 
+              {webhookHealth.data?.reconnectionRequired?.length ? (
+                <div className="flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-950">
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                  <p>
+                    Reconnection required for {webhookHealth.data.reconnectionRequired.join(", ")}.
+                    Use that page&apos;s Reconnect button. Other pages stay connected. Facebook must
+                    still show this user as a page admin, with lead access and the
+                    pages_manage_metadata and leads_retrieval permissions.
+                  </p>
+                </div>
+              ) : null}
+
+              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                <Kpi
+                  label="Last enquiry"
+                  value={
+                    webhookHealth.data?.lastEnquiryAt
+                      ? new Date(webhookHealth.data.lastEnquiryAt).toLocaleString()
+                      : "None"
+                  }
+                />
+                <Kpi
+                  label="Last successful sync"
+                  value={
+                    webhookHealth.data?.lastSuccessfulSyncAt
+                      ? new Date(webhookHealth.data.lastSuccessfulSyncAt).toLocaleString()
+                      : "None"
+                  }
+                />
+                <Kpi label="Pending webhooks" value={webhookHealth.data?.pendingWebhooks ?? 0} />
+                <Kpi
+                  label="Permanent failures"
+                  value={webhookHealth.data?.permanentFailures ?? 0}
+                />
+                <Kpi
+                  label="Unlinked enquiries"
+                  value={webhookHealth.data?.unlinkedEnquiries ?? 0}
+                />
+                <Kpi
+                  label="Unlinked, 7 days"
+                  value={webhookHealth.data?.unlinkedEnquiriesLast7Days ?? 0}
+                />
+                <Kpi label="Selected forms" value={webhookHealth.data?.selectedForms ?? 0} />
+                <Kpi
+                  label="Cooldown"
+                  value={
+                    webhookHealth.data?.cooldowns?.length
+                      ? webhookHealth.data.cooldowns
+                          .map((row) => `${row.pageName ?? "Shared"} ${row.remainingSeconds}s`)
+                          .join(", ")
+                      : "None"
+                  }
+                />
+              </div>
+
+              {webhookHealth.data?.pages?.length ? (
+                <div className="overflow-x-auto rounded-md border">
+                  <table className="w-full min-w-[720px] text-left text-sm">
+                    <thead className="text-muted-foreground">
+                      <tr className="border-b">
+                        <th className="px-3 py-2 font-medium">Page</th>
+                        <th className="px-3 py-2 font-medium">Token</th>
+                        <th className="px-3 py-2 font-medium">Leadgen</th>
+                        <th className="px-3 py-2 font-medium">Selected forms</th>
+                        <th className="px-3 py-2 font-medium">Last enquiry</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {webhookHealth.data.pages.map((page) => (
+                        <tr key={page.pageId} className="border-b border-border/60">
+                          <td className="px-3 py-2 font-medium">{page.name}</td>
+                          <td className="px-3 py-2">
+                            {page.tokenValidity === "subscribed"
+                              ? "Valid"
+                              : page.tokenValidity === "missing"
+                                ? "Missing"
+                                : "Reconnect"}
+                          </td>
+                          <td className="px-3 py-2">
+                            {page.leadgenSubscribed ? "Subscribed" : "Off"}
+                          </td>
+                          <td className="px-3 py-2 tabular-nums">{page.selectedForms}</td>
+                          <td className="px-3 py-2">
+                            {page.lastEnquiryAt
+                              ? new Date(page.lastEnquiryAt).toLocaleString()
+                              : "None"}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : null}
+
               <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-6">
                 <Kpi label="Businesses" value={businesses.data?.length ?? 0} />
                 <Kpi label="Ad accounts" value={adAccounts.data?.length ?? 0} />

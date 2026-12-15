@@ -4,11 +4,21 @@
  * Meta only pushes a webhook when a lead is created, so a quiet hour is not an
  * outage. The always-on Graph pull is the other half of "healthy".
  */
-import { facebookSyncHistory, facebookTokens, facebookWebhooks } from "@propninja/db";
+import {
+  facebookForms,
+  facebookLeads,
+  facebookPages,
+  facebookRateLimits,
+  facebookSyncHistory,
+  facebookTokens,
+  facebookWebhooks,
+  users,
+} from "@propninja/db";
 import { and, desc, eq, gte, inArray, sql } from "drizzle-orm";
 import { SINGLE_TENANT_ORG_ID } from "../lib/constants.js";
 import { db } from "../lib/db.js";
 import { isDurableJobsEnabled } from "../lib/jobQueue.js";
+import { createNotificationService } from "../services/notificationService.js";
 
 export type MetaWebhookHealthStatus = "healthy" | "delayed" | "offline";
 export type MetaLeadIntake = "webhook" | "polling" | "stale";
@@ -32,6 +42,27 @@ export type MetaWebhookHealth = {
   nextReconciliationHint: string;
   tokenExpiresAt: string | null;
   tokenExpiringSoon: boolean;
+  pages: MetaPageHealth[];
+  selectedForms: number;
+  lastEnquiryAt: string | null;
+  lastSuccessfulSyncAt: string | null;
+  pendingWebhooks: number;
+  permanentFailures: number;
+  unlinkedEnquiries: number;
+  unlinkedEnquiriesLast7Days: number;
+  cooldowns: Array<{ pageName: string | null; remainingSeconds: number }>;
+  reconnectionRequired: string[];
+};
+
+export type MetaPageHealth = {
+  name: string;
+  pageId: string;
+  selected: boolean;
+  hasToken: boolean;
+  leadgenSubscribed: boolean;
+  tokenValidity: "missing" | "subscribed" | "reconnection_required";
+  selectedForms: number;
+  lastEnquiryAt: string | null;
 };
 
 /** A processed webhook this fresh counts as real-time delivery. */
@@ -246,6 +277,7 @@ export async function getMetaWebhookHealth(
   const tokenExpiringSoon = Boolean(
     token?.expiresAt && token.expiresAt.getTime() - Date.now() < 7 * 24 * 60 * 60 * 1000,
   );
+  const operations = await loadMetaOperations(orgId);
 
   return {
     status: classified.status,
@@ -265,5 +297,172 @@ export async function getMetaWebhookHealth(
     nextReconciliationHint: "Every minute, with failed leads re-pulled every 30 seconds",
     tokenExpiresAt,
     tokenExpiringSoon,
+    ...operations,
+    pendingWebhooks: queued?.value ?? 0,
+  };
+}
+
+let lastReconnectWarningAt = 0;
+
+async function loadMetaOperations(orgId: string) {
+  const since7d = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+  const [pageRows, formCounts, lastEnquiry, lastSync, permanent, unlinked, unlinked7d, pauses] =
+    await Promise.all([
+      db
+        .select({
+          id: facebookPages.id,
+          name: facebookPages.name,
+          pageId: facebookPages.pageId,
+          isSelected: facebookPages.isSelected,
+          isActive: facebookPages.isActive,
+          leadgenSubscribed: facebookPages.leadgenSubscribed,
+          hasToken: sql<boolean>`${facebookPages.accessTokenEncrypted} is not null`,
+        })
+        .from(facebookPages)
+        .where(eq(facebookPages.orgId, orgId))
+        .orderBy(facebookPages.name),
+      db
+        .select({
+          pageId: facebookForms.pageId,
+          value: sql<number>`count(*)::int`,
+        })
+        .from(facebookForms)
+        .where(
+          and(
+            eq(facebookForms.orgId, orgId),
+            eq(facebookForms.isActive, true),
+            eq(facebookForms.isSelected, true),
+          ),
+        )
+        .groupBy(facebookForms.pageId),
+      db
+        .select({ at: sql<Date | null>`max(${facebookLeads.ingestedAt})` })
+        .from(facebookLeads)
+        .where(and(eq(facebookLeads.orgId, orgId), sql`${facebookLeads.leadId} is not null`)),
+      db
+        .select({ finishedAt: facebookSyncHistory.finishedAt })
+        .from(facebookSyncHistory)
+        .where(
+          and(
+            eq(facebookSyncHistory.orgId, orgId),
+            inArray(facebookSyncHistory.status, ["success", "partial"]),
+          ),
+        )
+        .orderBy(desc(facebookSyncHistory.finishedAt))
+        .limit(1),
+      db
+        .select({ value: sql<number>`count(*)::int` })
+        .from(facebookWebhooks)
+        .where(
+          and(
+            eq(facebookWebhooks.orgId, orgId),
+            eq(facebookWebhooks.status, "failed"),
+            sql`${facebookWebhooks.errorMessage} like 'permanent %'`,
+          ),
+        ),
+      db
+        .select({ value: sql<number>`count(*)::int` })
+        .from(facebookLeads)
+        .where(and(eq(facebookLeads.orgId, orgId), sql`${facebookLeads.leadId} is null`)),
+      db
+        .select({ value: sql<number>`count(*)::int` })
+        .from(facebookLeads)
+        .where(
+          and(
+            eq(facebookLeads.orgId, orgId),
+            sql`${facebookLeads.leadId} is null`,
+            gte(facebookLeads.createdTime, since7d),
+          ),
+        ),
+      db
+        .select({
+          endpoint: facebookRateLimits.endpoint,
+          pause: facebookRateLimits.estimatedTimeToRegainAccess,
+          updatedAt: facebookRateLimits.updatedAt,
+        })
+        .from(facebookRateLimits)
+        .where(eq(facebookRateLimits.orgId, orgId)),
+    ]);
+
+  const formsByPage = new Map(formCounts.map((row) => [row.pageId, row.value]));
+  const lastByPage = await db
+    .select({
+      pageId: facebookLeads.pageId,
+      at: sql<Date | null>`max(${facebookLeads.ingestedAt})`,
+    })
+    .from(facebookLeads)
+    .where(eq(facebookLeads.orgId, orgId))
+    .groupBy(facebookLeads.pageId);
+  const enquiryByPage = new Map(lastByPage.map((row) => [row.pageId, row.at]));
+  const pages: MetaPageHealth[] = pageRows.map((page) => {
+    const selected = page.isActive && page.isSelected;
+    const tokenValidity = !page.hasToken
+      ? "missing"
+      : page.leadgenSubscribed
+        ? "subscribed"
+        : "reconnection_required";
+    return {
+      name: page.name,
+      pageId: page.pageId,
+      selected,
+      hasToken: page.hasToken,
+      leadgenSubscribed: page.leadgenSubscribed,
+      tokenValidity,
+      selectedForms: formsByPage.get(page.id) ?? 0,
+      lastEnquiryAt: enquiryByPage.get(page.pageId)?.toISOString() ?? null,
+    };
+  });
+  const reconnectionRequired = pages
+    .filter((page) => page.selected && page.tokenValidity !== "subscribed")
+    .map((page) => page.name);
+  const pageNameByGraphId = new Map(pageRows.map((page) => [page.pageId, page.name]));
+  const cooldowns = pauses
+    .map((row) => {
+      const pause = Number(row.pause ?? 0);
+      const elapsed = Math.floor((Date.now() - row.updatedAt.getTime()) / 1000);
+      const remainingSeconds = Math.max(0, pause - elapsed);
+      const pageId = row.endpoint.startsWith("leadgen:page:")
+        ? row.endpoint.slice("leadgen:page:".length)
+        : null;
+      return {
+        pageName: pageId ? (pageNameByGraphId.get(pageId) ?? null) : null,
+        remainingSeconds,
+      };
+    })
+    .filter((row) => row.remainingSeconds > 0);
+
+  if (reconnectionRequired.length > 0 && Date.now() - lastReconnectWarningAt > 6 * 60 * 60 * 1000) {
+    lastReconnectWarningAt = Date.now();
+    const admins = await db
+      .select({ id: users.id })
+      .from(users)
+      .where(and(eq(users.orgId, orgId), eq(users.role, "admin"), eq(users.isActive, true)));
+    const notifications = createNotificationService(db);
+    await Promise.all(
+      admins.map((admin) =>
+        notifications.createNotification(
+          admin.id,
+          "meta_page_attention",
+          {
+            title: "Meta page needs reconnection",
+            message: `Reconnect ${reconnectionRequired.join(", ")} from Settings → Meta. Other pages stay connected.`,
+          },
+          { push: false },
+        ),
+      ),
+    );
+  }
+
+  return {
+    pages,
+    selectedForms: formCounts.reduce((sum, row) => sum + row.value, 0),
+    lastEnquiryAt: lastEnquiry[0]?.at?.toISOString() ?? null,
+    lastSuccessfulSyncAt: lastSync[0]?.finishedAt?.toISOString() ?? null,
+    pendingWebhooks: 0,
+    permanentFailures: permanent[0]?.value ?? 0,
+    unlinkedEnquiries: unlinked[0]?.value ?? 0,
+    unlinkedEnquiriesLast7Days: unlinked7d[0]?.value ?? 0,
+    cooldowns,
+    reconnectionRequired,
   };
 }

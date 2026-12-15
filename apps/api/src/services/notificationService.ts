@@ -181,6 +181,14 @@ function pushMessageFor(type: string, payload: Record<string, unknown>) {
         title: typeof payload.title === "string" ? payload.title : "PropNinja",
         body: typeof payload.message === "string" ? payload.message : "You have a new notification",
       };
+    case "meta_page_attention":
+      return {
+        title: typeof payload.title === "string" ? payload.title : "Meta page needs reconnection",
+        body:
+          typeof payload.message === "string"
+            ? payload.message
+            : "A Facebook page needs reconnection.",
+      };
     default:
       return {
         title: "PropNinja",

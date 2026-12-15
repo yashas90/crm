@@ -408,6 +408,25 @@ export type MetaWebhookHealth = {
   nextReconciliationHint: string;
   tokenExpiresAt: string | null;
   tokenExpiringSoon: boolean;
+  pages?: Array<{
+    name: string;
+    pageId: string;
+    selected: boolean;
+    hasToken: boolean;
+    leadgenSubscribed: boolean;
+    tokenValidity: "missing" | "subscribed" | "reconnection_required";
+    selectedForms: number;
+    lastEnquiryAt: string | null;
+  }>;
+  selectedForms?: number;
+  lastEnquiryAt?: string | null;
+  lastSuccessfulSyncAt?: string | null;
+  pendingWebhooks?: number;
+  permanentFailures?: number;
+  unlinkedEnquiries?: number;
+  unlinkedEnquiriesLast7Days?: number;
+  cooldowns?: Array<{ pageName: string | null; remainingSeconds: number }>;
+  reconnectionRequired?: string[];
 };
 
 export type MetaLiveLead = {
