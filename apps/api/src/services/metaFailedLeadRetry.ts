@@ -23,6 +23,7 @@ import {
   isMetaRateLimitError,
   metaRateLimitPauseMs,
 } from "../lib/metaGraphClient.js";
+import { isPermanentMetaFailureMessage } from "../lib/metaLeadFailure.js";
 import {
   isolateMetaPage,
   metaGraphPullPaused,
@@ -79,6 +80,7 @@ export async function retryFailedMetaLeads(
         status: facebookWebhooks.status,
         retryCount: facebookWebhooks.retryCount,
         createdAt: facebookWebhooks.createdAt,
+        errorMessage: facebookWebhooks.errorMessage,
         payload: facebookWebhooks.payload,
       })
       .from(facebookWebhooks)
@@ -116,6 +118,24 @@ export async function retryFailedMetaLeads(
       );
       if (change && metaPageIsolated(change.page_id)) continue;
 
+      if (
+        isPermanentMetaFailureMessage(row.errorMessage) ||
+        (row.errorMessage ?? "").includes("(23514)")
+      ) {
+        if (!isPermanentMetaFailureMessage(row.errorMessage)) {
+          await db
+            .update(facebookWebhooks)
+            .set({
+              status: "failed",
+              errorMessage:
+                "permanent database constraint: phone still in calling data (23514 leads_no_calling_data_overlap)",
+            })
+            .where(eq(facebookWebhooks.id, row.id));
+        }
+        result.stillFailed += 1;
+        continue;
+      }
+
       if (!change) {
         await db
           .update(facebookWebhooks)
@@ -148,6 +168,10 @@ export async function retryFailedMetaLeads(
         });
         if (outcome === "deferred") {
           if (metaGraphPullPaused()) break;
+          continue;
+        }
+        if (outcome === "permanent_failure") {
+          result.stillFailed += 1;
           continue;
         }
         nextRetryAt.delete(row.id);

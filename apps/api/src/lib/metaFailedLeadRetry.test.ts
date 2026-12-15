@@ -47,6 +47,19 @@ describe("isMetaLeadRetryDue", () => {
     expect(isMetaLeadRetryDue(row("processed", 0, 60_000), now, true)).toBe(false);
   });
 
+  it("does not retry a permanent database constraint failure", () => {
+    expect(
+      isMetaLeadRetryDue(
+        {
+          ...row("failed", 1, 60_000),
+          errorMessage: "permanent database constraint: phone still in calling data (23514)",
+        },
+        now,
+        true,
+      ),
+    ).toBe(false);
+  });
+
   it("spaces later Graph re-pulls instead of calling on every tick", () => {
     expect(metaFailedLeadRetryDelayMs(0)).toBe(30_000);
     expect(metaFailedLeadRetryDelayMs(1)).toBe(60_000);

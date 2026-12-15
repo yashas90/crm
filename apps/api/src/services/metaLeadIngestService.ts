@@ -26,6 +26,7 @@ import {
   normalizeMetaLeadgenChange,
 } from "../lib/facebook.js";
 import { logger } from "../lib/logger.js";
+import { META_FAILED_LEAD_MAX_ATTEMPTS } from "../lib/metaFailedLeadRetry.js";
 import {
   type GraphLeadDetails,
   getLeadDetails,
@@ -34,6 +35,7 @@ import {
   isMetaRateLimitError,
   metaRateLimitPauseMs,
 } from "../lib/metaGraphClient.js";
+import { classifyMetaLeadFailure, isPermanentMetaFailureMessage } from "../lib/metaLeadFailure.js";
 import {
   MetaGraphCooldownError,
   isolateMetaPage,
@@ -160,13 +162,31 @@ function fieldValue(fieldData: GraphLeadDetails["field_data"], ...names: string[
   return undefined;
 }
 
+async function catalogNames(orgId: string, change: MetaLeadgenWebhookValue) {
+  const [page] = await db
+    .select({ name: facebookPages.name })
+    .from(facebookPages)
+    .where(and(eq(facebookPages.orgId, orgId), eq(facebookPages.pageId, change.page_id)))
+    .limit(1);
+  const formId = change.form_id;
+  const [form] = formId
+    ? await db
+        .select({ name: facebookForms.name })
+        .from(facebookForms)
+        .where(and(eq(facebookForms.orgId, orgId), eq(facebookForms.formId, formId)))
+        .limit(1)
+    : [];
+  return { pageName: page?.name ?? null, formName: form?.name ?? null };
+}
+
 async function upsertFacebookLeadMirror(
   orgId: string,
   change: MetaLeadgenWebhookValue,
   leadDetails: GraphLeadDetails,
-  crmLeadId: string,
+  crmLeadId: string | null,
 ) {
   const fieldData = leadDetails.field_data ?? [];
+  const names = await catalogNames(orgId, change);
 
   await db
     .insert(facebookLeads)
@@ -179,6 +199,8 @@ async function upsertFacebookLeadMirror(
       campaignId: change.campaign_id ?? leadDetails.campaign_id ?? null,
       adsetId: change.adgroup_id ?? leadDetails.adset_id ?? null,
       adId: change.ad_id ?? leadDetails.ad_id ?? null,
+      pageName: names.pageName,
+      formName: names.formName,
       fullName: fieldValue(fieldData, "full_name", "name"),
       email: fieldValue(fieldData, "email", "email_address"),
       phone: fieldValue(fieldData, "phone_number", "phone", "mobile_number"),
@@ -193,7 +215,9 @@ async function upsertFacebookLeadMirror(
     .onConflictDoUpdate({
       target: [facebookLeads.orgId, facebookLeads.leadgenId],
       set: {
-        leadId: crmLeadId,
+        ...(crmLeadId ? { leadId: crmLeadId } : {}),
+        ...(names.pageName ? { pageName: names.pageName } : {}),
+        ...(names.formName ? { formName: names.formName } : {}),
         ...(leadDetails.created_time ? { createdTime: new Date(leadDetails.created_time) } : {}),
       },
     });
@@ -211,7 +235,7 @@ export type MetaLeadIngestJobPayload = {
   webhookId?: string | null;
 };
 
-export type LeadgenProcessResult = "ingested" | "deferred" | "skipped";
+export type LeadgenProcessResult = "ingested" | "deferred" | "skipped" | "permanent_failure";
 
 /**
  * Full DB-driven ingest for a single `leadgen` webhook change: resolves the
@@ -241,6 +265,38 @@ export async function processLeadgenWebhook(
     return "skipped";
   }
 
+  if (record.webhookId) {
+    const [prior] = await db
+      .select({
+        errorMessage: facebookWebhooks.errorMessage,
+        retryCount: facebookWebhooks.retryCount,
+      })
+      .from(facebookWebhooks)
+      .where(eq(facebookWebhooks.id, record.webhookId))
+      .limit(1);
+    const stored = prior?.errorMessage ?? "";
+    const constraintFailure = stored.includes("(23514)");
+    if (
+      isPermanentMetaFailureMessage(stored) ||
+      constraintFailure ||
+      (prior?.retryCount ?? 0) >= META_FAILED_LEAD_MAX_ATTEMPTS
+    ) {
+      if (constraintFailure && !isPermanentMetaFailureMessage(stored)) {
+        await db
+          .update(facebookWebhooks)
+          .set({
+            status: "failed",
+            errorMessage:
+              "permanent database constraint: phone still in calling data (23514 leads_no_calling_data_overlap)",
+          })
+          .where(eq(facebookWebhooks.id, record.webhookId));
+      }
+      return "permanent_failure";
+    }
+  }
+
+  let leadDetails: GraphLeadDetails | null = null;
+
   await ensureMetaRateLimitPauseLoaded();
   if (metaLeadReadPaused(change.page_id)) {
     logger.info("Preserved Meta lead during Graph cooldown", {
@@ -263,7 +319,7 @@ export async function processLeadgenWebhook(
       throw new Error(`No page access token available for page ${change.page_id}`);
     }
 
-    const leadDetails = await getLeadDetails(change.leadgen_id, pageAccessToken);
+    leadDetails = await getLeadDetails(change.leadgen_id, pageAccessToken);
     const normalized = mapFacebookLeadToNormalizedAdLead(change.leadgen_id, leadDetails, change);
     const projectId = await resolveProjectId(change, orgId);
 
@@ -457,6 +513,25 @@ export async function processLeadgenWebhook(
         pageId: change.page_id,
       });
       return "deferred";
+    }
+
+    const failure = classifyMetaLeadFailure(error);
+    if (failure.permanent) {
+      if (leadDetails) {
+        await upsertFacebookLeadMirror(orgId, change, leadDetails, null).catch(() => undefined);
+      }
+      if (record.webhookId) {
+        await db
+          .update(facebookWebhooks)
+          .set({ status: "failed", errorMessage: failure.summary.slice(0, 500) })
+          .where(eq(facebookWebhooks.id, record.webhookId));
+      }
+      logger.warn("Meta lead kept for review; it will not be retried", {
+        leadgenId: change.leadgen_id,
+        pageId: change.page_id,
+        failure: failure.kind,
+      });
+      return "permanent_failure";
     }
 
     const message = error instanceof Error ? error.message : String(error);

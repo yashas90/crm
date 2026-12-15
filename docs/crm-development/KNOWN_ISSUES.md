@@ -149,17 +149,22 @@ ALTER TABLE device_call_evidence ALTER COLUMN assignment_episode_id DROP NOT NUL
 ALTER TABLE device_call_evidence DROP CONSTRAINT device_call_evidence_direction_check;
 ALTER TABLE device_call_evidence
   ADD CONSTRAINT device_call_evidence_direction_check
-  CHECK ((direction IN ('incoming', 'outgoing')) IS TRUE);
+  CHECK ((
+    (origin = 'sales_lead' AND direction = 'outgoing')
+    OR (origin = 'data_centre' AND direction IN ('incoming', 'outgoing'))
+  ) IS TRUE);
 
 ALTER TABLE device_call_evidence DROP CONSTRAINT device_call_evidence_eligible_check;
 ALTER TABLE device_call_evidence
   ADD CONSTRAINT device_call_evidence_eligible_check
   CHECK ((
-    (eligible = true AND duration_seconds > 0 AND ineligibility_reason IS NULL)
+    (eligible = true AND direction = 'outgoing' AND duration_seconds > 0
+      AND ineligibility_reason IS NULL)
     OR
     (eligible = false AND ineligibility_reason IS NOT NULL AND (
       (ineligibility_reason = 'zero_duration' AND duration_seconds = 0)
       OR (ineligibility_reason = 'missed' AND direction = 'incoming' AND duration_seconds = 0)
+      OR (ineligibility_reason = 'incoming' AND direction = 'incoming')
       OR (ineligibility_reason = 'technical_failure' AND duration_seconds >= 0)
       OR (ineligibility_reason = 'previous_episode' AND duration_seconds >= 0
           AND lead_id IS NOT NULL)
@@ -226,6 +231,11 @@ BEGIN
         RAISE EXCEPTION 'session identity does not match the lead, actor, episode, and device';
       END IF;
     ELSIF NEW.origin = 'data_centre' THEN
+      PERFORM 1
+      FROM agent_calling_data
+      WHERE record_id = NEW.calling_data_record_id
+        AND org_id = NEW.org_id
+      FOR UPDATE;
       IF NOT EXISTS (
         SELECT 1
         FROM agent_calling_data ac
@@ -237,6 +247,8 @@ BEGIN
           AND ac.contact_pool_id = NEW.contact_pool_id
           AND ac.agent_id = NEW.actor_user_id
           AND ac.deleted_at IS NULL
+          AND ac.status IN ('pending', 'callback', 'retry')
+          AND personal_sim_destination_digits(ac.phone) = NEW.destination_digits
           AND cp.contact_id = NEW.contact_pool_id
           AND cp.org_id = NEW.org_id
           AND actor.org_id = NEW.org_id
@@ -326,10 +338,13 @@ BEGIN
     IF NEW.ineligibility_reason = 'previous_episode' THEN
       RAISE EXCEPTION 'a Data Centre call has no lead episode';
     END IF;
-    IF session_state = 'authorized' THEN
+    IF NEW.direction = 'incoming' AND NEW.eligible THEN
+      RAISE EXCEPTION 'an incoming Data Centre call cannot satisfy the outbound contact';
+    END IF;
+    IF session_state IN ('authorized', 'consumed', 'expired', 'superseded') THEN
       RETURN NEW;
     END IF;
-    RAISE EXCEPTION 'Data Centre evidence requires the original authorized session';
+    RAISE EXCEPTION 'Data Centre evidence requires the original session';
   END IF;
   IF session_state = 'authorized'
      AND lead_episode IS NOT DISTINCT FROM session_episode THEN
@@ -371,6 +386,20 @@ BEGIN
       RAISE EXCEPTION 'linked call identity cannot move to an unrelated value';
     END IF;
   END IF;
+  IF NEW.origin = 'data_centre' AND NEW.call_attempt_session_id IS NULL THEN
+    IF NOT EXISTS (
+      SELECT 1
+      FROM contact_call_logs c
+      WHERE c.log_id = NEW.contact_call_log_id
+        AND c.org_id = NEW.org_id
+        AND c.agent_id = NEW.user_id
+        AND c.contact_id = NEW.contact_pool_id
+        AND c.record_id IS NOT DISTINCT FROM NEW.calling_data_record_id
+    ) THEN
+      RAISE EXCEPTION 'a Data Centre call needs its original contact log';
+    END IF;
+    RETURN NEW;
+  END IF;
   IF NEW.call_attempt_session_id IS NULL THEN
     RETURN NEW;
   END IF;
@@ -401,11 +430,16 @@ BEGIN
         AND s.contact_pool_id = NEW.contact_pool_id
         AND s.calling_data_record_id = NEW.calling_data_record_id
         AND ac.agent_id = NEW.user_id
-        AND ac.deleted_at IS NULL
         AND s.destination_digits = record_digits
         AND (
           NOT linking
-          OR (s.state = 'authorized' AND s.operational_link_committed = false)
+          OR (
+            ac.deleted_at IS NULL
+            AND ac.status IN ('pending', 'callback', 'retry')
+            AND personal_sim_destination_digits(ac.phone) = record_digits
+            AND s.state = 'authorized'
+            AND s.operational_link_committed = false
+          )
         )
     ) THEN
       RAISE EXCEPTION 'call record does not match the authorized Data Centre session';
@@ -466,7 +500,7 @@ The forward SQL runs in one transaction. `ALTER TABLE` takes `ACCESS EXCLUSIVE`.
 
 ### Authorization
 
-The actor must be an active `agent` in the same org as the session. The device row must belong to that actor and the installation id must match. Sales-lead sessions still require the lead's current assignee and the same assignment episode. Data Centre sessions require an active `agent_calling_data` row owned by that actor, for that contact, in that org. A manager insert fails the agent-role check. Another employee's allocation fails the `agent_id` check. A lead, contact, or device from another org fails the `org_id` joins. Managers receive no new contact field. Existing manager response redaction stays.
+The actor must be an active `agent` in the same org as the session. The device row must belong to that actor and the installation id must match. Sales-lead sessions still require the lead's current assignee and the same assignment episode. A new Data Centre session locks the allocated `agent_calling_data` row and requires that row to be active (`pending`, `callback`, or `retry`), owned by that actor, in that org, and dialing that contact's number. Incoming evidence is stored and is never eligible, so it cannot satisfy the outbound contact. Evidence for an already closed Data Centre session is still accepted inside the original offline window and does not change `origin`. A later allocation change does not rewrite the historical call. A Data Centre `call_records` row needs either that session or the original `contact_call_logs` row. New foreign keys use the default `NO ACTION` delete rule, so call history is not cascaded away. A manager insert fails the agent-role check. Another employee's allocation fails the `agent_id` check. A lead, contact, or device from another org fails the `org_id` joins. Managers receive no new contact field. Existing manager response redaction stays. Finance, target, and incentive tables are not in this statement.
 
 ### Backward compatibility and impact
 
@@ -493,8 +527,9 @@ DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM call_attempt_sessions WHERE origin = 'data_centre')
      OR EXISTS (SELECT 1 FROM device_call_evidence WHERE origin = 'data_centre')
-     OR EXISTS (SELECT 1 FROM call_records WHERE origin = 'data_centre') THEN
-    RAISE EXCEPTION 'rollback refused: data_centre call history exists';
+     OR EXISTS (SELECT 1 FROM call_records WHERE origin = 'data_centre')
+     OR EXISTS (SELECT 1 FROM device_call_evidence WHERE direction = 'incoming') THEN
+    RAISE EXCEPTION 'rollback refused: data_centre or incoming evidence history exists';
   END IF;
 END $$;
 

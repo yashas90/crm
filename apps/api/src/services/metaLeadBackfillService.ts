@@ -2,12 +2,19 @@
  * Pulls historical Meta Lead Ads from Graph (`/{form-id}/leads`) and runs them
  * through the same ingest path as webhooks. Used when live webhooks were missed.
  */
-import { facebookForms, facebookLeads, facebookPages, facebookSyncHistory } from "@propninja/db";
+import {
+  facebookForms,
+  facebookLeads,
+  facebookPages,
+  facebookSyncHistory,
+  facebookWebhooks,
+} from "@propninja/db";
 import { and, eq, isNotNull, lt } from "drizzle-orm";
 import { SINGLE_TENANT_ORG_ID } from "../lib/constants.js";
 import { db } from "../lib/db.js";
 import { asMetaId } from "../lib/facebook.js";
 import { logger } from "../lib/logger.js";
+import { META_FAILED_LEAD_MAX_ATTEMPTS } from "../lib/metaFailedLeadRetry.js";
 import {
   getFormLeads,
   getLeadForms,
@@ -16,6 +23,7 @@ import {
   isMetaRateLimitError,
   metaRateLimitPauseMs,
 } from "../lib/metaGraphClient.js";
+import { isPermanentMetaFailureMessage } from "../lib/metaLeadFailure.js";
 import {
   MetaGraphCooldownError,
   isolateMetaPage,
@@ -35,6 +43,7 @@ export type BackfillMetaLeadsResult = {
   ingested: number;
   skipped: number;
   failed: number;
+  stopped: number;
   errors: Array<{ formId: string; leadgenId?: string; error: string }>;
 };
 
@@ -163,6 +172,7 @@ export async function backfillMetaLeads(
       ingested: 0,
       skipped: 0,
       failed: 0,
+      stopped: 0,
       errors: [],
     };
   }
@@ -178,6 +188,7 @@ export async function backfillMetaLeads(
     ingested: 0,
     skipped: 0,
     failed: 0,
+    stopped: 0,
     errors: [],
   };
 
@@ -271,6 +282,45 @@ export async function backfillMetaLeads(
           continue;
         }
 
+        const [priorWebhook] = await db
+          .select({
+            errorMessage: facebookWebhooks.errorMessage,
+            retryCount: facebookWebhooks.retryCount,
+          })
+          .from(facebookWebhooks)
+          .where(
+            and(
+              eq(facebookWebhooks.orgId, orgId),
+              eq(facebookWebhooks.dedupeKey, `leadgen:${leadgenId}`),
+            ),
+          )
+          .limit(1);
+        if (
+          isPermanentMetaFailureMessage(priorWebhook?.errorMessage) ||
+          (priorWebhook?.retryCount ?? 0) >= META_FAILED_LEAD_MAX_ATTEMPTS
+        ) {
+          if (
+            priorWebhook &&
+            !isPermanentMetaFailureMessage(priorWebhook.errorMessage) &&
+            (priorWebhook.errorMessage ?? "").includes("(23514)")
+          ) {
+            await db
+              .update(facebookWebhooks)
+              .set({
+                errorMessage:
+                  "permanent database constraint: phone still in calling data (23514 leads_no_calling_data_overlap)",
+              })
+              .where(
+                and(
+                  eq(facebookWebhooks.orgId, orgId),
+                  eq(facebookWebhooks.dedupeKey, `leadgen:${leadgenId}`),
+                ),
+              );
+          }
+          result.stopped += 1;
+          continue;
+        }
+
         try {
           const outcome = await processLeadgenWebhook(
             {
@@ -294,7 +344,8 @@ export async function backfillMetaLeads(
             }
             continue;
           }
-          if (outcome === "ingested") result.ingested += 1;
+          if (outcome === "permanent_failure") result.stopped += 1;
+          else if (outcome === "ingested") result.ingested += 1;
           else result.skipped += 1;
         } catch (error) {
           const message = sanitizeDiagnosticMessage(

@@ -17,6 +17,7 @@ export type FailedLeadRetryRow = {
   status: string;
   retryCount: number;
   createdAt: Date;
+  errorMessage?: string | null;
 };
 
 /**
@@ -37,6 +38,7 @@ export function isMetaLeadRetryDue(
 ): boolean {
   const age = now - row.createdAt.getTime();
   if (age < 0 || age > META_FAILED_LEAD_MAX_AGE_MS) return false;
+  if ((row.errorMessage ?? "").startsWith("permanent ")) return false;
   if (row.retryCount >= META_FAILED_LEAD_MAX_ATTEMPTS) return false;
 
   if (row.status === "failed") {
