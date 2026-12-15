@@ -42,11 +42,15 @@ const visitStatusEnum = z.enum([
 
 registerSiteVisitTrackingRoutes(siteVisitsRoutes);
 
-function presentVisit<
-  T extends { lead?: { phone?: string | null; assignedTo?: string | null } | null },
->(user: AuthUser, item: T): T {
-  const withLead = item.lead ? { ...item, lead: maskLeadContactFields(user, item.lead) } : item;
-  return redactManagerCustomerView(user, withLead);
+function presentVisit<T>(user: AuthUser, item: T): T {
+  if (!item || typeof item !== "object") return item;
+  const record = item as {
+    lead?: { phone?: string | null; assignedTo?: string | null } | null;
+  };
+  const withLead = record.lead
+    ? { ...record, lead: maskLeadContactFields(user, record.lead) }
+    : record;
+  return redactManagerCustomerView(user, withLead) as T;
 }
 
 const visitTimeSchema = z
