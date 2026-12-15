@@ -14,11 +14,42 @@ export type ResolveCallsReportUserScopeInput = CallsReportUserScope & {
   teamUserIds: string[];
 };
 
+export type ManagerTeamMember = {
+  id: string;
+  role: string;
+  reportingToId: string | null;
+  generalManagerId: string | null;
+};
+
+/**
+ * Direct reports stay on the manager who is named in `reporting_to_id` or
+ * `general_manager_id`. When nobody in the organization has either link, the
+ * hierarchy is unconfigured and field staff (agents and managers) stay visible.
+ * Admins stay out of that fallback. A configured line does not widen to other teams.
+ */
+export function resolveManagerTeamIds(managerId: string, members: ManagerTeamMember[]): string[] {
+  const hierarchyConfigured = members.some(
+    (member) => member.reportingToId !== null || member.generalManagerId !== null,
+  );
+  const direct = members
+    .filter((member) => member.reportingToId === managerId || member.generalManagerId === managerId)
+    .map((member) => member.id);
+
+  if (hierarchyConfigured) {
+    return uniqueIds([managerId, ...direct]);
+  }
+
+  const fieldStaff = members
+    .filter((member) => member.role === "agent" || member.role === "manager")
+    .map((member) => member.id);
+  return uniqueIds([managerId, ...fieldStaff]);
+}
+
 /**
  * Agents always see themselves. Managers without org-wide report access are limited
- * to themselves plus users who report to them (or list them as general manager).
- * Admins (`reports:view_all`) keep the requested user filter, or the organization
- * when it is omitted. Ordinary managers cannot widen that filter past their team.
+ * to the team from `resolveManagerTeamIds`. Admins (`reports:view_all`) keep the
+ * requested user filter, or the organization when it is omitted. Ordinary managers
+ * cannot widen that filter past their team.
  */
 export function resolveCallsReportUserScope(
   input: ResolveCallsReportUserScopeInput,

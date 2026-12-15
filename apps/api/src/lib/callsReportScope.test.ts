@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { expandTeamUserIds, resolveCallsReportUserScope } from "./callsReportScope.js";
+import {
+  expandTeamUserIds,
+  resolveCallsReportUserScope,
+  resolveManagerTeamIds,
+} from "./callsReportScope.js";
 
 const manager = { id: "manager-1", role: "manager" as const };
 const agent = { id: "agent-1", role: "agent" as const };
@@ -83,5 +87,47 @@ describe("expandTeamUserIds", () => {
 
   it("does not widen an empty reporting tree to the organization", () => {
     expect(expandTeamUserIds(["manager-1"], [])).toEqual(["manager-1"]);
+  });
+});
+
+describe("resolveManagerTeamIds", () => {
+  const unlinked = [
+    { id: "admin-1", role: "admin", reportingToId: null, generalManagerId: null },
+    { id: "manager-1", role: "manager", reportingToId: null, generalManagerId: null },
+    { id: "agent-a", role: "agent", reportingToId: null, generalManagerId: null },
+    { id: "agent-b", role: "agent", reportingToId: null, generalManagerId: null },
+    { id: "agent-inactive", role: "agent", reportingToId: null, generalManagerId: null },
+  ];
+
+  it("includes field staff when the organization has no reporting links", () => {
+    expect(resolveManagerTeamIds("manager-1", unlinked)).toEqual([
+      "manager-1",
+      "agent-a",
+      "agent-b",
+      "agent-inactive",
+    ]);
+  });
+
+  it("keeps a configured reporting line and excludes other teams", () => {
+    const linked = [
+      { id: "manager-1", role: "manager", reportingToId: null, generalManagerId: null },
+      { id: "manager-2", role: "manager", reportingToId: null, generalManagerId: null },
+      { id: "agent-a", role: "agent", reportingToId: "manager-1", generalManagerId: null },
+      { id: "agent-b", role: "agent", reportingToId: "manager-2", generalManagerId: null },
+      { id: "agent-open", role: "agent", reportingToId: null, generalManagerId: null },
+      { id: "admin-1", role: "admin", reportingToId: null, generalManagerId: null },
+    ];
+
+    expect(resolveManagerTeamIds("manager-1", linked)).toEqual(["manager-1", "agent-a"]);
+    expect(resolveManagerTeamIds("manager-2", linked)).toEqual(["manager-2", "agent-b"]);
+  });
+
+  it("includes people who list the manager as general manager", () => {
+    const linked = [
+      { id: "manager-1", role: "manager", reportingToId: null, generalManagerId: null },
+      { id: "agent-a", role: "agent", reportingToId: null, generalManagerId: "manager-1" },
+    ];
+
+    expect(resolveManagerTeamIds("manager-1", linked)).toEqual(["manager-1", "agent-a"]);
   });
 });

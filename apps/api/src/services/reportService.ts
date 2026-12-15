@@ -26,7 +26,7 @@ import {
 } from "drizzle-orm";
 import { newLeadFreshnessCutoff } from "../lib/ageOutNewLeads.js";
 import { answeredCallFilter, connectedTalkTimeFilter } from "../lib/callTalkTime.js";
-import { expandTeamUserIds } from "../lib/callsReportScope.js";
+import { expandTeamUserIds, resolveManagerTeamIds } from "../lib/callsReportScope.js";
 import {
   type CombinedCallEvent,
   aggregateCombinedCalls,
@@ -625,23 +625,19 @@ async function resolveCallsReportQuery(query: CallsReportQuery) {
   return expandCallsReportUserScope(query);
 }
 
-/** The manager plus users who report to them or list them as general manager. */
+/** Reporting line, or all field staff when the organization has no reporting links. */
 async function listManagerTeamUserIds(managerId: string): Promise<string[]> {
   const rows = await db
-    .select({ id: users.id })
+    .select({
+      id: users.id,
+      role: users.role,
+      reportingToId: users.reportingToId,
+      generalManagerId: users.generalManagerId,
+    })
     .from(users)
-    .where(
-      and(
-        eq(users.orgId, SINGLE_TENANT_ORG_ID),
-        or(
-          eq(users.id, managerId),
-          eq(users.reportingToId, managerId),
-          eq(users.generalManagerId, managerId),
-        ),
-      ),
-    );
+    .where(eq(users.orgId, SINGLE_TENANT_ORG_ID));
 
-  return rows.map((row) => row.id);
+  return resolveManagerTeamIds(managerId, rows);
 }
 
 function buildActivityOnLeadsOverTime(
