@@ -25,6 +25,10 @@ jest.mock("@/lib/phoneActions", () => ({
   dialPhoneNumber: jest.fn(),
 }));
 
+jest.mock("@react-navigation/native", () => ({
+  useIsFocused: () => true,
+}));
+
 jest.mock("@tanstack/react-query", () => ({
   useQuery: jest.fn(),
   useMutation: () => ({ mutate: jest.fn() }),

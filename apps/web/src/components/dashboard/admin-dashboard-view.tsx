@@ -2,6 +2,7 @@
 
 import { AccessDeniedEmptyState } from "@/components/common/access-denied-empty-state";
 import { PagePanel } from "@/components/layout/page-header";
+import { CallingReportFreshness } from "@/components/reports/calling-report-freshness";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   type AdminDashboardPeriod,
@@ -11,6 +12,7 @@ import {
 import { useSession } from "@/hooks/use-session";
 import { getSession } from "@/lib/auth";
 import { isForbiddenError } from "@/lib/query-errors";
+import { callCountAvailability } from "@propninja/types/call-sync";
 import { formatDateTimeIst } from "@propninja/types/ist";
 import { formatINR } from "@propninja/types/money";
 import Link from "next/link";
@@ -69,7 +71,17 @@ export function AdminDashboardSkeleton() {
   );
 }
 
-function DashboardBody({ data, updating }: { data: AdminOverview; updating: boolean }) {
+function DashboardBody({
+  data,
+  updating,
+  updatedAt,
+  onRefresh,
+}: {
+  data: AdminOverview;
+  updating: boolean;
+  updatedAt: number;
+  onRefresh: () => void;
+}) {
   const decisions: { href: string; title: string; detail: string; tone: string }[] = [];
   for (const reminder of data.reminders) {
     decisions.push({
@@ -141,6 +153,7 @@ function DashboardBody({ data, updating }: { data: AdminOverview; updating: bool
         </p>
       </section>
       <section aria-label="Team performance" className="min-w-0 space-y-3">
+        <CallingReportFreshness updatedAt={updatedAt} fetching={updating} onRefresh={onRefresh} />
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           <p className="rounded-lg border border-border px-3 py-2 text-sm">
             <span className="block text-xs text-muted-foreground">New leads</span>
@@ -166,31 +179,50 @@ function DashboardBody({ data, updating }: { data: AdminOverview; updating: bool
                 <th className="py-2 pr-3 font-medium">Person</th>
                 <th className="py-2 pr-3 font-medium">Calls</th>
                 <th className="py-2 pr-3 font-medium">Connected</th>
-                <th className="py-2 font-medium">Talk time</th>
+                <th className="py-2 pr-3 font-medium">Talk time</th>
+                <th className="py-2 font-medium">Handset sync</th>
               </tr>
             </thead>
             <tbody>
               {data.agentTalktime.length === 0 ? (
                 <tr>
-                  <td colSpan={4} className="py-6 text-sm text-muted-foreground">
-                    No calls in this period. The call report has the full history.
+                  <td colSpan={5} className="py-6 text-sm text-muted-foreground">
+                    No calls are in this snapshot. A handset that has not synchronized can still add
+                    calls. This is not a confirmed zero for every employee.
                   </td>
                 </tr>
               ) : (
-                data.agentTalktime.map((row) => (
-                  <tr key={row.userId} className="border-t border-border">
-                    <td className="py-2 pr-3">
-                      <Link className="underline" href="/reports/calls">
-                        {row.name}
-                      </Link>
-                    </td>
-                    <td className="py-2 pr-3 tabular-nums">{row.totalCalls}</td>
-                    <td className="py-2 pr-3 tabular-nums">{row.connected}</td>
-                    <td className="py-2 tabular-nums">
-                      {formatDuration(row.totalDurationSeconds)}
-                    </td>
-                  </tr>
-                ))
+                data.agentTalktime.map((row) => {
+                  const availability = callCountAvailability({
+                    totalCalls: row.totalCalls,
+                    loaded: true,
+                    lastSuccessfulSyncAt: row.lastSuccessfulCallSyncAt ?? null,
+                  });
+                  return (
+                    <tr key={row.userId} className="border-t border-border">
+                      <td className="py-2 pr-3">
+                        <Link className="underline" href="/reports/calls">
+                          {row.name}
+                        </Link>
+                      </td>
+                      <td className="py-2 pr-3 tabular-nums">
+                        {availability === "unsynchronized" ? "—" : row.totalCalls}
+                      </td>
+                      <td className="py-2 pr-3 tabular-nums">{row.connected}</td>
+                      <td className="py-2 pr-3 tabular-nums">
+                        {formatDuration(row.totalDurationSeconds)}
+                      </td>
+                      <td className="py-2 text-xs text-muted-foreground">
+                        {row.lastSuccessfulCallSyncAt
+                          ? formatDateTimeIst(row.lastSuccessfulCallSyncAt, {
+                              dateStyle: "medium",
+                              timeStyle: "short",
+                            })
+                          : "Not synchronized"}
+                      </td>
+                    </tr>
+                  );
+                })
               )}
             </tbody>
           </table>
@@ -312,7 +344,14 @@ export function AdminDashboardView({ enabled }: AdminDashboardViewProps) {
         </div>
       ) : null}
 
-      {data ? <DashboardBody data={data} updating={overview.isFetching} /> : null}
+      {data ? (
+        <DashboardBody
+          data={data}
+          updating={overview.isFetching}
+          updatedAt={overview.dataUpdatedAt}
+          onRefresh={() => void overview.refetch()}
+        />
+      ) : null}
     </div>
   );
 }

@@ -23,7 +23,8 @@ import { useAssignableUsers } from "@/hooks/use-users";
 import { useAutoDialerCallLog } from "@/hooks/useAutoDialerCallLog";
 import { useRefreshOnFocus } from "@/hooks/useRefreshOnFocus";
 import { getCurrentUserId, getUser } from "@/lib/auth";
-import { syncCustomerCalls } from "@/lib/customerCallSync";
+import { useCustomerCallSyncStatus } from "@/lib/customerCallSync";
+import { requestCustomerCallSync } from "@/lib/customerCallSyncScheduler";
 import { formatDuration } from "@/lib/dates";
 import { feedbackCallSaved } from "@/lib/feedback";
 import { FLAT_LIST_PERF } from "@/lib/flatList";
@@ -38,6 +39,7 @@ import { TAB_BAR_SCROLL_PADDING } from "@/theme/layout";
 import { neuCard, neuSticky } from "@/theme/neubrutal";
 import { Ionicons } from "@expo/vector-icons";
 import { outgoingConnectionRate } from "@propninja/types/call-metrics";
+import { callCountAvailability, callCountLabel } from "@propninja/types/call-sync";
 import {
   formatDateTimeIst,
   getIstDayBounds,
@@ -46,7 +48,7 @@ import {
   isSameIstCalendarDay,
 } from "@propninja/types/ist";
 import type { BottomTabScreenProps } from "@react-navigation/bottom-tabs";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { Alert, FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -234,25 +236,29 @@ function reportMetrics(
         siteVisitsConducted: number;
       }
     | undefined,
-  fallbackTotal?: number,
+  loaded: boolean,
+  lastSuccessfulSyncAt: string | null | undefined,
 ) {
+  const availability = callCountAvailability({
+    totalCalls: row?.totalCalls ?? 0,
+    loaded,
+    lastSuccessfulSyncAt,
+  });
+  const show = availability === "counted" || availability === "zero";
+  const count = (value: number) => (show ? String(value) : "—");
+  const talk = (seconds: number) => (show ? formatTalk(seconds) : "—");
+  const connection = outgoingConnectionRate(row?.outgoingAnswered ?? 0, row?.outgoingTotal ?? 0);
   return [
-    { label: "Total calls", value: String(row?.totalCalls ?? fallbackTotal ?? 0) },
-    { label: "Talk time", value: formatTalk(row?.totalTalkTimeSeconds ?? 0) },
-    { label: "Incoming answered", value: String(row?.incomingAnswered ?? 0) },
-    { label: "Incoming missed", value: String(row?.incomingMissed ?? 0) },
-    { label: "Outgoing answered", value: String(row?.outgoingAnswered ?? 0) },
-    { label: "Not connected", value: String(row?.outgoingNotConnected ?? 0) },
-    {
-      label: "Connection",
-      value:
-        outgoingConnectionRate(row?.outgoingAnswered ?? 0, row?.outgoingTotal ?? 0) == null
-          ? "—"
-          : `${outgoingConnectionRate(row?.outgoingAnswered ?? 0, row?.outgoingTotal ?? 0)}%`,
-    },
-    { label: "Average talk", value: formatTalk(row?.avgTalkTimeSeconds ?? 0) },
-    { label: "Visits booked", value: String(row?.siteVisitsBooked ?? 0) },
-    { label: "Visits done", value: String(row?.siteVisitsConducted ?? 0) },
+    { label: "Total calls", value: callCountLabel(availability, row?.totalCalls ?? 0) },
+    { label: "Talk time", value: talk(row?.totalTalkTimeSeconds ?? 0) },
+    { label: "Incoming answered", value: count(row?.incomingAnswered ?? 0) },
+    { label: "Incoming missed", value: count(row?.incomingMissed ?? 0) },
+    { label: "Outgoing answered", value: count(row?.outgoingAnswered ?? 0) },
+    { label: "Not connected", value: count(row?.outgoingNotConnected ?? 0) },
+    { label: "Connection", value: show && connection != null ? `${connection}%` : "—" },
+    { label: "Average talk", value: talk(row?.avgTalkTimeSeconds ?? 0) },
+    { label: "Visits booked", value: count(row?.siteVisitsBooked ?? 0) },
+    { label: "Visits done", value: count(row?.siteVisitsConducted ?? 0) },
   ];
 }
 
@@ -291,23 +297,7 @@ export function TodayScreen({ route, navigation }: Props) {
   const [statusSheetAfterCall, setStatusSheetAfterCall] = useState(false);
   const [postCallLeadId, setPostCallLeadId] = useState<string | null>(null);
   const [savedToast, setSavedToast] = useState<string | null>(null);
-  const [callSyncWarning, setCallSyncWarning] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (sessionUser?.role !== "agent") return;
-    void syncCustomerCalls()
-      .then((status) => {
-        setCallSyncWarning(
-          status === "permission_denied"
-            ? "Call log permission is off, so incoming and unanswered calls cannot sync."
-            : null,
-        );
-        if (status === "synced") void callReport.refetch();
-      })
-      .catch(() => {
-        setCallSyncWarning("Call evidence is still waiting to sync.");
-      });
-  }, [sessionUser?.role, callReport.refetch]);
+  const handset = useCustomerCallSyncStatus();
 
   const dialerLog = useAutoDialerCallLog({
     logCall: (payload) => logCall.mutateAsync(payload),
@@ -459,6 +449,7 @@ export function TodayScreen({ route, navigation }: Props) {
   const refreshAll = useCallback(
     () =>
       Promise.all([
+        requestCustomerCallSync("manual"),
         queue.refetch(),
         calls.refetch(),
         summary.refetch(),
@@ -476,7 +467,7 @@ export function TodayScreen({ route, navigation }: Props) {
     callReport.isRefetching ||
     todayVisits.isRefetching;
 
-  useRefreshOnFocus(refreshAll);
+  useRefreshOnFocus(refreshAll, { minIntervalMs: 0 });
 
   const isLoading = (queue.isLoading || calls.isLoading || summary.isLoading) && !queue.data;
 
@@ -513,16 +504,41 @@ export function TodayScreen({ route, navigation }: Props) {
               <Text style={styles.heroGreeting}>
                 {greeting()}, {userName}
               </Text>
-              <Text style={styles.heroSub}>Calling report</Text>
+              <Text style={styles.heroSub}>
+                Report updated:{" "}
+                {callReport.dataUpdatedAt
+                  ? new Date(callReport.dataUpdatedAt).toLocaleString()
+                  : "Not loaded yet"}
+                {callReport.isFetching ? " · Refreshing…" : ""}
+              </Text>
               <View style={styles.reportGrid}>
-                {reportMetrics(callReport.data?.totals, summary.data?.total_calls).map((metric) => (
+                {reportMetrics(
+                  callReport.data?.totals,
+                  Boolean(callReport.data),
+                  (callReport.data?.total ?? callReport.data?.items.length) === 1
+                    ? (callReport.data?.items[0]?.lastSuccessfulCallSyncAt ?? null)
+                    : undefined,
+                ).map((metric) => (
                   <View key={metric.label} style={styles.reportCell}>
                     <Text style={styles.reportValue}>{metric.value}</Text>
                     <Text style={styles.reportLabel}>{metric.label}</Text>
                   </View>
                 ))}
               </View>
-              {callSyncWarning ? <Text style={styles.heroSub}>{callSyncWarning}</Text> : null}
+              <Text style={styles.heroSub}>
+                {handset.status === "permission_denied"
+                  ? handset.failure
+                  : handset.confirmedAt
+                    ? `This phone synced ${new Date(handset.confirmedAt).toLocaleString()}`
+                    : "This phone has no confirmed handset sync"}
+                {` · Pending: ${handset.pending}`}
+                {handset.failure && handset.status !== "permission_denied"
+                  ? ` · ${handset.failure}`
+                  : ""}
+              </Text>
+              <Pressable onPress={() => void refreshAll()} style={styles.chip}>
+                <Text style={styles.chipText}>Manual refresh</Text>
+              </Pressable>
               <View style={styles.chipRow}>
                 <View style={styles.chip}>
                   <Text style={styles.chipText}>Planned calls: {planned}</Text>

@@ -1,3 +1,4 @@
+import { startCustomerCallSync } from "@/lib/customerCallSyncScheduler";
 import { checkRequiredWorkPermissions, startLocationTracking } from "@/lib/locationTracking";
 import { ScreenSuspense, lazyNamed } from "@/navigation/lazyScreen";
 import { useAuth } from "@/providers/auth-provider";
@@ -79,6 +80,11 @@ export function RootNavigator() {
     return () => {
       cancelled = true;
     };
+  }, [status]);
+
+  useEffect(() => {
+    if (status !== "authenticated") return;
+    return startCustomerCallSync();
   }, [status]);
 
   useEffect(() => {

@@ -1,3 +1,7 @@
+jest.mock("@/lib/customerCallSyncScheduler", () => ({
+  requestCustomerCallSync: jest.fn(async () => ({ status: "unavailable", pending: 0 })),
+}));
+
 jest.mock("@/lib/callLogNative", () => ({
   waitForOutgoingCall: jest.fn(),
   requestCallLogPermission: jest.fn().mockResolvedValue(false),
@@ -14,6 +18,7 @@ jest.mock("@/hooks/useCallDurationTracking", () => ({
 import { useAutoDialerCallLog } from "@/hooks/useAutoDialerCallLog";
 import { useCallDurationTracking } from "@/hooks/useCallDurationTracking";
 import { waitForOutgoingCall } from "@/lib/callLogNative";
+import { requestCustomerCallSync } from "@/lib/customerCallSyncScheduler";
 import { act, renderHook, waitFor } from "@testing-library/react-native";
 
 describe("useAutoDialerCallLog auto-record", () => {
@@ -73,6 +78,7 @@ describe("useAutoDialerCallLog auto-record", () => {
     await waitFor(() => {
       expect(logCall).toHaveBeenCalled();
     });
+    expect(requestCustomerCallSync).toHaveBeenCalledWith("call-finished");
 
     expect(logCall).toHaveBeenCalledWith(
       expect.objectContaining({

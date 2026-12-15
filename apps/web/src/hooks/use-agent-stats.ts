@@ -1,9 +1,8 @@
 "use client";
 
 import { apiGet } from "@/lib/apiClient";
+import { callingReportLiveOptions } from "@/lib/callingReportLive";
 import { useQuery } from "@tanstack/react-query";
-
-const STALE_TIME_MS = 30 * 1000;
 
 export type AgentStatsToday = {
   callsMade: number;
@@ -57,6 +56,6 @@ export function useAgentStats(agentId?: string, enabled = true) {
     queryKey: ["reports", "agent-stats", agentId ?? "me"],
     queryFn: () => apiGet<AgentStats>(`/api/reports/agent-stats${query ? `?${query}` : ""}`),
     enabled,
-    staleTime: STALE_TIME_MS,
+    ...callingReportLiveOptions(),
   });
 }

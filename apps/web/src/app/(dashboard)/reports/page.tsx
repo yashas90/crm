@@ -3,6 +3,7 @@
 import { AccessDeniedEmptyState } from "@/components/common/access-denied-empty-state";
 import { PageHeader, PagePanel } from "@/components/layout/page-header";
 import { AgentsCallsTable } from "@/components/reports/agents-calls-table";
+import { CallingReportFreshness } from "@/components/reports/calling-report-freshness";
 import { PieChart } from "@/components/reports/pie-chart";
 import { ProjectsGrid } from "@/components/reports/projects-grid";
 import { ReportFilterBar } from "@/components/reports/report-filter-bar";
@@ -63,55 +64,62 @@ export default function ReportsPage() {
           ) : !dashboard.data ? (
             <p className="text-muted-foreground">Unable to load reports.</p>
           ) : (
-            <PagePanel title="Overview">
-              <div className="space-y-6">
-                <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-                  <StatCard
-                    title="New leads"
-                    value={dashboard.data.new_leads_count}
-                    hint="In range"
+            <>
+              <CallingReportFreshness
+                updatedAt={dashboard.dataUpdatedAt}
+                fetching={dashboard.isFetching}
+                onRefresh={() => void dashboard.refetch()}
+              />
+              <PagePanel title="Overview">
+                <div className="space-y-6">
+                  <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+                    <StatCard
+                      title="New leads"
+                      value={dashboard.data.new_leads_count}
+                      hint="In range"
+                    />
+                    <StatCard
+                      title="Hot leads"
+                      value={dashboard.data.hot_leads_count}
+                      hint="In range"
+                    />
+                    <StatCard
+                      title="Total calls"
+                      value={dashboard.data.calls_summary.total}
+                      hint="From mobile app"
+                    />
+                    <StatCard
+                      title="Completed calls"
+                      value={dashboard.data.calls_summary.completed}
+                      hint={`${dashboard.data.calls_summary.missed} missed`}
+                    />
+                  </div>
+
+                  <PieChart
+                    title="Leads by status"
+                    items={dashboard.data.leads_by_status.map((row) => ({
+                      label: row.status,
+                      value: row.count,
+                    }))}
                   />
-                  <StatCard
-                    title="Hot leads"
-                    value={dashboard.data.hot_leads_count}
-                    hint="In range"
-                  />
-                  <StatCard
-                    title="Total calls"
-                    value={dashboard.data.calls_summary.total}
-                    hint="From mobile app"
-                  />
-                  <StatCard
-                    title="Completed calls"
-                    value={dashboard.data.calls_summary.completed}
-                    hint={`${dashboard.data.calls_summary.missed} missed`}
-                  />
+
+                  <AgentsCallsTable agents={dashboard.data.calls_by_agent} />
+
+                  <div>
+                    <h2 className="mb-4 text-lg font-semibold">Projects</h2>
+                    {projects.isLoading ? (
+                      <p className="text-sm text-muted-foreground">Loading projects...</p>
+                    ) : projects.isError && isForbiddenError(projects.error) ? (
+                      <AccessDeniedEmptyState />
+                    ) : projects.data ? (
+                      <ProjectsGrid projects={projects.data.projects} />
+                    ) : (
+                      <p className="text-sm text-muted-foreground">Unable to load projects.</p>
+                    )}
+                  </div>
                 </div>
-
-                <PieChart
-                  title="Leads by status"
-                  items={dashboard.data.leads_by_status.map((row) => ({
-                    label: row.status,
-                    value: row.count,
-                  }))}
-                />
-
-                <AgentsCallsTable agents={dashboard.data.calls_by_agent} />
-
-                <div>
-                  <h2 className="mb-4 text-lg font-semibold">Projects</h2>
-                  {projects.isLoading ? (
-                    <p className="text-sm text-muted-foreground">Loading projects...</p>
-                  ) : projects.isError && isForbiddenError(projects.error) ? (
-                    <AccessDeniedEmptyState />
-                  ) : projects.data ? (
-                    <ProjectsGrid projects={projects.data.projects} />
-                  ) : (
-                    <p className="text-sm text-muted-foreground">Unable to load projects.</p>
-                  )}
-                </div>
-              </div>
-            </PagePanel>
+              </PagePanel>
+            </>
           )}
         </div>
       </div>

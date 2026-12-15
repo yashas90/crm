@@ -4,6 +4,7 @@ import { ErrorState } from "@/components/ui/ErrorState";
 import { SkeletonBox } from "@/components/ui/Skeleton";
 import { useIsAdmin, useIsAgent, useIsManager } from "@/hooks/use-role";
 import { apiGet, apiPost } from "@/lib/apiClient";
+import { callingReportRefetchInterval } from "@/lib/callingReportLive";
 import { dialPhoneNumber } from "@/lib/phoneActions";
 import { queryClient } from "@/lib/queryClient";
 import { workspaceTargetText } from "@/lib/workspaceTargets";
@@ -13,6 +14,7 @@ import { useTheme } from "@/providers/theme-provider";
 import { colors, spacing, typography } from "@/theme";
 import { TAB_BAR_SCROLL_PADDING } from "@/theme/layout";
 import type { BottomTabNavigationProp } from "@react-navigation/bottom-tabs";
+import { useIsFocused } from "@react-navigation/native";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { memo, useMemo } from "react";
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
@@ -180,6 +182,7 @@ const TargetCard = memo(function TargetCard({ brief }: { brief: MorningBrief }) 
 
 export function HomeScreen({ navigation }: Props) {
   const { colors, styles } = useScreenTheme();
+  const focused = useIsFocused();
 
   const isAgent = useIsAgent();
   const isManager = useIsManager();
@@ -188,15 +191,19 @@ export function HomeScreen({ navigation }: Props) {
   const brief = useQuery({
     queryKey: ["morning-brief"],
     queryFn: () => apiGet<MorningBrief>("/api/dashboard/morning-brief"),
-    staleTime: 30_000,
-    refetchInterval: 60_000,
+    staleTime: 15_000,
+    refetchInterval: callingReportRefetchInterval(focused),
+    refetchIntervalInBackground: false,
     refetchOnWindowFocus: true,
   });
   const workspace = useQuery({
     queryKey: ["sales-workspace", "personal"],
     queryFn: () => apiGet<WorkspaceSnap>("/api/dashboard/workspace?scope=personal&pageSize=5"),
     enabled: isOnline,
-    staleTime: 30_000,
+    staleTime: 15_000,
+    refetchInterval: callingReportRefetchInterval(focused),
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: true,
   });
   const done = useMutation({
     mutationFn: (input: { source: "lead" | "calling"; id: string }) =>

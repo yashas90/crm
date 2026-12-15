@@ -2,6 +2,7 @@
 
 import { PageHeader, PagePanel } from "@/components/layout/page-header";
 import { MyRankingCard } from "@/components/leaderboard/my-ranking-card";
+import { CallingReportFreshness } from "@/components/reports/calling-report-freshness";
 import { useAgentStats } from "@/hooks/use-agent-stats";
 import { usePermissions } from "@/hooks/use-permissions";
 import { useUsers } from "@/hooks/use-users";
@@ -71,6 +72,12 @@ export function AgentPerformanceContent() {
             </Button>
           </div>
         }
+      />
+
+      <CallingReportFreshness
+        updatedAt={stats.dataUpdatedAt}
+        fetching={stats.isFetching}
+        onRefresh={() => void stats.refetch()}
       />
 
       <PagePanel title="Results">

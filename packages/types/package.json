@@ -44,6 +44,10 @@
       "types": "./src/callMetrics.ts",
       "default": "./src/callMetrics.ts"
     },
+    "./call-sync": {
+      "types": "./src/callSync.ts",
+      "default": "./src/callSync.ts"
+    },
     "./tracking": {
       "types": "./src/tracking.ts",
       "default": "./src/tracking.ts"

@@ -1,8 +1,17 @@
 import { ApiRequestError } from "@/lib/apiClient";
 import { isRateLimitError, isTransientQueryError } from "@/lib/query-errors";
 import { queryRetryCount, queryRetryDelay } from "@/lib/queryRetry";
-import { QueryCache, QueryClient } from "@tanstack/react-query";
-import { Alert } from "react-native";
+import { QueryCache, QueryClient, focusManager } from "@tanstack/react-query";
+import { Alert, AppState, Platform } from "react-native";
+
+if (Platform.OS !== "web") {
+  focusManager.setEventListener((handleFocus) => {
+    const subscription = AppState.addEventListener("change", (state) => {
+      handleFocus(state === "active");
+    });
+    return () => subscription.remove();
+  });
+}
 
 function shouldSuppressGlobalQueryError(error: unknown): boolean {
   if (!(error instanceof ApiRequestError)) return false;

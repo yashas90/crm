@@ -1,12 +1,14 @@
 import { apiGet, apiPost } from "@/lib/apiClient";
 import { getCurrentUserId } from "@/lib/auth";
+import { callingReportRefetchInterval } from "@/lib/callingReportLive";
 import { todayRange } from "@/lib/dates";
 import { invalidateQueriesAfterCallLog } from "@/lib/invalidateQueriesAfterCallLog";
 import { lightweightLiveQueryOptions } from "@/lib/liveQuery";
+import { useAuth } from "@/providers/auth-provider";
+import { useIsFocused } from "@react-navigation/native";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 const live = lightweightLiveQueryOptions();
-import { useAuth } from "@/providers/auth-provider";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 export { invalidateQueriesAfterCallLog } from "@/lib/invalidateQueriesAfterCallLog";
 
@@ -110,6 +112,7 @@ export type TodayCallReportRow = {
 
 export function useTodayCallReport() {
   const ready = useAuthReady();
+  const focused = useIsFocused();
   const { dateFrom, dateTo } = todayRange();
   const params = new URLSearchParams({
     group_by: "user",
@@ -122,18 +125,25 @@ export function useTodayCallReport() {
   return useQuery({
     queryKey: ["reports", "calls", "today", dateFrom, dateTo],
     queryFn: () =>
-      apiGet<{ items: TodayCallReportRow[]; totals: TodayCallReportRow }>(
-        `/api/reports/calls?${params.toString()}`,
-      ),
+      apiGet<{
+        items: (TodayCallReportRow & { lastSuccessfulCallSyncAt?: string | null })[];
+        totals: TodayCallReportRow;
+        total?: number;
+        reportGeneratedAt?: string;
+      }>(`/api/reports/calls?${params.toString()}`),
     enabled: ready,
-    staleTime: 30_000,
-    ...live,
+    placeholderData: keepPreviousData,
+    staleTime: 15_000,
+    refetchInterval: callingReportRefetchInterval(focused),
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: true,
     meta: { suppressErrorToast: true },
   });
 }
 
 export function useTodayCallSummary() {
   const ready = useAuthReady();
+  const focused = useIsFocused();
   const userId = getCurrentUserId();
   const { dateFrom, dateTo } = todayRange();
   const params = new URLSearchParams({
@@ -146,8 +156,11 @@ export function useTodayCallSummary() {
     queryKey: ["calls", "summary", "today", userId],
     queryFn: () => apiGet<CallSummary>(`/api/calls/summary?${params.toString()}`),
     enabled: ready,
-    staleTime: 30_000,
-    ...live,
+    placeholderData: keepPreviousData,
+    staleTime: 15_000,
+    refetchInterval: callingReportRefetchInterval(focused),
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: true,
     meta: { suppressErrorToast: true },
   });
 }

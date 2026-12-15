@@ -25,6 +25,7 @@ import {
   sql,
 } from "drizzle-orm";
 import { newLeadFreshnessCutoff } from "../lib/ageOutNewLeads.js";
+import { listLatestCustomerCallSync } from "../lib/callSyncStatus.js";
 import { answeredCallFilter, connectedTalkTimeFilter } from "../lib/callTalkTime.js";
 import { expandTeamUserIds } from "../lib/callsReportScope.js";
 import {
@@ -1113,14 +1114,22 @@ async function fetchCallsReportPerUserPaginated(query: CallsReportQuery) {
   const pageSize = scopedQuery.pageSize ?? 50;
   const offset = (page - 1) * pageSize;
   const built = await buildCallsPerUserReport(scopedQuery);
+  const syncByUser = await listLatestCustomerCallSync(
+    db,
+    built.rows.map((row) => row.userId),
+  );
 
   return {
-    items: built.rows.slice(offset, offset + pageSize),
+    items: built.rows.slice(offset, offset + pageSize).map((row) => ({
+      ...row,
+      lastSuccessfulCallSyncAt: syncByUser.get(row.userId) ?? null,
+    })),
     total: built.rows.length,
     page,
     pageSize,
     totals: built.totals,
     snapshot: built.snapshot,
+    reportGeneratedAt: new Date().toISOString(),
   };
 }
 

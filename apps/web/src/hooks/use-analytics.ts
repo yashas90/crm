@@ -1,10 +1,11 @@
 "use client";
 
 import { apiGet, apiPost } from "@/lib/apiClient";
+import { callingReportLiveOptions } from "@/lib/callingReportLive";
 import { SILENT_QUERY_ERROR_META } from "@/lib/query-meta";
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-const ANALYTICS_STALE_TIME_MS = 60_000;
+const BOOKED_UNITS_STALE_TIME_MS = 60_000;
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 export type AnalyticsKpi = {
   value: number;
@@ -72,10 +73,7 @@ export function useAnalyticsOverview(dateFrom: string, dateTo: string, enabled =
     queryKey: ["analytics", "overview", dateFrom, dateTo],
     queryFn: () => apiGet<AnalyticsOverview>(`/api/analytics/overview?${params.toString()}`),
     enabled,
-    placeholderData: keepPreviousData,
-    staleTime: ANALYTICS_STALE_TIME_MS,
-    refetchInterval: 60_000,
-    refetchOnWindowFocus: true,
+    ...callingReportLiveOptions(),
     meta: SILENT_QUERY_ERROR_META,
   });
 }
@@ -116,7 +114,7 @@ export function useBookedUnits(dateFrom: string, dateTo: string, enabled = true)
     queryFn: () =>
       apiGet<{ items: BookedUnitRow[] }>(`/api/analytics/booked-units?${params.toString()}`),
     enabled,
-    staleTime: ANALYTICS_STALE_TIME_MS,
+    staleTime: BOOKED_UNITS_STALE_TIME_MS,
     meta: SILENT_QUERY_ERROR_META,
   });
 }

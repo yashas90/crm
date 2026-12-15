@@ -2,6 +2,7 @@ import { OfflineBanner } from "@/components/ui/OfflineBanner";
 import { QueryErrorBanner } from "@/components/ui/QueryErrorBanner";
 import { useStaleQueryBanner } from "@/hooks/useStaleQueryBanner";
 import { isCallingListQueryKey } from "@/lib/callingQueueList";
+import { requestCustomerCallSync } from "@/lib/customerCallSyncScheduler";
 import { flushLocationPingQueue } from "@/lib/locationTracking";
 import { setNetworkOnline } from "@/lib/networkState";
 import { flushOfflineQueue } from "@/lib/offlineQueue";
@@ -56,8 +57,11 @@ export function NetworkProvider({ children }: { children: ReactNode }) {
           flushOfflineQueue(),
           flushLocationPingQueue(),
           flushPendingPersonalSimEvidence(),
-        ]).then(([callSynced, locationSynced, evidenceSynced]) => {
-          const synced = callSynced + locationSynced + evidenceSynced;
+          requestCustomerCallSync("online").then((result) =>
+            result.status === "synced" ? result.uploaded : 0,
+          ),
+        ]).then(([callSynced, locationSynced, evidenceSynced, handsetSynced]) => {
+          const synced = callSynced + locationSynced + evidenceSynced + handsetSynced;
           if (synced > 0) {
             showToast(`Synced ${synced} pending update${synced === 1 ? "" : "s"}`);
           }
@@ -69,7 +73,10 @@ export function NetworkProvider({ children }: { children: ReactNode }) {
       const online = state.isConnected !== false;
       setIsOnline(online);
       setNetworkOnline(online);
-      if (online) void flushPendingPersonalSimEvidence();
+      if (online) {
+        void flushPendingPersonalSimEvidence();
+        void requestCustomerCallSync("online");
+      }
     });
 
     return unsubscribe;

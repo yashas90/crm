@@ -1,10 +1,9 @@
 import { apiGet } from "@/lib/apiClient";
+import { callingReportRefetchInterval } from "@/lib/callingReportLive";
 import { queryKeys } from "@/lib/queryKeys";
 import { useAuth } from "@/providers/auth-provider";
-import { useQuery } from "@tanstack/react-query";
-
-const STALE_TIME_MS = 30 * 1000;
-const REFETCH_INTERVAL_MS = 60 * 1000;
+import { useIsFocused } from "@react-navigation/native";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 
 export type AgentStatsToday = {
   callsMade: number;
@@ -51,6 +50,7 @@ export type AgentStats = {
 
 export function useAgentStats(agentId?: string) {
   const { status } = useAuth();
+  const focused = useIsFocused();
   const params = new URLSearchParams();
   if (agentId) params.set("agentId", agentId);
 
@@ -61,9 +61,12 @@ export function useAgentStats(agentId?: string) {
     queryKey: queryKeys.reports.agentStats(agentId ?? "me"),
     queryFn: () => apiGet<AgentStats>(path),
     enabled: status === "authenticated",
-    staleTime: STALE_TIME_MS,
-    refetchInterval: REFETCH_INTERVAL_MS,
+    placeholderData: keepPreviousData,
+    staleTime: 15_000,
+    refetchInterval: callingReportRefetchInterval(focused),
+    refetchIntervalInBackground: false,
     refetchOnMount: "always",
     refetchOnReconnect: true,
+    refetchOnWindowFocus: true,
   });
 }

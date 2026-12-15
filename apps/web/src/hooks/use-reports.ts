@@ -1,6 +1,7 @@
 "use client";
 
 import { apiDownload, apiGet } from "@/lib/apiClient";
+import { callingReportLiveOptions } from "@/lib/callingReportLive";
 import { SILENT_QUERY_ERROR_META } from "@/lib/query-meta";
 // Web reads call metrics via /api/reports/* and /api/calls (list/summary) only.
 // POST /api/calls/log is mobile-only — SIM calls are logged from the app, not the browser.
@@ -71,6 +72,7 @@ export type CallsUserReportRow = {
   interested?: number;
   convertedLeads?: number;
   conversionPercent?: number;
+  lastSuccessfulCallSyncAt?: string | null;
 };
 
 export type CallsUserReportTotals = Omit<CallsUserReportRow, "userId" | "userName"> & {
@@ -84,6 +86,7 @@ export type CallsUserReportResponse = {
   page: number;
   pageSize: number;
   totals: CallsUserReportTotals;
+  reportGeneratedAt?: string;
 };
 
 export const CALLS_REPORT_PAGE_SIZES = [10, 25, 50, 100] as const;
@@ -308,9 +311,7 @@ export function useDashboardReport(dateFrom?: string, dateTo?: string, userId?: 
     queryKey: ["reports", "dashboard", dateFrom, dateTo, userId],
     queryFn: () =>
       apiGet<DashboardReport>(`/api/reports/dashboard${withDateRange(params.toString())}`),
-    staleTime: 30_000,
-    refetchInterval: 60_000,
-    refetchOnWindowFocus: true,
+    ...callingReportLiveOptions(),
     meta: SILENT_QUERY_ERROR_META,
   });
 }
@@ -344,7 +345,7 @@ export function useCallsReport(params: DashboardReportParams, options?: { enable
     ],
     queryFn: () => apiGet<CallsReport>(`/api/reports/calls${withDateRange(query)}`),
     enabled: options?.enabled ?? true,
-    placeholderData: keepPreviousData,
+    ...callingReportLiveOptions(),
     meta: SILENT_QUERY_ERROR_META,
   });
 }
@@ -376,7 +377,7 @@ export function useCallsUserReport(params: CallsUserReportParams, options?: { en
     ],
     queryFn: () => apiGet<CallsUserReportResponse>(`/api/reports/calls${withDateRange(query)}`),
     enabled: options?.enabled ?? true,
-    placeholderData: keepPreviousData,
+    ...callingReportLiveOptions(),
   });
 }
 

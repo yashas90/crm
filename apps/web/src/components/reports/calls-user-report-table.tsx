@@ -12,6 +12,8 @@ import {
 import type { CallsUserReportRow, CallsUserReportTotals } from "@/hooks/use-reports";
 import { formatTalkTime } from "@/lib/format-talk-time";
 import { outgoingConnectionRate } from "@propninja/types/call-metrics";
+import { callCountAvailability } from "@propninja/types/call-sync";
+import { formatDateTimeIst } from "@propninja/types/ist";
 import { Button } from "@propninja/ui/button";
 import { cn } from "@propninja/ui/lib/utils";
 import { ChevronFirst, ChevronLast, ChevronLeft, ChevronRight } from "lucide-react";
@@ -288,7 +290,19 @@ export function CallsUserReportTable({
     return <p className="text-sm text-muted-foreground">No users match the selected filters.</p>;
   }
 
-  const totalsHaveActivity = totals.totalCalls > 0;
+  const everyHandsetSynced =
+    rows.length > 0 && rows.every((row) => Boolean(row.lastSuccessfulCallSyncAt));
+  const totalsAvailability = callCountAvailability({
+    totalCalls: totals.totalCalls,
+    loaded: true,
+    lastSuccessfulSyncAt:
+      totals.totalCalls > 0
+        ? undefined
+        : everyHandsetSynced
+          ? (rows[0]?.lastSuccessfulCallSyncAt ?? null)
+          : null,
+  });
+  const totalsHaveActivity = totalsAvailability === "counted" || totalsAvailability === "zero";
 
   return (
     <div className={cn("space-y-3", className)}>
@@ -297,10 +311,30 @@ export function CallsUserReportTable({
           <ReportTableHeader showDataCentre={showDataCentre} />
           <TableBody>
             {rows.map((row) => {
-              const hasCallActivity = row.totalCalls > 0;
+              const availability = callCountAvailability({
+                totalCalls: row.totalCalls,
+                loaded: true,
+                lastSuccessfulSyncAt: row.lastSuccessfulCallSyncAt ?? null,
+              });
+              const hasCallActivity = availability === "counted" || availability === "zero";
               return (
                 <TableRow key={row.userId} className="hover:bg-muted/50 dark:hover:bg-slate-800/60">
-                  <TableCell className="font-semibold text-foreground">{row.userName}</TableCell>
+                  <TableCell className="font-semibold text-foreground">
+                    {row.userName}
+                    {availability === "unsynchronized" ? (
+                      <span className="mt-1 block text-xs font-normal normal-case text-amber-700 dark:text-amber-300">
+                        Handset not synchronized
+                      </span>
+                    ) : row.lastSuccessfulCallSyncAt ? (
+                      <span className="mt-1 block text-xs font-normal normal-case text-muted-foreground">
+                        Synced{" "}
+                        {formatDateTimeIst(row.lastSuccessfulCallSyncAt, {
+                          dateStyle: "medium",
+                          timeStyle: "short",
+                        })}
+                      </span>
+                    ) : null}
+                  </TableCell>
                   <NumericCell value={row.incomingAnswered} hasActivity={hasCallActivity} />
                   <NumericCell value={row.incomingMissed} hasActivity={hasCallActivity} />
                   <NumericCell value={row.incomingTotal} hasActivity={hasCallActivity} />
@@ -394,7 +428,8 @@ export function CallsUserReportTable({
       <p className="text-xs text-muted-foreground">
         Rejected incoming customer calls are included in Incoming missed. Site visits booked count
         the visit when it was scheduled. Site visits conducted count a completed visit on its visit
-        date.
+        date. A dash is an unsynchronized or unavailable figure. A zero is a confirmed count.
+        Pending handset calls stay on the employee phone until the server confirms them.
       </p>
       {(totals.ambiguousCalls ?? 0) > 0 ? (
         <p className="text-xs text-muted-foreground">

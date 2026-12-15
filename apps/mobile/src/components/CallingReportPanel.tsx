@@ -1,16 +1,21 @@
 import { useUsers } from "@/hooks/use-users";
 import { apiGet } from "@/lib/apiClient";
+import { callingReportRefetchInterval } from "@/lib/callingReportLive";
+import { useCustomerCallSyncStatus } from "@/lib/customerCallSync";
+import { requestCustomerCallSync } from "@/lib/customerCallSyncScheduler";
 import { formatDuration } from "@/lib/dates";
 import { useAuth } from "@/providers/auth-provider";
 import { useTheme } from "@/providers/theme-provider";
 import { spacing } from "@/theme";
+import { callCountAvailability, callCountLabel } from "@propninja/types/call-sync";
 import {
   getIstMonthBounds,
   getIstWeekBounds,
   istDateKeyBounds,
   todayRangeIst,
 } from "@propninja/types/ist";
-import { useQuery } from "@tanstack/react-query";
+import { useIsFocused } from "@react-navigation/native";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 
@@ -39,6 +44,7 @@ type ReportRow = {
   totalTalkTimeSeconds: number;
   siteVisitsBooked: number;
   siteVisitsConducted: number;
+  lastSuccessfulCallSyncAt?: string | null;
 };
 
 type CallingReport = {
@@ -51,6 +57,7 @@ type CallingReport = {
     ambiguousCalls: number;
     ambiguousTalkTimeSeconds: number;
   };
+  reportGeneratedAt?: string;
 };
 
 type TargetMetric = {
@@ -132,12 +139,19 @@ export function CallingReportPanel() {
   const [employeeId, setEmployeeId] = useState<string | null>(null);
   const [fromKey, setFromKey] = useState("");
   const [toKey, setToKey] = useState("");
+  const focused = useIsFocused();
+  const handset = useCustomerCallSyncStatus();
   const range = periodRange(period, fromKey, toKey);
   const userId = scope === "mine" ? user?.id : scope === "employee" ? employeeId : null;
 
   const report = useQuery({
     queryKey: ["calling-report-workspace", range?.dateFrom, range?.dateTo, userId, bucket],
     enabled: Boolean(range) && (scope !== "employee" || Boolean(employeeId)),
+    placeholderData: keepPreviousData,
+    staleTime: 15_000,
+    refetchInterval: callingReportRefetchInterval(focused),
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: true,
     queryFn: () => {
       const params = new URLSearchParams({
         group_by: "user",
@@ -179,6 +193,27 @@ export function CallingReportPanel() {
   });
 
   const view = report.data?.snapshot?.[bucket] ?? report.data?.totals;
+  const singleEmployee = report.data?.items.length === 1 ? report.data.items[0] : undefined;
+  const teamAwaitingSync =
+    scope === "team" &&
+    (report.data?.items.length ?? 0) > 0 &&
+    (report.data?.items ?? []).every((person) => !person.lastSuccessfulCallSyncAt);
+  const viewAvailability = callCountAvailability({
+    totalCalls: view?.totalCalls ?? 0,
+    loaded: Boolean(report.data && view),
+    lastSuccessfulSyncAt:
+      scope === "team"
+        ? teamAwaitingSync
+          ? null
+          : undefined
+        : (singleEmployee?.lastSuccessfulCallSyncAt ?? null),
+  });
+  const showFigures = viewAvailability === "counted" || viewAvailability === "zero";
+  const figure = (value: number) => (showFigures ? String(value) : "—");
+  const talkFigure = (seconds: number) => (showFigures ? formatDuration(seconds) : "—");
+  const updatedLabel = report.dataUpdatedAt
+    ? new Date(report.dataUpdatedAt).toLocaleString()
+    : "Not loaded yet";
   const ambiguous =
     report.data?.snapshot?.ambiguousCalls ?? report.data?.totals.ambiguousCalls ?? 0;
   const ambiguousTalk =
@@ -190,6 +225,39 @@ export function CallingReportPanel() {
   return (
     <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
       <Text style={[styles.title, { color: colors.text }]}>Calling report</Text>
+      <Text style={{ color: colors.textMuted, fontSize: 12 }}>
+        Report updated: {report.isFetching && report.data ? "Refreshing…" : updatedLabel}
+      </Text>
+      {scope === "mine" ? (
+        <Text style={{ color: colors.textMuted, fontSize: 12, marginBottom: spacing.sm }}>
+          {handset.confirmedAt
+            ? `This phone synced ${new Date(handset.confirmedAt).toLocaleString()}`
+            : "This phone has no confirmed handset sync"}
+          {` · Pending on this phone: ${handset.pending}`}
+          {handset.failure ? ` · ${handset.failure}` : ""}
+        </Text>
+      ) : (
+        <Text style={{ color: colors.textMuted, fontSize: 12, marginBottom: spacing.sm }}>
+          Pending handset calls stay on that employee's phone until the server confirms them.
+        </Text>
+      )}
+      <Pressable
+        onPress={() => {
+          if (scope === "mine") void requestCustomerCallSync("manual");
+          void report.refetch();
+        }}
+        style={{
+          alignSelf: "flex-start",
+          marginBottom: spacing.sm,
+          paddingHorizontal: 10,
+          paddingVertical: 6,
+          borderRadius: 8,
+          borderWidth: 1,
+          borderColor: colors.border,
+        }}
+      >
+        <Text style={{ color: colors.text, fontSize: 12, fontWeight: "700" }}>Manual refresh</Text>
+      </Pressable>
       <Text style={{ color: colors.textMuted, fontSize: 12, marginBottom: spacing.sm }}>
         {role === "admin"
           ? "Organization-wide. Customer numbers stay off this screen."
@@ -275,17 +343,17 @@ export function CallingReportPanel() {
         </Text>
       ) : view ? (
         <View style={styles.metrics}>
-          <Metric label="Total calls" value={String(view.totalCalls)} />
-          <Metric label="Total talk" value={formatDuration(view.totalTalkTimeSeconds)} />
-          <Metric label="Average talk" value={formatDuration(view.avgTalkTimeSeconds)} />
-          <Metric label="Outgoing" value={String(view.outgoingTotal)} />
-          <Metric label="Outgoing answered" value={String(view.outgoingAnswered)} />
-          <Metric label="Not connected" value={String(view.outgoingNotConnected)} />
-          <Metric label="Incoming" value={String(view.incomingTotal)} />
-          <Metric label="Incoming answered" value={String(view.incomingAnswered)} />
-          <Metric label="Incoming missed" value={String(view.incomingMissed)} />
-          <Metric label="Visits booked" value={String(view.siteVisitsBooked)} />
-          <Metric label="Visits conducted" value={String(view.siteVisitsConducted)} />
+          <Metric label="Total calls" value={callCountLabel(viewAvailability, view.totalCalls)} />
+          <Metric label="Total talk" value={talkFigure(view.totalTalkTimeSeconds)} />
+          <Metric label="Average talk" value={talkFigure(view.avgTalkTimeSeconds)} />
+          <Metric label="Outgoing" value={figure(view.outgoingTotal)} />
+          <Metric label="Outgoing answered" value={figure(view.outgoingAnswered)} />
+          <Metric label="Not connected" value={figure(view.outgoingNotConnected)} />
+          <Metric label="Incoming" value={figure(view.incomingTotal)} />
+          <Metric label="Incoming answered" value={figure(view.incomingAnswered)} />
+          <Metric label="Incoming missed" value={figure(view.incomingMissed)} />
+          <Metric label="Visits booked" value={figure(view.siteVisitsBooked)} />
+          <Metric label="Visits conducted" value={figure(view.siteVisitsConducted)} />
         </View>
       ) : (
         <Text style={{ color: colors.textMuted }}>Choose a valid date range.</Text>
@@ -304,9 +372,21 @@ export function CallingReportPanel() {
           <Text style={[styles.section, { color: colors.text }]}>Employees</Text>
           {people.map((person) => (
             <Text key={person.userId} style={{ color: colors.text, fontSize: 13, marginBottom: 4 }}>
-              {person.userName}: {person.totalCalls} calls,{" "}
-              {formatDuration(person.totalTalkTimeSeconds)} talk, {person.siteVisitsBooked} booked,{" "}
-              {person.siteVisitsConducted} conducted
+              {person.userName}:{" "}
+              {callCountLabel(
+                callCountAvailability({
+                  totalCalls: person.totalCalls,
+                  loaded: true,
+                  lastSuccessfulSyncAt: person.lastSuccessfulCallSyncAt ?? null,
+                }),
+                person.totalCalls,
+              )}{" "}
+              calls
+              {person.lastSuccessfulCallSyncAt
+                ? ` · synced ${new Date(person.lastSuccessfulCallSyncAt).toLocaleString()}`
+                : " · handset not synchronized"}
+              , {formatDuration(person.totalTalkTimeSeconds)} talk, {person.siteVisitsBooked}{" "}
+              booked, {person.siteVisitsConducted} conducted
             </Text>
           ))}
         </View>

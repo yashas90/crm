@@ -1,4 +1,4 @@
-import { agentCallLogs, leads, users } from "@propninja/db";
+import { agentCallLogs, agentDevices, leads, users } from "@propninja/db";
 import { deviceCallTypeName, indianMobileKey } from "@propninja/types/call-metrics";
 import { and, eq, isNull, or, sql } from "drizzle-orm";
 import { SINGLE_TENANT_ORG_ID } from "../lib/constants.js";
@@ -102,18 +102,36 @@ async function matchingLeads(phoneKey: string) {
     .limit(2);
 }
 
+async function markCustomerDeviceSync(userId: string, deviceId: string): Promise<void> {
+  const db = getDb();
+  const now = new Date();
+  const stamp = { lastCallLogSyncAt: now, updatedAt: now };
+  const matched = await db
+    .update(agentDevices)
+    .set(stamp)
+    .where(and(eq(agentDevices.userId, userId), eq(agentDevices.deviceId, deviceId)))
+    .returning({ id: agentDevices.id });
+  if (matched.length > 0) return;
+  await db
+    .update(agentDevices)
+    .set(stamp)
+    .where(and(eq(agentDevices.userId, userId), eq(agentDevices.isCurrent, true)));
+}
+
 export async function recordCustomerDeviceCalls(input: {
   actorUserId: string;
   deviceId: string;
   calls: CustomerDeviceCallInput[];
-}): Promise<{ accepted: number; skipped: number }> {
+}): Promise<{ accepted: number; skipped: number; confirmed: boolean }> {
   const db = getDb();
   const [actor] = await db
     .select({ phone: users.personalPhone, role: users.role })
     .from(users)
     .where(eq(users.id, input.actorUserId))
     .limit(1);
-  if (!actor || actor.role !== "agent") return { accepted: 0, skipped: input.calls.length };
+  if (!actor || actor.role !== "agent") {
+    return { accepted: 0, skipped: input.calls.length, confirmed: false };
+  }
   const personalKey = indianMobileKey(actor.phone);
 
   let accepted = 0;
@@ -154,5 +172,6 @@ export async function recordCustomerDeviceCalls(input: {
     if (inserted.length > 0) accepted += 1;
     else skipped += 1;
   }
-  return { accepted, skipped };
+  await markCustomerDeviceSync(input.actorUserId, input.deviceId);
+  return { accepted, skipped, confirmed: true };
 }

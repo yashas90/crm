@@ -7,6 +7,7 @@ import {
 import { ApiRequestError } from "@/lib/apiClient";
 import { requestCallLogPermission, waitForOutgoingCall } from "@/lib/callLogNative";
 import { decideAutoLog, outcomeFromTalkSeconds } from "@/lib/callOutcomeFromTalk";
+import { requestCustomerCallSync } from "@/lib/customerCallSyncScheduler";
 import { queuePendingPersonalSimEvidence } from "@/lib/pendingPersonalSimEvidence";
 import type { CallOutcome } from "@propninja/types/enums";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -168,6 +169,7 @@ export function useAutoDialerCallLog({
 
   const handleReturn = useCallback(
     (info: CallReturnInfo) => {
+      void requestCustomerCallSync("call-finished");
       const context = sessionRef.current;
       if (!context) return;
       sessionRef.current = null;
@@ -197,6 +199,7 @@ export function useAutoDialerCallLog({
         waitForOutgoingCall(context.phoneNumber, callStartMs - 5_000, undefined, abort.signal);
 
       void readCall().then(async (firstRead) => {
+        void requestCustomerCallSync("call-finished");
         if (generation !== nativeReadGenerationRef.current || abort.signal.aborted) return;
         let read = firstRead;
         if (read.kind === "permission_denied") {

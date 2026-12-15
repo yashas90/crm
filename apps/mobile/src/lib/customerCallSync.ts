@@ -1,10 +1,14 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { useSyncExternalStore } from "react";
 import { NativeModules, Platform } from "react-native";
 import { apiGet, apiPost } from "./apiClient";
 import { hasCallLogPermission } from "./callLogNative";
+import { customerCallScanSinceMs, mergeCustomerCallQueue } from "./customerCallSyncPlan";
 
-const CURSOR_KEY = "propninja_customer_call_cursor_ms";
+const CONFIRMED_KEY = "propninja_customer_call_confirmed_ms";
 const QUEUE_KEY = "propninja_customer_call_queue";
+const FAILURE_KEY = "propninja_customer_call_sync_failure";
+const DEVICE_ID_KEY = "propninja_tracking_device_id";
 
 type MatchedCall = {
   kind: string;
@@ -23,48 +27,201 @@ type QueuedCall = {
   startedAt: string;
 };
 
-export async function syncCustomerCalls(): Promise<"synced" | "permission_denied" | "unavailable"> {
-  if (Platform.OS !== "android" || !NativeModules.CallLogModule?.matchCustomerCalls) {
-    return "unavailable";
-  }
-  const granted = await hasCallLogPermission();
-  if (!granted) return "permission_denied";
+export type CustomerCallSyncSnapshot = {
+  status: "unknown" | "synced" | "pending" | "permission_denied" | "unavailable";
+  pending: number;
+  confirmedAt: string | null;
+  failure: string | null;
+  uploaded: number;
+};
 
-  const keys = await apiGet<{ keys: string[] }>("/api/calls/customer-match-keys");
-  const sinceRaw = await AsyncStorage.getItem(CURSOR_KEY);
-  const since = sinceRaw ? Number(sinceRaw) : Date.now() - 2 * 24 * 60 * 60 * 1000;
-  const rows = (await NativeModules.CallLogModule.matchCustomerCalls(
-    JSON.stringify(keys.keys ?? []),
-    Number.isFinite(since) ? since : 0,
-  )) as MatchedCall[];
-  if (rows.some((row) => row.kind === "permission_denied")) return "permission_denied";
+export type CustomerCallSyncResult = CustomerCallSyncSnapshot;
 
-  const queuedRaw = await AsyncStorage.getItem(QUEUE_KEY);
-  const queued = queuedRaw ? (JSON.parse(queuedRaw) as QueuedCall[]) : [];
-  const fresh: QueuedCall[] = rows
-    .filter((row) => row.kind === "matched" && row.callLogId && row.phoneKey)
-    .map((row) => ({
-      callLogId: String(row.callLogId),
-      phoneKey: String(row.phoneKey),
-      callType: Number(row.callType),
-      durationSeconds: Math.max(0, Math.floor(Number(row.durationSeconds) || 0)),
-      startedAt: new Date(Number(row.startedAtMs) || Date.now()).toISOString(),
-    }));
-  const pending = [...queued, ...fresh].slice(-100);
-  if (pending.length === 0) {
-    await AsyncStorage.setItem(CURSOR_KEY, String(Date.now() - 60_000));
-    return "synced";
-  }
+const listeners = new Set<() => void>();
+let snapshot: CustomerCallSyncSnapshot = {
+  status: "unknown",
+  pending: 0,
+  confirmedAt: null,
+  failure: null,
+  uploaded: 0,
+};
+
+function publish(next: CustomerCallSyncSnapshot) {
+  snapshot = next;
+  for (const listener of listeners) listener();
+}
+
+export function getCustomerCallSyncSnapshot(): CustomerCallSyncSnapshot {
+  return snapshot;
+}
+
+export function subscribeCustomerCallSync(listener: () => void) {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+export function useCustomerCallSyncStatus(): CustomerCallSyncSnapshot {
+  return useSyncExternalStore(
+    subscribeCustomerCallSync,
+    getCustomerCallSyncSnapshot,
+    getCustomerCallSyncSnapshot,
+  );
+}
+
+async function readQueue(): Promise<QueuedCall[]> {
+  const raw = await AsyncStorage.getItem(QUEUE_KEY);
+  if (!raw) return [];
   try {
-    await apiPost("/api/calls/customer-device-evidence", {
-      deviceId: "android",
-      calls: pending,
-    });
-    await AsyncStorage.removeItem(QUEUE_KEY);
-    await AsyncStorage.setItem(CURSOR_KEY, String(Date.now() - 60_000));
-    return "synced";
+    const parsed = JSON.parse(raw) as QueuedCall[];
+    return Array.isArray(parsed) ? parsed : [];
   } catch {
-    await AsyncStorage.setItem(QUEUE_KEY, JSON.stringify(pending));
-    return "synced";
+    return [];
+  }
+}
+
+async function readConfirmedMs(): Promise<number | null> {
+  const raw = await AsyncStorage.getItem(CONFIRMED_KEY);
+  if (!raw) return null;
+  const value = Number(raw);
+  return Number.isFinite(value) ? value : null;
+}
+
+async function readConfirmedIso(): Promise<string | null> {
+  const value = await readConfirmedMs();
+  return value == null ? null : new Date(value).toISOString();
+}
+
+function toQueuedCall(row: MatchedCall): QueuedCall | null {
+  if (row.kind !== "matched" || !row.callLogId || !row.phoneKey) return null;
+  return {
+    callLogId: String(row.callLogId),
+    phoneKey: String(row.phoneKey),
+    callType: Number(row.callType),
+    durationSeconds: Math.max(0, Math.floor(Number(row.durationSeconds) || 0)),
+    startedAt: new Date(Number(row.startedAtMs) || Date.now()).toISOString(),
+  };
+}
+
+/**
+ * Upload lead-matched handset rows only.
+ * Pending rows stay on the phone until the server confirms receipt.
+ */
+export async function syncCustomerCalls(): Promise<CustomerCallSyncResult> {
+  const queued = await readQueue();
+  const confirmedAt = await readConfirmedIso();
+
+  if (Platform.OS !== "android" || !NativeModules.CallLogModule?.matchCustomerCalls) {
+    const next: CustomerCallSyncResult = {
+      status: "unavailable",
+      pending: queued.length,
+      confirmedAt,
+      failure: null,
+      uploaded: 0,
+    };
+    publish(next);
+    return next;
+  }
+
+  const granted = await hasCallLogPermission();
+  if (!granted) {
+    const next: CustomerCallSyncResult = {
+      status: "permission_denied",
+      pending: queued.length,
+      confirmedAt,
+      failure: "Call log permission is off, so incoming and unanswered calls cannot sync.",
+      uploaded: 0,
+    };
+    publish(next);
+    return next;
+  }
+
+  let fresh: QueuedCall[] = [];
+  try {
+    const keys = await apiGet<{ keys: string[] }>("/api/calls/customer-match-keys");
+    const since = customerCallScanSinceMs(Date.now(), await readConfirmedMs());
+    const rows = (await NativeModules.CallLogModule.matchCustomerCalls(
+      JSON.stringify(keys.keys ?? []),
+      since,
+    )) as MatchedCall[];
+    if (rows.some((row) => row.kind === "permission_denied")) {
+      const next: CustomerCallSyncResult = {
+        status: "permission_denied",
+        pending: queued.length,
+        confirmedAt,
+        failure: "Call log permission is off, so incoming and unanswered calls cannot sync.",
+        uploaded: 0,
+      };
+      publish(next);
+      return next;
+    }
+    fresh = rows.flatMap((row) => {
+      const queuedRow = toQueuedCall(row);
+      return queuedRow ? [queuedRow] : [];
+    });
+  } catch (error) {
+    const failure =
+      error instanceof Error ? error.message : "Call evidence is still waiting to sync.";
+    await AsyncStorage.setItem(FAILURE_KEY, failure);
+    const next: CustomerCallSyncResult = {
+      status: "pending",
+      pending: queued.length,
+      confirmedAt,
+      failure,
+      uploaded: 0,
+    };
+    publish(next);
+    return next;
+  }
+
+  const pending = mergeCustomerCallQueue(queued, fresh);
+  await AsyncStorage.setItem(QUEUE_KEY, JSON.stringify(pending));
+
+  try {
+    const storedDeviceId = await AsyncStorage.getItem(DEVICE_ID_KEY);
+    const data = await apiPost<{ accepted: number; skipped: number; confirmed: boolean }>(
+      "/api/calls/customer-device-evidence",
+      {
+        deviceId: storedDeviceId || "android",
+        calls: pending,
+      },
+    );
+    if (!data?.confirmed) {
+      const failure = "The server did not confirm this phone.";
+      await AsyncStorage.setItem(FAILURE_KEY, failure);
+      const next: CustomerCallSyncResult = {
+        status: "pending",
+        pending: pending.length,
+        confirmedAt,
+        failure,
+        uploaded: 0,
+      };
+      publish(next);
+      return next;
+    }
+    const confirmedMs = Date.now();
+    await AsyncStorage.multiRemove([QUEUE_KEY, FAILURE_KEY]);
+    await AsyncStorage.setItem(CONFIRMED_KEY, String(confirmedMs));
+    const next: CustomerCallSyncResult = {
+      status: "synced",
+      pending: 0,
+      confirmedAt: new Date(confirmedMs).toISOString(),
+      failure: null,
+      uploaded: pending.length,
+    };
+    publish(next);
+    return next;
+  } catch (error) {
+    const failure =
+      error instanceof Error ? error.message : "Call evidence is still waiting to sync.";
+    await AsyncStorage.setItem(FAILURE_KEY, failure);
+    const next: CustomerCallSyncResult = {
+      status: "pending",
+      pending: pending.length,
+      confirmedAt,
+      failure,
+      uploaded: 0,
+    };
+    publish(next);
+    return next;
   }
 }

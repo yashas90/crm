@@ -1,16 +1,18 @@
 import { apiGet } from "@/lib/apiClient";
 import { CALLING_QUEUE_QUERY } from "@/lib/callingQueueList";
+import { callingReportRefetchInterval } from "@/lib/callingReportLive";
 import type { MainTabParamList } from "@/navigation/types";
 import { useTheme } from "@/providers/theme-provider";
 import { colors, radii, spacing } from "@/theme";
 import type { BottomTabNavigationProp } from "@react-navigation/bottom-tabs";
-import { useNavigation } from "@react-navigation/native";
+import { useIsFocused, useNavigation } from "@react-navigation/native";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 export function CallingTodayStrip() {
   const { styles } = useScreenTheme();
+  const focused = useIsFocused();
 
   const navigation = useNavigation<BottomTabNavigationProp<MainTabParamList>>();
   const calling = useQuery({
@@ -20,6 +22,9 @@ export function CallingTodayStrip() {
         "/api/agent/calling-data/stats",
       ),
     ...CALLING_QUEUE_QUERY,
+    refetchInterval: callingReportRefetchInterval(focused),
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: true,
   });
   const leads = useQuery({
     queryKey: ["my-leads-stats"],

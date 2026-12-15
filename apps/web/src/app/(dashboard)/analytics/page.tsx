@@ -3,6 +3,7 @@
 import { AnalyticsBookedUnits } from "@/components/analytics/analytics-booked-units";
 import { AnalyticsDateFilter } from "@/components/analytics/analytics-date-filter";
 import { PageHeader, PagePanel } from "@/components/layout/page-header";
+import { CallingReportFreshness } from "@/components/reports/calling-report-freshness";
 import dynamic from "next/dynamic";
 const AnalyticsCharts = dynamic(
   () =>
@@ -117,6 +118,12 @@ export default function AnalyticsPage() {
             </Button>
           </>
         }
+      />
+
+      <CallingReportFreshness
+        updatedAt={overview.dataUpdatedAt}
+        fetching={overview.isFetching}
+        onRefresh={() => void overview.refetch()}
       />
 
       <PagePanel title="Date range">

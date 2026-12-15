@@ -7,6 +7,7 @@ import { QuickFilterTabs } from "@/components/common/quick-filter-tabs";
 import { PageHeader, PagePanel } from "@/components/layout/page-header";
 import { BarChart } from "@/components/reports/bar-chart";
 import { CallLogsReportPanel } from "@/components/reports/call-logs-report-panel";
+import { CallingReportFreshness } from "@/components/reports/calling-report-freshness";
 import { CallsFilterDrawer } from "@/components/reports/calls-filter-drawer";
 import { CallsUserReportTable } from "@/components/reports/calls-user-report-table";
 import { LineAreaChart } from "@/components/reports/line-area-chart";
@@ -260,6 +261,11 @@ export default function CallsReportPage() {
           </TabsList>
 
           <TabsContent value="report" className="mt-4 space-y-4">
+            <CallingReportFreshness
+              updatedAt={userReport.dataUpdatedAt}
+              fetching={userReport.isFetching}
+              onRefresh={() => void userReport.refetch()}
+            />
             <PagePanel
               title="Filters"
               description={
@@ -391,6 +397,11 @@ export default function CallsReportPage() {
           </TabsContent>
 
           <TabsContent value="analytics" className="mt-4 space-y-6">
+            <CallingReportFreshness
+              updatedAt={analyticsReport.dataUpdatedAt}
+              fetching={analyticsReport.isFetching}
+              onRefresh={() => void analyticsReport.refetch()}
+            />
             {analyticsReport.isLoading ? (
               <p className="text-muted-foreground">Loading call analytics...</p>
             ) : analyticsReport.isError ? (

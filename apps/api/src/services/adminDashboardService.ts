@@ -11,6 +11,7 @@ import {
   splitReceivedLeads,
   sumAmountBetween,
 } from "../lib/adminDashboardPeriod.js";
+import { listLatestCustomerCallSync } from "../lib/callSyncStatus.js";
 import { SINGLE_TENANT_ORG_ID } from "../lib/constants.js";
 import { uuidArray } from "../lib/contactPool/sql.js";
 import type { Database } from "../lib/db.js";
@@ -85,6 +86,7 @@ type AgentTalktimeRow = {
   outgoingDurationSeconds: number;
   outgoingAnswered: number;
   outgoingNotAnswered: number;
+  lastSuccessfulCallSyncAt?: string | null;
 };
 
 const COLLECTED_DAY = sql`coalesce(
@@ -671,7 +673,7 @@ export async function getAdminOverview(
     ),
   ].sort((a, b) => a.localeCompare(b));
 
-  const agentTalktime = agentTalktimeRows.map((row) => ({
+  const agentTalktimeBase = agentTalktimeRows.map((row) => ({
     userId: row.userId,
     name: row.name,
     totalCalls: row.totalCalls,
@@ -685,6 +687,14 @@ export async function getAdminOverview(
     outgoingDurationSeconds: row.outgoingDurationSeconds,
     outgoingAnswered: row.outgoingAnswered,
     outgoingNotAnswered: row.outgoingNotAnswered,
+  }));
+  const callSyncByUser = await listLatestCustomerCallSync(
+    db,
+    agentTalktimeBase.map((row) => row.userId),
+  );
+  const agentTalktime = agentTalktimeBase.map((row) => ({
+    ...row,
+    lastSuccessfulCallSyncAt: callSyncByUser.get(row.userId) ?? null,
   }));
 
   return {

@@ -1,8 +1,9 @@
 "use client";
 
 import { apiGet } from "@/lib/apiClient";
+import { callingReportLiveOptions } from "@/lib/callingReportLive";
 import { SILENT_QUERY_ERROR_META } from "@/lib/query-meta";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 
 export const ADMIN_DASHBOARD_PERIODS = ["today", "7d", "30d", "quarter"] as const;
 
@@ -64,6 +65,7 @@ export type AdminOverview = {
     outgoingDurationSeconds: number;
     outgoingAnswered: number;
     outgoingNotAnswered: number;
+    lastSuccessfulCallSyncAt?: string | null;
   }[];
 };
 
@@ -75,10 +77,7 @@ export function useAdminOverview(period: AdminDashboardPeriod, source: string, e
     queryKey: ["dashboard", "admin-overview", period, source],
     queryFn: () => apiGet<AdminOverview>(`/api/dashboard/admin-overview?${params.toString()}`),
     enabled,
-    placeholderData: keepPreviousData,
-    staleTime: 30_000,
-    refetchInterval: 30_000,
-    refetchOnWindowFocus: true,
+    ...callingReportLiveOptions(),
     meta: SILENT_QUERY_ERROR_META,
   });
 }
