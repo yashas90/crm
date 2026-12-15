@@ -80,47 +80,36 @@ export function LeadWorkspaceMetrics({
     },
   ];
 
+  const reviewMetric: Metric | null = onReviewChange
+    ? {
+        id: "review",
+        label: "Needs next action",
+        value: reviewCount,
+        selected: reviewSelected,
+        onSelect: () => onReviewChange(!reviewSelected),
+      }
+    : null;
+
   return (
-    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4" aria-label="Lead summary">
-      {metrics.map((metric) => (
+    <div className="flex min-w-0 gap-2 overflow-x-auto" aria-label="Lead summary">
+      {[...metrics, ...(reviewMetric ? [reviewMetric] : [])].map((metric) => (
         <button
           key={metric.id}
           type="button"
           aria-pressed={metric.selected}
           onClick={metric.onSelect}
           className={cn(
-            "rounded-xl border bg-card px-4 py-3 text-left shadow-sm transition-colors",
+            "inline-flex shrink-0 items-center gap-2 rounded-lg border bg-card px-3 py-1.5 text-left transition-colors",
             "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
-            metric.selected ? "border-primary" : "border-border hover:bg-muted/40",
+            metric.selected ? "border-primary bg-primary/5" : "border-border hover:bg-muted/40",
           )}
         >
-          <span className="block text-xs font-medium uppercase tracking-wide text-muted-foreground">
-            {metric.label}
-          </span>
-          <span className="mt-1 block text-2xl font-semibold tabular-nums text-foreground">
+          <span className="text-xs font-medium text-muted-foreground">{metric.label}</span>
+          <span className="text-sm font-semibold tabular-nums text-foreground">
             {isLoading || metric.value === undefined ? "—" : metric.value.toLocaleString("en-IN")}
           </span>
         </button>
       ))}
-      {onReviewChange ? (
-        <button
-          type="button"
-          aria-pressed={reviewSelected}
-          onClick={() => onReviewChange(!reviewSelected)}
-          className={cn(
-            "rounded-xl border bg-card px-4 py-3 text-left shadow-sm transition-colors",
-            "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
-            reviewSelected ? "border-primary" : "border-border hover:bg-muted/40",
-          )}
-        >
-          <span className="block text-xs font-medium uppercase tracking-wide text-muted-foreground">
-            Needs next action
-          </span>
-          <span className="mt-1 block text-2xl font-semibold tabular-nums text-foreground">
-            {isLoading || reviewCount === undefined ? "—" : reviewCount.toLocaleString("en-IN")}
-          </span>
-        </button>
-      ) : null}
     </div>
   );
 }

@@ -1,12 +1,27 @@
 import { cn } from "@propninja/ui/lib/utils";
 
-export function Table({ className, ...props }: React.HTMLAttributes<HTMLTableElement>) {
+type TableProps = React.HTMLAttributes<HTMLTableElement> & {
+  /** Skip the inner scroll wrapper so a parent can own the only scrollport. */
+  embedded?: boolean;
+};
+
+export function Table({ className, embedded = false, ...props }: TableProps) {
+  const table = (
+    <table
+      className={cn(
+        "neubrutal-table border-collapse caption-bottom text-sm",
+        embedded ? "leads-grid w-max min-w-full" : "w-full",
+        className,
+      )}
+      {...props}
+    />
+  );
+
+  if (embedded) return table;
+
   return (
     <div className="relative w-full overflow-auto rounded-xl border border-slate-200/80 shadow-sm dark:border-white/10">
-      <table
-        className={cn("neubrutal-table w-full border-collapse caption-bottom text-sm", className)}
-        {...props}
-      />
+      {table}
     </div>
   );
 }

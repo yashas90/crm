@@ -193,4 +193,16 @@ describe("leads URL filters", () => {
     expect(query.status).toBeUndefined();
     expect(query.activeOnly).toBeUndefined();
   });
+
+  it("keeps an explicit lead status without the Active stage exclusion", () => {
+    const filters = { ...defaultLeadsUrlFilters(), status: "won", activeOnly: false };
+    const params = buildLeadsSearchParams(filters, { scope: "all", stage: "active" });
+    expect(params).toContain("status=won");
+    expect(params).not.toContain("active=true");
+
+    const query = leadsFiltersToQuery(filters, { scope: "all", stage: "active" });
+    expect(query.status).toBe("won");
+    expect(query.activeOnly).toBeUndefined();
+    expect(query.excludeNew).toBeUndefined();
+  });
 });

@@ -1,7 +1,11 @@
 import { LeadsTable } from "@/components/leads/leads-table";
 import type { LeadRow } from "@/hooks/use-leads";
-import { render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+afterEach(() => {
+  cleanup();
+});
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn() }),
@@ -74,5 +78,21 @@ describe("LeadsTable", () => {
 
     expect(screen.getByText("Inactive")).toBeInTheDocument();
     expect(screen.getByText(/SLA breach/i)).toBeInTheDocument();
+  });
+
+  it("opens a lead from the row and ignores checkbox and inline actions", () => {
+    const onFocusLead = vi.fn();
+    const onEdit = vi.fn();
+    render(
+      <LeadsTable leads={mockLeads} onEdit={onEdit} onFocusLead={onFocusLead} focusedId={null} />,
+    );
+
+    fireEvent.click(screen.getByLabelText("Select Aarav Sharma"));
+    fireEvent.click(screen.getByLabelText("Edit lead Aarav Sharma"));
+    expect(onFocusLead).not.toHaveBeenCalled();
+    expect(onEdit).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByText("Aarav Sharma"));
+    expect(onFocusLead).toHaveBeenCalledWith("lead-1");
   });
 });

@@ -70,7 +70,7 @@ export function LeadInboxPreview({ leadId }: { leadId: string | null }) {
           </a>
         ) : null}
         <Link className="rounded-full border border-border px-3 py-1" href={`/leads/${lead.id}`}>
-          Open
+          Open full lead
         </Link>
         <Link
           className="rounded-full border border-border px-3 py-1"

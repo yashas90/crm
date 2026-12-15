@@ -6,6 +6,7 @@ export type LeadsTableColumnId =
   | "status"
   | "score"
   | "project"
+  | "nextFollowup"
   | "actions";
 
 export type LeadsColumnVisibility = Record<LeadsTableColumnId, boolean>;
@@ -18,6 +19,7 @@ export const LEADS_TABLE_COLUMNS: { id: LeadsTableColumnId; label: string }[] = 
   { id: "status", label: "Status" },
   { id: "score", label: "Score" },
   { id: "project", label: "Project(s)" },
+  { id: "nextFollowup", label: "Follow-up" },
   { id: "actions", label: "Actions" },
 ];
 
@@ -29,6 +31,7 @@ export const DEFAULT_LEADS_COLUMN_VISIBILITY: LeadsColumnVisibility = {
   status: true,
   score: true,
   project: true,
+  nextFollowup: true,
   actions: true,
 };
 

@@ -1,12 +1,11 @@
 ﻿"use client";
 
 import { EmptyState } from "@/components/common/empty-state";
-import { PageHeader, PagePanel } from "@/components/layout/page-header";
-import { ResizableColumns } from "@/components/layout/resizable-columns";
+import { PagePanel } from "@/components/layout/page-header";
+import { LeadDetailDrawer } from "@/components/leads/lead-detail-drawer";
 import { LeadEditModal } from "@/components/leads/lead-edit-modal";
 import { LeadFilterDialog } from "@/components/leads/lead-filter-dialog";
 import { LeadForm } from "@/components/leads/lead-form";
-import { LeadInboxPreview } from "@/components/leads/lead-inbox-preview";
 import { LeadWorkspaceMetrics } from "@/components/leads/lead-workspace-metrics";
 import {
   type BulkActionIntent,
@@ -14,14 +13,13 @@ import {
 } from "@/components/leads/leads-bulk-actions-bar";
 import { LeadsBulkImportDialog } from "@/components/leads/leads-bulk-import-dialog";
 import { LeadsImportTrackerDialog } from "@/components/leads/leads-import-tracker-dialog";
-import { LeadsListFilters } from "@/components/leads/leads-list-filters";
 import { LeadsPageHeaderActions } from "@/components/leads/leads-page-header-actions";
 import { LeadsTable } from "@/components/leads/leads-table";
+import { LeadsWorkspaceToolbar } from "@/components/leads/leads-workspace-toolbar";
 import { SlaFlaggedBanner, SlaSummaryCards } from "@/components/sla/sla-summary-cards";
 import {
   type LeadRow,
   exportLeadsCsv,
-  leadTabCountsQueryKey,
   leadsListQueryKey,
   refetchAllLeadQueries,
   useLeadTabCounts,
@@ -32,7 +30,6 @@ import { useSession } from "@/hooks/use-session";
 import { useSlaSummary } from "@/hooks/use-sla";
 import { apiPost } from "@/lib/apiClient";
 import { getErrorMessage } from "@/lib/errors";
-import { formatLeadSourceDisplay } from "@/lib/lead-sources";
 import { advancedFiltersToFlatApiParams } from "@/lib/leads-advanced-filters";
 import { type LeadsDatePreset, resolveLeadsDatePreset } from "@/lib/leads-date-filters";
 import type { LeadsScope } from "@/lib/leads-scope";
@@ -48,6 +45,7 @@ import {
   type LeadsUrlFilters,
   buildLeadsSearchParams,
   countAdvancedLeadsFilters,
+  defaultLeadsUrlFilters,
   leadsBaseFiltersToQuery,
   leadsFiltersToQuery,
   leadsSharedFiltersToQuery,
@@ -199,7 +197,6 @@ export function LeadsPageView() {
   const slaSummary = useSlaSummary({ enabled: listEnabled && scope === "sla" });
 
   const scopeCountsLoading = tabCounts.isLoading && !tabCounts.data;
-  const stageCountsLoading = tabCounts.isLoading && !tabCounts.data;
   const tableLoading = !data && (isLoading || isFetching);
 
   const handleRetryLeads = useCallback(() => {
@@ -263,17 +260,24 @@ export function LeadsPageView() {
   };
 
   const displayLeads = data?.items ?? [];
-  const [focusedLeadId, setFocusedLeadId] = useState<string | null>(null);
-  useEffect(() => {
-    if (displayLeads.length === 0) {
-      if (focusedLeadId) setFocusedLeadId(null);
-      return;
-    }
-    if (!focusedLeadId || !displayLeads.some((lead) => lead.id === focusedLeadId)) {
-      setFocusedLeadId(displayLeads[0]?.id ?? null);
-    }
-  }, [displayLeads, focusedLeadId]);
+  const [openLeadId, setOpenLeadId] = useState<string | null>(null);
   const advancedFilterCount = countAdvancedLeadsFilters(filters);
+
+  const handleStatusChange = (status: string) => {
+    setFilters((current) => ({ ...current, status, activeOnly: false }));
+    if (status === "new") setStage("new");
+    else if (status === "contacted") setStage("pending");
+    else if (status === "qualified") setStage("eoi");
+    else setStage("active");
+  };
+
+  const handleClearFilters = () => {
+    setFilters(defaultLeadsUrlFilters());
+    setSearchDraft("");
+    setScope("all");
+    setStage("active");
+    setOpenLeadId(null);
+  };
 
   const handleSearchSubmit = () => {
     setFilters((current) => ({ ...current, search: searchDraft.trim() }));
@@ -318,44 +322,40 @@ export function LeadsPageView() {
   }, []);
 
   return (
-    <div className="space-y-6">
-      <PageHeader
-        title="Leads"
-        description="Search, filter, and work the leads you are allowed to see."
-        actions={
-          <>
-            <LeadsPageHeaderActions onUpdateClick={handlePageUpdateClick} />
-            <Button id="open-create-lead" onClick={() => setShowForm(true)}>
-              Add Lead
+    <div
+      id="leads-workspace"
+      className="flex min-h-0 min-w-0 flex-1 flex-col gap-2 overflow-hidden"
+    >
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
+        <h1 className="text-lg font-semibold tracking-tight">Leads</h1>
+        <div className="flex flex-wrap items-center gap-2">
+          <LeadsPageHeaderActions onUpdateClick={handlePageUpdateClick} />
+          <Button id="open-create-lead" size="sm" className="h-8" onClick={() => setShowForm(true)}>
+            Add Lead
+          </Button>
+          {canExportLeads ? (
+            <Button variant="outline" disabled={isExporting} onClick={() => void handleExportCsv()}>
+              <Download className="mr-2 h-4 w-4" />
+              {isExporting ? "Exporting…" : "Export CSV"}
             </Button>
-            {canExportLeads ? (
-              <Button
-                variant="outline"
-                disabled={isExporting}
-                onClick={() => void handleExportCsv()}
-              >
-                <Download className="mr-2 h-4 w-4" />
-                {isExporting ? "Exporting…" : "Export CSV"}
+          ) : null}
+          {canBulkUploadLeads ? (
+            <>
+              <Button variant="outline" onClick={() => setShowImportTracker(true)}>
+                <History className="mr-2 h-4 w-4" />
+                Upload tracker
               </Button>
-            ) : null}
-            {canBulkUploadLeads ? (
-              <>
-                <Button variant="outline" onClick={() => setShowImportTracker(true)}>
-                  <History className="mr-2 h-4 w-4" />
-                  Upload tracker
-                </Button>
-                <Button variant="outline" onClick={() => setShowImportModal(true)}>
-                  <Upload className="mr-2 h-4 w-4" />
-                  Import leads
-                </Button>
-              </>
-            ) : null}
-          </>
-        }
-      />
+              <Button variant="outline" onClick={() => setShowImportModal(true)}>
+                <Upload className="mr-2 h-4 w-4" />
+                Import leads
+              </Button>
+            </>
+          ) : null}
+        </div>
+      </div>
 
       {showForm ? (
-        <div id="create-lead-form">
+        <div id="create-lead-form" className="max-h-[40%] shrink-0 overflow-auto">
           <PagePanel title="Create lead" description="Add a customer the desk can work.">
             <LeadForm
               onSuccess={() => {
@@ -383,219 +383,164 @@ export function LeadsPageView() {
         </div>
       ) : null}
 
-      <ResizableColumns
-        label="Lead inbox"
-        storageKey="propninja.leads.inbox"
-        initial={[24, 46, 30]}
-      >
-        <div className="space-y-4">
-          <PagePanel title="Lead counts" description="Scope and stage for the list below.">
-            <LeadWorkspaceMetrics
-              scope={scope}
-              stage={stage}
-              scopeCounts={tabCounts.data?.scope}
-              stageCounts={tabCounts.data?.stage}
-              isLoading={scopeCountsLoading}
-              onScopeChange={setScope}
-              onStageChange={setStage}
-              reviewSelected={filters.missingNextAction}
-              reviewCount={tabCounts.data?.stage.needsFollowUpReview}
-              onReviewChange={(selected) =>
-                setFilters((current) => ({ ...current, missingNextAction: selected }))
-              }
-            />
-          </PagePanel>
+      <div className="shrink-0">
+        <LeadWorkspaceMetrics
+          scope={scope}
+          stage={stage}
+          scopeCounts={tabCounts.data?.scope}
+          stageCounts={tabCounts.data?.stage}
+          isLoading={scopeCountsLoading}
+          onScopeChange={setScope}
+          onStageChange={setStage}
+          reviewSelected={filters.missingNextAction}
+          reviewCount={tabCounts.data?.stage.needsFollowUpReview}
+          onReviewChange={(selected) =>
+            setFilters((current) => ({ ...current, missingNextAction: selected }))
+          }
+        />
+      </div>
 
-          <PagePanel
-            title="Filters"
-            description="Search, dates, source, and columns for this list."
-          >
-            <LeadsListFilters
-              scope={scope}
-              onScopeChange={setScope}
-              scopeCounts={tabCounts.data?.scope}
-              scopeCountsLoading={scopeCountsLoading}
-              stage={stage}
-              onStageChange={setStage}
-              stageCounts={tabCounts.data?.stage}
-              stageCountsLoading={stageCountsLoading}
-              searchDraft={searchDraft}
-              onSearchDraftChange={setSearchDraft}
-              onSearchSubmit={handleSearchSubmit}
-              filters={filters}
-              onDatePresetChange={handleDatePresetChange}
-              columns={columns}
-              onColumnsChange={setColumns}
-              onOpenAdvancedFilters={() => setAdvancedOpen(true)}
-              advancedFilterCount={advancedFilterCount}
-              onAdLeadsOnlyChange={(adLeadsOnly) =>
-                setFilters((current) => ({
-                  ...current,
-                  adLeadsOnly,
-                  source: adLeadsOnly ? "" : current.source,
-                }))
-              }
-              onSourceChange={(source) =>
-                setFilters((current) => ({
-                  ...current,
-                  source,
-                  adLeadsOnly: false,
-                }))
-              }
-              isAdmin={isAdmin}
-            />
-          </PagePanel>
-        </div>
-        <div className="min-w-0 space-y-4">
-          {scope === "naleads" ? (
-            <p className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-950 dark:text-amber-100">
-              Not interested and dropped leads stay here for 45 days, then are permanently deleted
-              from the database. Anything already older than 45 days is removed when the API deploys
-              or runs the daily purge job.
+      <LeadsWorkspaceToolbar
+        scope={scope}
+        onScopeChange={setScope}
+        scopeCounts={tabCounts.data?.scope}
+        stage={stage}
+        onStageChange={setStage}
+        stageCounts={tabCounts.data?.stage}
+        searchDraft={searchDraft}
+        onSearchDraftChange={setSearchDraft}
+        onSearchSubmit={handleSearchSubmit}
+        filters={filters}
+        onFiltersChange={setFilters}
+        onStatusChange={handleStatusChange}
+        onDatePresetChange={handleDatePresetChange}
+        columns={columns}
+        onColumnsChange={setColumns}
+        onOpenAdvancedFilters={() => setAdvancedOpen(true)}
+        advancedFilterCount={advancedFilterCount}
+        onClearFilters={handleClearFilters}
+        isAdmin={isAdmin}
+      />
+
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2 overflow-hidden">
+        {scope === "naleads" ? (
+          <p className="shrink-0 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-950 dark:text-amber-100">
+            Not interested and dropped leads stay here for 45 days, then are permanently deleted
+            from the database. Anything already older than 45 days is removed when the API deploys
+            or runs the daily purge job.
+          </p>
+        ) : null}
+
+        {scope === "sla" ? (
+          <div className="shrink-0 space-y-2">
+            <p className="rounded-lg border border-orange-500/30 bg-orange-500/10 px-4 py-3 text-sm text-orange-950 dark:text-orange-100">
+              Active pipeline leads with no recent calls, notes, or updates. Select rows and use{" "}
+              <span className="font-semibold">Assign</span> to reassign them to another agent.
             </p>
-          ) : null}
-
-          {scope === "sla" ? (
-            <div className="space-y-4">
-              <p className="rounded-lg border border-orange-500/30 bg-orange-500/10 px-4 py-3 text-sm text-orange-950 dark:text-orange-100">
-                Active pipeline leads with no recent calls, notes, or updates. Select rows and use{" "}
-                <span className="font-semibold">Assign</span> to reassign them to another agent.
-              </p>
-              <SlaFlaggedBanner
-                flagged={slaSummary.data?.flagged}
-                isLoading={slaSummary.isLoading}
-              />
-              <SlaSummaryCards
-                summary={slaSummary.data}
-                isLoading={slaSummary.isLoading}
-                selectedDays={filters.slaInactiveDays}
-                onSelectDays={(days) =>
-                  setFilters((current) => ({ ...current, slaInactiveDays: days }))
-                }
-              />
-            </div>
-          ) : null}
-
-          {filters.adLeadsOnly ||
-          filters.source ||
-          filters.importBatchId ||
-          (filters.datePreset !== "all" && filters.dateFrom) ? (
-            <div className="flex flex-wrap gap-2 text-xs">
-              {filters.importBatchId ? (
-                <button
-                  type="button"
-                  className="rounded-full bg-indigo-500/10 px-2.5 py-1 font-medium text-indigo-800 dark:text-indigo-300"
-                  onClick={() =>
-                    setFilters((current) => ({
-                      ...current,
-                      importBatchId: "",
-                      importBatchLabel: "",
-                    }))
-                  }
-                  title="Clear upload batch filter"
-                >
-                  CSV upload: {filters.importBatchLabel || "selected batch"} ×
-                </button>
-              ) : null}
-              {filters.adLeadsOnly ? (
-                <span className="rounded-full bg-emerald-500/10 px-2.5 py-1 font-medium text-emerald-800 dark:text-emerald-300">
-                  Ad Leads
-                </span>
-              ) : null}
-              {filters.source ? (
-                <span className="rounded-full bg-sky-500/10 px-2.5 py-1 font-medium text-sky-800 dark:text-sky-300">
-                  Source: {formatLeadSourceDisplay(filters.source)}
-                </span>
-              ) : null}
-              {filters.datePreset !== "all" && filters.dateFrom ? (
-                <span className="rounded-full bg-violet-500/10 px-2.5 py-1 font-medium text-violet-800 dark:text-violet-300">
-                  Created {filters.dateFrom}
-                  {filters.dateTo && filters.dateTo !== filters.dateFrom
-                    ? ` → ${filters.dateTo}`
-                    : ""}
-                </span>
-              ) : null}
-            </div>
-          ) : null}
-
-          <LeadsBulkActionsBar
-            ref={bulkBarRef}
-            selectedIds={selectedLeadIds}
-            onClearSelection={() => setSelectedLeadIds([])}
-            showHint={bulkHint}
-            onDismissHint={() => setBulkHint(false)}
-            pendingAction={pendingBulkAction}
-            onPendingActionHandled={() => setPendingBulkAction(null)}
-          />
-
-          {isError && !data ? (
-            <EmptyState
-              title="Could not load leads"
-              description={getErrorMessage(error, "Check your connection and try again.")}
-              actionLabel="Retry"
-              onActionClick={handleRetryLeads}
-              icon={<AlertCircle className="h-7 w-7" />}
-              className="py-10"
+            <SlaFlaggedBanner flagged={slaSummary.data?.flagged} isLoading={slaSummary.isLoading} />
+            <SlaSummaryCards
+              summary={slaSummary.data}
+              isLoading={slaSummary.isLoading}
+              selectedDays={filters.slaInactiveDays}
+              onSelectDays={(days) =>
+                setFilters((current) => ({ ...current, slaInactiveDays: days }))
+              }
             />
-          ) : (
-            <PagePanel
-              title="Leads"
-              description="Select a row to work the customer without leaving the list."
-            >
-              <section aria-label="Leads results">
-                {!tableLoading && data?.total === 0 && (filters.source || filters.adLeadsOnly) ? (
-                  <div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-sky-500/30 bg-sky-500/10 px-4 py-3 text-sm">
-                    <span className="text-sky-900 dark:text-sky-100">
-                      No leads found for this source filter. Try &quot;All Sources&quot; to see all
-                      leads.
-                    </span>
-                    <Button variant="outline" size="sm" onClick={handleClearSourceFilter}>
-                      Show all sources
-                    </Button>
-                  </div>
-                ) : null}
-                <p className="text-sm text-muted-foreground">
-                  {data ? (
-                    <>
-                      {data.total} leads
-                      {isFetching && !tableLoading ? (
-                        <span className="ml-2 text-xs text-muted-foreground">Updating…</span>
-                      ) : null}
-                    </>
-                  ) : (
-                    "Loading leads…"
-                  )}
-                </p>
-                <LeadsTable
-                  leads={displayLeads}
-                  isLoading={tableLoading}
-                  columnsToShow={columns}
-                  page={page}
-                  pageSize={pageSize}
-                  total={data?.total ?? 0}
-                  onPageChange={setPage}
-                  onPageSizeChange={(size) => {
-                    if ((LEADS_PAGE_SIZES as readonly number[]).includes(size)) {
-                      setPageSize(size as LeadsPageSize);
-                    }
-                  }}
-                  pageSizeOptions={LEADS_PAGE_SIZES}
-                  selectedIds={selectedLeadIds}
-                  onSelectionChange={setSelectedLeadIds}
-                  onEdit={setEditingLead}
-                  onAddLead={() => setShowForm(true)}
-                  highlightQuery={filters.search}
-                  showSlaColumn={scope === "sla"}
-                  slaInactiveDays={filters.slaInactiveDays}
-                  focusedId={focusedLeadId}
-                  onFocusLead={setFocusedLeadId}
-                />
-              </section>
-            </PagePanel>
-          )}
-        </div>
-        <LeadInboxPreview leadId={focusedLeadId} />
-      </ResizableColumns>
+          </div>
+        ) : null}
+
+        {filters.importBatchId ? (
+          <button
+            type="button"
+            className="w-fit shrink-0 rounded-full bg-indigo-500/10 px-2.5 py-1 text-xs font-medium text-indigo-800 dark:text-indigo-300"
+            onClick={() =>
+              setFilters((current) => ({
+                ...current,
+                importBatchId: "",
+                importBatchLabel: "",
+              }))
+            }
+            title="Clear upload batch filter"
+          >
+            CSV upload: {filters.importBatchLabel || "selected batch"} ×
+          </button>
+        ) : null}
+
+        <LeadsBulkActionsBar
+          ref={bulkBarRef}
+          selectedIds={selectedLeadIds}
+          onClearSelection={() => setSelectedLeadIds([])}
+          showHint={bulkHint}
+          onDismissHint={() => setBulkHint(false)}
+          pendingAction={pendingBulkAction}
+          onPendingActionHandled={() => setPendingBulkAction(null)}
+        />
+
+        {isError && !data ? (
+          <EmptyState
+            title="Could not load leads"
+            description={getErrorMessage(error, "Check your connection and try again.")}
+            actionLabel="Retry"
+            onActionClick={handleRetryLeads}
+            icon={<AlertCircle className="h-7 w-7" />}
+            className="py-10"
+          />
+        ) : (
+          <section
+            aria-label="Leads results"
+            className="flex min-h-0 min-w-0 flex-1 flex-col gap-1"
+          >
+            {!tableLoading && data?.total === 0 && (filters.source || filters.adLeadsOnly) ? (
+              <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 rounded-lg border border-sky-500/30 bg-sky-500/10 px-3 py-2 text-sm">
+                <span className="text-sky-900 dark:text-sky-100">
+                  No leads found for this source filter.
+                </span>
+                <Button variant="outline" size="sm" onClick={handleClearSourceFilter}>
+                  Show all sources
+                </Button>
+              </div>
+            ) : null}
+            <p className="shrink-0 text-xs text-muted-foreground">
+              {data ? (
+                <>
+                  {data.total} leads
+                  {isFetching && !tableLoading ? (
+                    <span className="ml-2 text-muted-foreground">Updating…</span>
+                  ) : null}
+                </>
+              ) : (
+                "Loading leads…"
+              )}
+            </p>
+            <LeadsTable
+              leads={displayLeads}
+              isLoading={tableLoading}
+              columnsToShow={columns}
+              page={page}
+              pageSize={pageSize}
+              total={data?.total ?? 0}
+              onPageChange={setPage}
+              onPageSizeChange={(size) => {
+                if ((LEADS_PAGE_SIZES as readonly number[]).includes(size)) {
+                  setPageSize(size as LeadsPageSize);
+                }
+              }}
+              pageSizeOptions={LEADS_PAGE_SIZES}
+              selectedIds={selectedLeadIds}
+              onSelectionChange={setSelectedLeadIds}
+              onEdit={setEditingLead}
+              onAddLead={() => setShowForm(true)}
+              highlightQuery={filters.search}
+              showSlaColumn={scope === "sla"}
+              slaInactiveDays={filters.slaInactiveDays}
+              focusedId={openLeadId}
+              onFocusLead={setOpenLeadId}
+            />
+          </section>
+        )}
+      </div>
+
+      <LeadDetailDrawer leadId={openLeadId} onClose={() => setOpenLeadId(null)} />
 
       <LeadFilterDialog
         open={advancedOpen}

@@ -155,15 +155,20 @@ const LeadsTableRow = memo(function LeadsTableRow({
   return (
     <TableRow
       className={cn(
-        "cursor-pointer border-b transition-all duration-150",
+        "h-auto cursor-pointer border-b transition-colors duration-150",
         LEADS_TABLE_ROW_STRIPING,
         LEADS_TABLE_ROW_HOVER,
         isSelected && "bg-[#204060]/10 dark:bg-primary/20",
-        focused && "outline outline-2 outline-primary",
+        focused && "outline outline-2 -outline-offset-2 outline-primary",
       )}
-      onClick={() => (onFocus ? onFocus(lead.id) : onView(lead.id))}
+      onClick={(event) => {
+        const target = event.target as HTMLElement;
+        if (target.closest("button, a, input, label, select")) return;
+        if (onFocus) onFocus(lead.id);
+        else onView(lead.id);
+      }}
     >
-      <TableCell onClick={(event) => event.stopPropagation()}>
+      <TableCell className="leads-cell-fit" onClick={(event) => event.stopPropagation()}>
         <input
           type="checkbox"
           className="h-4 w-4 rounded border-input"
@@ -174,15 +179,15 @@ const LeadsTableRow = memo(function LeadsTableRow({
       </TableCell>
 
       {columnsToShow.leadId ? (
-        <TableCell className="font-mono text-sm font-semibold text-primary">
+        <TableCell className="font-mono text-sm font-semibold text-primary" title={lead.leadCode}>
           <HighlightText text={lead.leadCode} query={highlightQuery} />
         </TableCell>
       ) : null}
 
       {columnsToShow.name ? (
         <TableCell>
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#204060] to-[#2d5a8a] text-[11px] font-bold text-white shadow-sm">
+          <div className="flex min-w-0 items-center gap-2">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#204060] to-[#2d5a8a] text-[11px] font-bold text-white">
               {fullName
                 .split(" ")
                 .map((p) => p[0])
@@ -190,8 +195,11 @@ const LeadsTableRow = memo(function LeadsTableRow({
                 .slice(0, 2)
                 .toUpperCase()}
             </div>
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="font-medium text-slate-800 dark:text-white">
+            <div className="flex min-w-0 items-center gap-1.5">
+              <span
+                className="truncate font-medium text-slate-800 dark:text-white"
+                title={fullName}
+              >
                 <HighlightText text={fullName} query={highlightQuery} />
               </span>
               {status.primary === "New" ? (
@@ -205,13 +213,19 @@ const LeadsTableRow = memo(function LeadsTableRow({
       ) : null}
 
       {columnsToShow.assignedTo ? (
-        <TableCell className="text-sm text-foreground">
+        <TableCell
+          className="text-sm text-foreground"
+          title={lead.assignedUser?.name ?? "Unassigned"}
+        >
           {lead.assignedUser?.name ?? "Unassigned"}
         </TableCell>
       ) : null}
 
       {columnsToShow.source ? (
-        <TableCell className="text-sm text-foreground">
+        <TableCell
+          className="text-sm text-foreground"
+          title={formatLeadSourceDisplay(lead.leadSource)}
+        >
           {formatLeadSourceDisplay(lead.leadSource)}
         </TableCell>
       ) : null}
@@ -246,12 +260,32 @@ const LeadsTableRow = memo(function LeadsTableRow({
       ) : null}
 
       {columnsToShow.project ? (
-        <TableCell className="text-sm text-foreground">{lead.projectName ?? "—"}</TableCell>
+        <TableCell className="text-sm text-foreground" title={lead.projectName ?? undefined}>
+          {lead.projectName ?? "—"}
+        </TableCell>
+      ) : null}
+
+      {columnsToShow.nextFollowup ? (
+        <TableCell
+          className="text-sm text-foreground"
+          title={
+            lead.nextFollowupAt
+              ? new Date(lead.nextFollowupAt).toLocaleString("en-IN")
+              : "No follow-up"
+          }
+        >
+          {lead.nextFollowupAt
+            ? new Date(lead.nextFollowupAt).toLocaleDateString("en-IN", {
+                day: "2-digit",
+                month: "short",
+              })
+            : "—"}
+        </TableCell>
       ) : null}
 
       {columnsToShow.actions ? (
-        <TableCell className="text-right">
-          <div className="flex flex-wrap justify-end gap-1.5">
+        <TableCell className="leads-cell-fit text-right">
+          <div className="flex flex-nowrap justify-end gap-1">
             <ActionIconButton
               icon={<Pencil className="h-3.5 w-3.5" />}
               label={`Edit lead ${fullName}`}
@@ -313,9 +347,9 @@ function LeadsTableHeader({
   showSlaColumn?: boolean;
 }) {
   return (
-    <TableHeader className="sticky top-0 z-10 bg-muted/95 backdrop-blur supports-[backdrop-filter]:bg-muted/80">
-      <TableRow className="border-b hover:bg-muted/95">
-        <TableHead className="w-10 bg-muted/95">
+    <TableHeader className="sticky top-0 z-10 bg-muted/95">
+      <TableRow className="border-b hover:bg-transparent">
+        <TableHead className="leads-cell-fit sticky top-0 z-10 w-10 bg-muted">
           <input
             type="checkbox"
             className="h-4 w-4 rounded border-input"
@@ -324,18 +358,37 @@ function LeadsTableHeader({
             aria-label="Select all leads on this page"
           />
         </TableHead>
-        {columnsToShow.leadId ? <TableHead className="bg-muted/95">Lead ID</TableHead> : null}
-        {columnsToShow.name ? <TableHead className="bg-muted/95">Lead Name</TableHead> : null}
-        {columnsToShow.assignedTo ? (
-          <TableHead className="bg-muted/95">Assigned To</TableHead>
+        {columnsToShow.leadId ? (
+          <TableHead className="sticky top-0 z-10 bg-muted">Lead ID</TableHead>
         ) : null}
-        {columnsToShow.source ? <TableHead className="bg-muted/95">Source</TableHead> : null}
-        {columnsToShow.status ? <TableHead className="bg-muted/95">Status</TableHead> : null}
-        {showSlaColumn ? <TableHead className="bg-muted/95">Inactive</TableHead> : null}
-        {columnsToShow.score ? <TableHead className="bg-muted/95">Score</TableHead> : null}
-        {columnsToShow.project ? <TableHead className="bg-muted/95">Project(s)</TableHead> : null}
+        {columnsToShow.name ? (
+          <TableHead className="sticky top-0 z-10 bg-muted">Lead Name</TableHead>
+        ) : null}
+        {columnsToShow.assignedTo ? (
+          <TableHead className="sticky top-0 z-10 bg-muted">Assigned To</TableHead>
+        ) : null}
+        {columnsToShow.source ? (
+          <TableHead className="sticky top-0 z-10 bg-muted">Source</TableHead>
+        ) : null}
+        {columnsToShow.status ? (
+          <TableHead className="sticky top-0 z-10 bg-muted">Status</TableHead>
+        ) : null}
+        {showSlaColumn ? (
+          <TableHead className="sticky top-0 z-10 bg-muted">Inactive</TableHead>
+        ) : null}
+        {columnsToShow.score ? (
+          <TableHead className="sticky top-0 z-10 bg-muted">Score</TableHead>
+        ) : null}
+        {columnsToShow.project ? (
+          <TableHead className="sticky top-0 z-10 bg-muted">Project(s)</TableHead>
+        ) : null}
+        {columnsToShow.nextFollowup ? (
+          <TableHead className="sticky top-0 z-10 bg-muted">Follow-up</TableHead>
+        ) : null}
         {columnsToShow.actions ? (
-          <TableHead className="bg-muted/95 text-right">Actions</TableHead>
+          <TableHead className="leads-cell-fit sticky top-0 z-10 bg-muted text-right">
+            Actions
+          </TableHead>
         ) : null}
       </TableRow>
     </TableHeader>
@@ -419,9 +472,16 @@ export const LeadsTable = memo(function LeadsTable({
 
   return (
     <>
-      <div className="overflow-hidden rounded-xl border border-slate-200/80 dark:border-white/10">
-        <div className="max-h-[calc(100vh-14rem)] overflow-auto">
-          <Table aria-busy={isLoading} aria-label="Leads">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-slate-200/80 dark:border-white/10">
+        <div
+          data-testid="leads-table-scroll"
+          aria-label="Leads table"
+          className="min-h-0 min-w-0 flex-1 overflow-auto overscroll-contain focus:outline-none"
+          // The table is the only scrollport, so it must be keyboard-focusable.
+          // biome-ignore lint/a11y/noNoninteractiveTabindex: leads scroll container
+          tabIndex={0}
+        >
+          <Table embedded aria-busy={isLoading} aria-label="Leads">
             <LeadsTableHeader
               columnsToShow={columnsToShow}
               allOnPageSelected={allOnPageSelected}
@@ -460,7 +520,7 @@ export const LeadsTable = memo(function LeadsTable({
         </div>
 
         {onPageChange ? (
-          <div className="border-t border-black bg-muted/10 px-4 py-3">
+          <div className="shrink-0 border-t border-border bg-muted/10 px-3 py-2">
             <LeadsTablePagination
               page={page}
               pageSize={pageSize}

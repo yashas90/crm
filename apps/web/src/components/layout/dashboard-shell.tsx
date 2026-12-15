@@ -8,8 +8,9 @@ import { StaleDataBanner } from "@/components/ui/stale-data-banner";
 import { useNotificationSound } from "@/hooks/use-notification-sound";
 import { ensureSessionCookie, isAuthenticated } from "@/lib/auth";
 import { Button } from "@propninja/ui/button";
+import { cn } from "@propninja/ui/lib/utils";
 import { QueryErrorResetBoundary } from "@tanstack/react-query";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { type ReactNode, useEffect, useState } from "react";
 import { ErrorBoundary, type FallbackProps } from "react-error-boundary";
 
@@ -29,6 +30,8 @@ function DashboardErrorFallback({ error, resetErrorBoundary }: FallbackProps) {
 
 export function DashboardShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
+  const pathname = usePathname();
+  const leadsWorkspace = pathname === "/leads";
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
 
@@ -67,16 +70,32 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
           onToggleCollapsed={toggleSidebarCollapsed}
         />
         <div
-          className={
-            sidebarCollapsed
-              ? "min-w-0 overflow-x-clip md:pl-[72px]"
-              : "min-w-0 overflow-x-clip md:pl-64"
-          }
+          className={cn(
+            "min-w-0",
+            leadsWorkspace ? "flex h-dvh min-h-0 flex-col overflow-hidden" : "overflow-x-clip",
+            sidebarCollapsed ? "md:pl-[72px]" : "md:pl-64",
+          )}
         >
-          <Topbar onMenuClick={() => setSidebarOpen(true)} />
-          <StaleDataBanner />
-          <main className="min-w-0 overflow-x-auto p-4 md:p-6 lg:p-8">
-            <div className="mx-auto min-w-0 max-w-[1600px]">
+          <div className={leadsWorkspace ? "shrink-0" : undefined}>
+            <Topbar onMenuClick={() => setSidebarOpen(true)} />
+          </div>
+          <div className={leadsWorkspace ? "shrink-0" : undefined}>
+            <StaleDataBanner />
+          </div>
+          <main
+            className={
+              leadsWorkspace
+                ? "flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-3 py-2 md:px-4"
+                : "min-w-0 overflow-x-auto p-4 md:p-6 lg:p-8"
+            }
+          >
+            <div
+              className={
+                leadsWorkspace
+                  ? "flex min-h-0 min-w-0 flex-1 flex-col"
+                  : "mx-auto min-w-0 max-w-[1600px]"
+              }
+            >
               <QueryErrorResetBoundary>
                 {({ reset }) => (
                   <ErrorBoundary onReset={reset} FallbackComponent={DashboardErrorFallback}>

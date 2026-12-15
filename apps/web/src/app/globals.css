@@ -179,6 +179,38 @@ html[data-density="compact"] th {
   padding-bottom: 4px !important;
 }
 
+/* Leads rows size to one line. Never give this table or its body a percentage height. */
+.leads-grid,
+.leads-grid tbody,
+.leads-grid tr {
+  height: auto;
+}
+
+html:not([data-density="compact"]) .leads-grid > thead > tr > th,
+html:not([data-density="compact"]) .leads-grid > tbody > tr > td {
+  height: auto;
+  padding-top: 8px;
+  padding-bottom: 8px;
+  line-height: 1.25rem;
+  vertical-align: middle;
+}
+
+.leads-grid > thead > tr > th,
+.leads-grid > tbody > tr > td {
+  max-width: 16rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+.leads-grid .leads-cell-fit {
+  width: 1%;
+  max-width: none;
+  overflow: visible;
+  text-overflow: clip;
+}
+
 @keyframes fade-up {
   from {
     opacity: 0;

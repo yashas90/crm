@@ -167,9 +167,20 @@ export function buildLeadsSearchParams(
 
   if (scopeUsesStageFilters(scope)) {
     const stageParams = stageToUrlParams(stage);
+    const explicitStatus =
+      !stageParams.status &&
+      !stageParams.followUp &&
+      stage === "active" &&
+      filters.status.trim() &&
+      filters.status !== "new" &&
+      filters.status !== "contacted" &&
+      filters.status !== "qualified"
+        ? filters.status.trim()
+        : "";
     if (stageParams.status) params.set("status", stageParams.status);
-    if (stageParams.active) params.set("active", "true");
-    if (stageParams.followUp) params.set("follow_up", stageParams.followUp);
+    else if (explicitStatus) params.set("status", explicitStatus);
+    if (stageParams.active && !explicitStatus) params.set("active", "true");
+    if (stageParams.followUp && !explicitStatus) params.set("follow_up", stageParams.followUp);
   }
 
   if (filters.adLeadsOnly) {
@@ -329,21 +340,30 @@ export function leadsFiltersToQuery(
   const stage = options?.stage ?? defaultLeadsStage();
   const hasSearch = Boolean(filters.search.trim());
   // Phone / name lookup must not stay trapped on Active (excludes New, NA, won, lost).
-  const stageParams =
-    !hasSearch && !filters.missingNextAction && scopeUsesStageFilters(scope)
-      ? stageToQueryParams(stage, scope)
-      : {};
+  const stageApplies = !hasSearch && !filters.missingNextAction && scopeUsesStageFilters(scope);
+  const stageParams = stageApplies ? stageToQueryParams(stage, scope) : {};
+  const explicitStatus =
+    stageApplies &&
+    !stageParams.status &&
+    !stageParams.followUpDueBefore &&
+    !stageParams.followUpDueAfter &&
+    filters.status.trim() &&
+    filters.status !== "new" &&
+    filters.status !== "contacted" &&
+    filters.status !== "qualified"
+      ? filters.status.trim()
+      : undefined;
   const base = leadsBaseFiltersToQuery(filters, options);
 
   return {
     ...base,
     ...(hasSearch ? { excludeDuplicates: undefined } : {}),
-    status: stageParams.status,
-    activeOnly: stageParams.activeOnly,
-    excludeNew: stageParams.excludeNew,
-    followUpDueBefore: stageParams.followUpDueBefore,
-    followUpDueAfter: stageParams.followUpDueAfter,
-    orderByFollowUp: stageParams.orderByFollowUp,
+    status: stageParams.status ?? explicitStatus,
+    activeOnly: explicitStatus ? undefined : stageParams.activeOnly,
+    excludeNew: explicitStatus ? undefined : stageParams.excludeNew,
+    followUpDueBefore: explicitStatus ? undefined : stageParams.followUpDueBefore,
+    followUpDueAfter: explicitStatus ? undefined : stageParams.followUpDueAfter,
+    orderByFollowUp: explicitStatus ? undefined : stageParams.orderByFollowUp,
     missingNextAction: filters.missingNextAction ? "true" : undefined,
     page: String(options?.page ?? 1),
     pageSize: String(options?.pageSize ?? DEFAULT_LEADS_PAGE_SIZE),
