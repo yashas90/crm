@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { redactManagerCustomerView } from "../lib/leadMasking.js";
 import { jsonOk } from "../lib/response.js";
 import { validate } from "../lib/validate.js";
 import {
@@ -16,20 +17,20 @@ export const transactionClosureRoutes = new Hono();
 transactionClosureRoutes.get("/", validate("query", listTcfQuerySchema), async (c) => {
   const user = c.get("authUser") as AuthUser;
   const data = await createTransactionClosureService(c.get("db")).list(user, c.req.valid("query"));
-  return jsonOk(c, data);
+  return jsonOk(c, redactManagerCustomerView(user, data));
 });
 
 transactionClosureRoutes.post("/", async (c) => {
   const user = c.get("authUser") as AuthUser;
   const body = await c.req.json().catch(() => ({}));
   const data = await createTransactionClosureService(c.get("db")).create(user, body);
-  return jsonOk(c, data, undefined, 201);
+  return jsonOk(c, redactManagerCustomerView(user, data), undefined, 201);
 });
 
 transactionClosureRoutes.get("/:id", async (c) => {
   const user = c.get("authUser") as AuthUser;
   const data = await createTransactionClosureService(c.get("db")).get(user, c.req.param("id"));
-  return jsonOk(c, data);
+  return jsonOk(c, redactManagerCustomerView(user, data));
 });
 
 transactionClosureRoutes.patch("/:id", async (c) => {
@@ -40,13 +41,13 @@ transactionClosureRoutes.patch("/:id", async (c) => {
     c.req.param("id"),
     body,
   );
-  return jsonOk(c, data);
+  return jsonOk(c, redactManagerCustomerView(user, data));
 });
 
 transactionClosureRoutes.post("/:id/submit", async (c) => {
   const user = c.get("authUser") as AuthUser;
   const data = await createTransactionClosureService(c.get("db")).submit(user, c.req.param("id"));
-  return jsonOk(c, data);
+  return jsonOk(c, redactManagerCustomerView(user, data));
 });
 
 transactionClosureRoutes.post("/:id/approve", async (c) => {
@@ -56,7 +57,7 @@ transactionClosureRoutes.post("/:id/approve", async (c) => {
     c.req.param("id"),
     "approved",
   );
-  return jsonOk(c, data);
+  return jsonOk(c, redactManagerCustomerView(user, data));
 });
 
 transactionClosureRoutes.post("/:id/reject", validate("json", rejectTcfSchema), async (c) => {
@@ -67,7 +68,7 @@ transactionClosureRoutes.post("/:id/reject", validate("json", rejectTcfSchema), 
     "rejected",
     c.req.valid("json").reason,
   );
-  return jsonOk(c, data);
+  return jsonOk(c, redactManagerCustomerView(user, data));
 });
 
 transactionClosureRoutes.post("/:id/collections", validate("json", collectionSchema), async (c) => {
@@ -79,7 +80,7 @@ transactionClosureRoutes.post("/:id/collections", validate("json", collectionSch
     collectedOn: body.collectedOn,
     idempotencyKey: body.idempotencyKey,
   });
-  return jsonOk(c, data, undefined, data.replay ? 200 : 201);
+  return jsonOk(c, redactManagerCustomerView(user, data), undefined, data.replay ? 200 : 201);
 });
 
 transactionClosureRoutes.patch("/:id/invoice", validate("json", invoicePatchSchema), async (c) => {
@@ -89,7 +90,7 @@ transactionClosureRoutes.patch("/:id/invoice", validate("json", invoicePatchSche
     c.req.param("id"),
     c.req.valid("json").invoiceStatus,
   );
-  return jsonOk(c, data);
+  return jsonOk(c, redactManagerCustomerView(user, data));
 });
 
 transactionClosureRoutes.post("/:id/duplicate", async (c) => {
@@ -98,11 +99,11 @@ transactionClosureRoutes.post("/:id/duplicate", async (c) => {
     user,
     c.req.param("id"),
   );
-  return jsonOk(c, data);
+  return jsonOk(c, redactManagerCustomerView(user, data));
 });
 
 transactionClosureRoutes.delete("/:id", async (c) => {
   const user = c.get("authUser") as AuthUser;
   const data = await createTransactionClosureService(c.get("db")).remove(user, c.req.param("id"));
-  return jsonOk(c, data);
+  return jsonOk(c, redactManagerCustomerView(user, data));
 });

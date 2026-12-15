@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { redactManagerCustomerView } from "../lib/leadMasking.js";
 import { jsonOk } from "../lib/response.js";
 import { validate } from "../lib/validate.js";
 import { markNotificationsReadSchema } from "../lib/validators/notifications.js";
@@ -15,7 +16,7 @@ notificationsRoutes.get("/", async (c) => {
     service.countUnread(authUser.id),
   ]);
 
-  return jsonOk(c, { items, unreadCount });
+  return jsonOk(c, redactManagerCustomerView(authUser, { items, unreadCount }));
 });
 
 notificationsRoutes.post("/mark-read", validate("json", markNotificationsReadSchema), async (c) => {

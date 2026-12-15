@@ -38,6 +38,13 @@ vi.mock("../services/notificationService.js", () => ({
   createNotificationService: () => ({ createNotification: vi.fn() }),
 }));
 
+const getSiteVisitWhatsAppLinks = vi.fn();
+
+vi.mock("../services/siteVisitAutomationService.js", () => ({
+  getSiteVisitWhatsAppLinks,
+  runSiteVisitAutomation: vi.fn(),
+}));
+
 const getLeadById = vi.fn();
 
 vi.mock("../services/leadService.js", () => ({
@@ -132,6 +139,51 @@ describe("GET /api/site-visits", () => {
         agentIds: [agentUser.id, "00000000-0000-4000-8000-000000000002"],
       }),
     );
+  });
+
+  it("omits customer phone, email, and WhatsApp links for a manager", async () => {
+    getById.mockResolvedValue({
+      id: "visit-1",
+      customerEmail: "rahul@gmail.com",
+      notes: "Call 9876543210 tomorrow",
+      lead: {
+        id: "lead-1",
+        firstName: "A",
+        lastName: "B",
+        phone: "9876543210",
+        email: "rahul@gmail.com",
+      },
+      agent: { id: "agent-1", name: "Agent", phone: "9800000111" },
+    });
+    getSiteVisitWhatsAppLinks.mockResolvedValue({
+      customer: {
+        prepared: true,
+        phone: "9876543210",
+        whatsappUrl: "https://wa.me/919876543210",
+        body: "Hello",
+        recipient: "customer",
+      },
+      agent: { prepared: false, phone: null, whatsappUrl: null, body: "Hello", recipient: "agent" },
+    });
+
+    const app = await appFor("manager");
+    const detail = await app.request("/api/site-visits/visit-1");
+    expect(detail.status).toBe(200);
+    const detailBody = await detail.json();
+    expect(detailBody.data.lead.phone).toBeNull();
+    expect(detailBody.data.lead.email).toBeNull();
+    expect(detailBody.data.customerEmail).toBeNull();
+    expect(detailBody.data.notes).toBe("Call [contact hidden] tomorrow");
+    expect(JSON.stringify(detailBody)).not.toContain("9876543210");
+    expect(JSON.stringify(detailBody)).not.toContain("rahul@gmail.com");
+
+    const links = await app.request("/api/site-visits/visit-1/whatsapp-links");
+    expect(links.status).toBe(200);
+    const linkBody = await links.json();
+    expect(linkBody.data.customer.phone).toBeNull();
+    expect(linkBody.data.customer.whatsappUrl).toBeNull();
+    expect(JSON.stringify(linkBody)).not.toContain("wa.me/91");
+    expect(JSON.stringify(linkBody)).not.toContain("9876543210");
   });
 });
 

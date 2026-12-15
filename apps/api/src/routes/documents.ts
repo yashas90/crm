@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { AUDIT_ACTIONS } from "../lib/auditActions.js";
 import { getClientIp } from "../lib/clientIp.js";
+import { redactManagerCustomerView } from "../lib/leadMasking.js";
 import { parseDocumentMultipart } from "../lib/multipartUpload.js";
 import { listPaginationSchema } from "../lib/pagination.js";
 import { canViewLead, forbiddenResponse, hasPermission, isAdmin } from "../lib/permissions.js";
@@ -203,7 +204,7 @@ documentsRoutes.post("/:id/share", validate("json", shareDocumentSchema), async 
   const apiBase = process.env.API_PUBLIC_URL?.replace(/\/$/, "") ?? new URL(c.req.url).origin;
   const viewUrl = `${apiBase}/api/documents/${documentId}/view?token=${share.shareToken}`;
 
-  return jsonOk(c, { ...share, viewUrl }, undefined, 201);
+  return jsonOk(c, redactManagerCustomerView(authUser, { ...share, viewUrl }), undefined, 201);
 });
 
 documentsRoutes.patch("/:id", validate("json", updateDocumentSchema), async (c) => {

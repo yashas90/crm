@@ -75,6 +75,13 @@ export function maskLeadContactFields<T extends LeadContact>(user: AuthUser, lea
     if (typeof notes === "string") {
       (hidden as unknown as { notes?: string }).notes = redactPhoneNumbersInText(notes);
     }
+    const activities = (hidden as unknown as { activities?: unknown }).activities;
+    if (Array.isArray(activities)) {
+      (hidden as unknown as { activities: unknown }).activities = redactManagerCustomerView(
+        user,
+        activities,
+      );
+    }
     return hidden;
   }
   if (!shouldMaskLeadContact(user, lead)) return lead;
@@ -88,6 +95,72 @@ export function maskLeadContactFields<T extends LeadContact>(user: AuthUser, lea
 
 export function maskLeadList<T extends LeadContact>(user: AuthUser, leads: T[]): T[] {
   return leads.map((lead) => maskLeadContactFields(user, lead));
+}
+
+const CUSTOMER_CONTACT_KEYS = new Set([
+  "phone",
+  "secondaryphone",
+  "phonenumber",
+  "clientmobile",
+  "mobile",
+  "email",
+  "customeremail",
+  "whatsapp",
+  "whatsappurl",
+  "customerwhatsappurl",
+  "destination",
+  "destinationdigits",
+  "phonekey",
+]);
+
+const NOTE_KEYS = new Set([
+  "note",
+  "notes",
+  "message",
+  "body",
+  "outcomenote",
+  "agentnotes",
+  "description",
+]);
+
+function contactKey(key: string) {
+  return key.toLowerCase().replace(/_/g, "");
+}
+
+/** Presentation-only. Stored notes and rows are left unchanged. */
+export function redactManagerCustomerView<T>(user: { role: string }, value: T): T {
+  if (user.role !== "manager") return value;
+  return walkManagerContact(value, undefined) as T;
+}
+
+function isBarePhone(value: string) {
+  const digits = value.replace(/\D/g, "");
+  return digits.length >= 10 && digits.length <= 15 && value.replace(/[\d\s+()-]/g, "") === "";
+}
+
+function walkManagerContact(value: unknown, key: string | undefined): unknown {
+  if (key && CUSTOMER_CONTACT_KEYS.has(contactKey(key))) return null;
+  if (typeof value === "string" && key && contactKey(key) === "name" && isBarePhone(value)) {
+    return "Unnamed lead";
+  }
+  if (typeof value === "string") {
+    if (key && NOTE_KEYS.has(contactKey(key))) return redactPhoneNumbersInText(value);
+    if (/wa\.me\/\d|api\.whatsapp\.com\/send\?phone=\d/i.test(value)) {
+      return value
+        .replace(/https?:\/\/wa\.me\/\d+/gi, "[contact hidden]")
+        .replace(/https?:\/\/api\.whatsapp\.com\/send\?phone=\d+/gi, "[contact hidden]");
+    }
+    return value;
+  }
+  if (Array.isArray(value)) return value.map((item) => walkManagerContact(item, undefined));
+  if (value && typeof value === "object") {
+    const out: Record<string, unknown> = {};
+    for (const [childKey, child] of Object.entries(value as Record<string, unknown>)) {
+      out[childKey] = walkManagerContact(child, childKey);
+    }
+    return out;
+  }
+  return value;
 }
 
 /** Mask dialed numbers for everyone except admins. */

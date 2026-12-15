@@ -257,7 +257,7 @@ googleCalendarRoutes.post("/sync-visit/:visitId", writeRateLimit, async (c) => {
   const summary = leadRow ? `Site Visit — ${leadRow.firstName} ${leadRow.lastName}` : "Site Visit";
 
   const description = [
-    leadRow?.phone ? `Lead phone: ${leadRow.phone}` : null,
+    authUser.role !== "manager" && leadRow?.phone ? `Lead phone: ${leadRow.phone}` : null,
     visitRow.propertyAddress ? `Property: ${visitRow.propertyAddress}` : null,
     visitRow.notes ? `Notes: ${visitRow.notes}` : null,
     `Agent: ${agentRow?.name ?? ""}`,

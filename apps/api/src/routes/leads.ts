@@ -8,6 +8,7 @@ import { advancedListQueryToServiceParams } from "../lib/leadListQueryMap.js";
 import {
   maskLeadContactFields,
   maskLeadList,
+  redactManagerCustomerView,
   stripMaskedContactUpdates,
 } from "../lib/leadMasking.js";
 import { normalizeStoredPhone } from "../lib/leadPhone.js";
@@ -182,7 +183,7 @@ leadsRoute.get("/activities/recent", async (c) => {
   const data = await leadService.getRecentActivities(limit, {
     assignedTo: authUser.role === "agent" ? authUser.id : undefined,
   });
-  return c.json({ ok: true, data });
+  return c.json({ ok: true, data: redactManagerCustomerView(authUser, data) });
 });
 
 leadsRoute.get("/followups/upcoming", async (c) => {
@@ -946,7 +947,7 @@ leadsRoute.get("/:id/whatsapp-messages", async (c) => {
   if (response) return response;
 
   const items = await whatsappService.listLeadMessages(id!);
-  return c.json({ ok: true, data: { items } });
+  return c.json({ ok: true, data: redactManagerCustomerView(authUser, { items }) });
 });
 
 leadsRoute.patch("/:id/follow-up", leadsPatchRateLimit, async (c) => {

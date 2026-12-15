@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { z } from "zod";
 import { resolveCallsReportUserScope } from "../lib/callsReportScope.js";
-import { maskPhone } from "../lib/leadMasking.js";
+import { maskPhone, redactManagerCustomerView } from "../lib/leadMasking.js";
 import { canExportReports, canViewOrgWideReports, canViewReports } from "../lib/permissions.js";
 import {
   type CallsReportQuery,
@@ -123,9 +123,10 @@ reportsRoutes.get("/overview", async (c) => {
     userId: resolveReportUserId(authUser, parsed.data.userId),
   });
 
-  if (authUser.role === "manager" && Array.isArray(data.hot_leads_list)) {
-    data.hot_leads_list = data.hot_leads_list.map((row) => ({ ...row, phone: null }));
-  } else if (authUser.role !== "admin" && Array.isArray(data.hot_leads_list)) {
+  if (authUser.role === "manager") {
+    return c.json({ ok: true, data: redactManagerCustomerView(authUser, data) });
+  }
+  if (authUser.role !== "admin" && Array.isArray(data.hot_leads_list)) {
     data.hot_leads_list = data.hot_leads_list.map((row) => ({
       ...row,
       phone: row.phone ? maskPhone(row.phone) : row.phone,
@@ -163,10 +164,13 @@ reportsRoutes.get("/dashboard", async (c) => {
     );
   }
 
-  const data = await reportService.getDashboard({
-    ...parsed.data,
-    userId: resolveReportUserId(authUser, parsed.data.userId),
-  });
+  const data = redactManagerCustomerView(
+    authUser,
+    await reportService.getDashboard({
+      ...parsed.data,
+      userId: resolveReportUserId(authUser, parsed.data.userId),
+    }),
+  );
 
   return c.json({ ok: true, data });
 });

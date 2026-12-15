@@ -4,6 +4,7 @@ import {
   maskLeadContactFields,
   maskPhone,
   phoneMatchingMaskedDisplay,
+  redactManagerCustomerView,
   shouldMaskLeadContact,
   stripMaskedContactUpdates,
 } from "./leadMasking.js";
@@ -72,6 +73,35 @@ describe("leadMasking", () => {
     };
     expect(shouldMaskLeadContact(admin, lead)).toBe(false);
     expect(maskLeadContactFields(admin, lead).phone).toBe("9876543210");
+  });
+
+  it("strips customer contact from manager activity, visit, and closure payloads", () => {
+    const hidden = redactManagerCustomerView(manager, {
+      clientMobile: "9876543210",
+      customerEmail: "rahul@gmail.com",
+      notes: "Call 9876543210 tomorrow",
+      form: { client: { mobile: "9123456789", name: "Kept" } },
+      lead: { phone: "9876543210", email: "rahul@gmail.com" },
+      metadata: { customerWhatsappUrl: "https://wa.me/919876543210?text=hi" },
+      agent: { phone: "9800000000" },
+    });
+    expect(hidden.clientMobile).toBeNull();
+    expect(hidden.customerEmail).toBeNull();
+    expect(hidden.notes).toBe("Call [contact hidden] tomorrow");
+    expect(hidden.form.client.mobile).toBeNull();
+    expect(hidden.form.client.name).toBe("Kept");
+    expect(hidden.lead.phone).toBeNull();
+    expect(hidden.lead.email).toBeNull();
+    expect(hidden.metadata.customerWhatsappUrl).toBeNull();
+    expect(hidden.agent.phone).toBeNull();
+    expect(JSON.stringify(hidden)).not.toContain("9876543210");
+    expect(JSON.stringify(hidden)).not.toContain("9123456789");
+  });
+
+  it("leaves admin customer contact in place", () => {
+    const admin = { ...agent, role: "admin" as const };
+    const row = { phone: "9876543210", notes: "Call 9876543210" };
+    expect(redactManagerCustomerView(admin, row)).toEqual(row);
   });
 
   it("strips masked contact fields from update payloads", () => {

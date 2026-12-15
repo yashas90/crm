@@ -3,7 +3,7 @@ import { validateVisitSlot } from "@propninja/types/site-visit-tracking";
 import { Hono } from "hono";
 import { z } from "zod";
 import { AUDIT_ACTIONS } from "../lib/auditActions.js";
-import { maskLeadContactFields } from "../lib/leadMasking.js";
+import { maskLeadContactFields, redactManagerCustomerView } from "../lib/leadMasking.js";
 import { LIST_PAGE_SIZE_MAX, listPaginationSchema } from "../lib/pagination.js";
 import { canEditLead } from "../lib/permissions.js";
 import { jsonError, jsonOk } from "../lib/response.js";
@@ -42,14 +42,11 @@ const visitStatusEnum = z.enum([
 
 registerSiteVisitTrackingRoutes(siteVisitsRoutes);
 
-function maskVisitLeadPhones<
+function presentVisit<
   T extends { lead?: { phone?: string | null; assignedTo?: string | null } | null },
 >(user: AuthUser, item: T): T {
-  if (!item.lead) return item;
-  return {
-    ...item,
-    lead: maskLeadContactFields(user, item.lead),
-  };
+  const withLead = item.lead ? { ...item, lead: maskLeadContactFields(user, item.lead) } : item;
+  return redactManagerCustomerView(user, withLead);
 }
 
 const visitTimeSchema = z
@@ -241,7 +238,7 @@ siteVisitsRoutes.get("/calendar", async (c) => {
 
   const dates: Record<string, unknown[]> = {};
   for (const [key, visits] of Object.entries(data.dates)) {
-    dates[key] = visits.map((item) => maskVisitLeadPhones(authUser, item));
+    dates[key] = visits.map((item) => presentVisit(authUser, item));
   }
   return jsonOk(c, { ...data, dates });
 });
@@ -255,7 +252,7 @@ siteVisitsRoutes.get("/today", async (c) => {
     const data = await siteVisitService.listToday(authUser.id);
     return jsonOk(c, {
       ...data,
-      items: data.items.map((item) => maskVisitLeadPhones(authUser, item)),
+      items: data.items.map((item) => presentVisit(authUser, item)),
     });
   }
 
@@ -271,7 +268,7 @@ siteVisitsRoutes.get("/today", async (c) => {
   });
   return jsonOk(c, {
     ...data,
-    items: data.items.map((item) => maskVisitLeadPhones(authUser, item)),
+    items: data.items.map((item) => presentVisit(authUser, item)),
   });
 });
 
@@ -295,7 +292,7 @@ siteVisitsRoutes.get("/", async (c) => {
   const data = await siteVisitService.list(params);
   return jsonOk(c, {
     ...data,
-    items: data.items.map((item) => maskVisitLeadPhones(authUser, item)),
+    items: data.items.map((item) => presentVisit(authUser, item)),
   });
 });
 
@@ -359,7 +356,7 @@ siteVisitsRoutes.get("/:id/whatsapp-links", async (c) => {
 
   const links = await getSiteVisitWhatsAppLinks(visit.id, parsedEvent.data);
   if (!links) return jsonError(c, "NOT_FOUND", "Site visit not found", 404);
-  return jsonOk(c, links);
+  return jsonOk(c, redactManagerCustomerView(authUser, links));
 });
 
 siteVisitsRoutes.get("/:id", async (c) => {
@@ -371,7 +368,7 @@ siteVisitsRoutes.get("/:id", async (c) => {
     return jsonError(c, "FORBIDDEN", "Not allowed to view this visit", 403);
   }
 
-  return jsonOk(c, visit);
+  return jsonOk(c, presentVisit(authUser, visit));
 });
 
 siteVisitsRoutes.post("/", writeRateLimit, validate("json", createSiteVisitSchema), async (c) => {
@@ -446,7 +443,7 @@ siteVisitsRoutes.post("/", writeRateLimit, validate("json", createSiteVisitSchem
 
     void recalculateLeadScore(body.leadId).catch(() => undefined);
 
-    return jsonOk(c, visit, undefined, 201);
+    return jsonOk(c, presentVisit(authUser, visit), undefined, 201);
   } catch (err) {
     if (err instanceof SiteVisitOverlapError) {
       return jsonError(c, "VISIT_OVERLAP", err.message, 409);
@@ -518,7 +515,7 @@ siteVisitsRoutes.patch(
       if (visit?.leadId) {
         void recalculateLeadScore(visit.leadId).catch(() => undefined);
       }
-      return jsonOk(c, visit);
+      return jsonOk(c, presentVisit(authUser, visit));
     } catch (err) {
       if (err instanceof SiteVisitOverlapError) {
         return jsonError(c, "VISIT_OVERLAP", err.message, 409);
@@ -571,5 +568,5 @@ siteVisitsRoutes.delete("/:id", writeRateLimit, async (c) => {
     metadata: { leadId: existing.leadId },
   });
 
-  return jsonOk(c, visit);
+  return jsonOk(c, presentVisit(authUser, visit));
 });

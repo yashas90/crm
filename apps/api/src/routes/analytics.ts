@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { redactManagerCustomerView } from "../lib/leadMasking.js";
 import { jsonOk } from "../lib/response.js";
 import {
   CACHE_TTL,
@@ -34,6 +35,7 @@ function requireAnalyticsAccess(c: {
 analyticsRoutes.get("/overview", async (c) => {
   const denied = requireAnalyticsAccess(c);
   if (denied) return denied;
+  const authUser = c.get("authUser") as AuthUser;
 
   const parsed = analyticsOverviewQuerySchema.safeParse({
     date_from: c.req.query("dateFrom") ?? c.req.query("date_from"),
@@ -47,7 +49,7 @@ analyticsRoutes.get("/overview", async (c) => {
     );
   }
 
-  const data = await analyticsService.getOverview(parsed.data);
+  const data = redactManagerCustomerView(authUser, await analyticsService.getOverview(parsed.data));
   return c.json({ ok: true, data });
 });
 
@@ -93,7 +95,7 @@ analyticsRoutes.post("/overview/refresh", async (c) => {
     );
   }
 
-  const data = await analyticsService.getOverview(parsed.data);
+  const data = redactManagerCustomerView(authUser, await analyticsService.getOverview(parsed.data));
   const queryString = new URL(c.req.url).searchParams.toString();
   const cacheKey = buildCacheKey("/api/analytics/overview", authUser.id, queryString);
   setCachedResponse(cacheKey, { ok: true as const, data }, CACHE_TTL.analytics);

@@ -25,7 +25,7 @@ import { z } from "zod";
 import { SINGLE_TENANT_ORG_ID } from "../lib/constants.js";
 import { db } from "../lib/db.js";
 import { env } from "../lib/env.js";
-import { maskEmail, maskPhone } from "../lib/leadMasking.js";
+import { maskEmail, maskPhone, redactManagerCustomerView } from "../lib/leadMasking.js";
 import { logger } from "../lib/logger.js";
 import { getMetaWebhookHealth } from "../lib/metaHealthService.js";
 import { subscribeMetaLiveLeads } from "../lib/metaRealtimeBus.js";
@@ -328,6 +328,9 @@ metaRoutes.get("/live-leads", async (c) => {
   const limit = Number(c.req.query("limit") ?? "40");
   const sinceMinutes = Number(c.req.query("sinceMinutes") ?? String(60 * 24));
   const data = await listRecentMetaLiveLeads(SINGLE_TENANT_ORG_ID, { limit, sinceMinutes });
+  if (authUser.role === "manager") {
+    return jsonOk(c, redactManagerCustomerView(authUser, data));
+  }
   if (authUser.role === "admin") {
     return jsonOk(c, data);
   }
@@ -368,6 +371,10 @@ metaRoutes.get("/live-leads/stream", async (c) => {
         try {
           if (!maskPii) {
             send(event);
+            return;
+          }
+          if (authUser.role === "manager") {
+            send(redactManagerCustomerView(authUser, event));
             return;
           }
           send({

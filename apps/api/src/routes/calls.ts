@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { z } from "zod";
 import { normalizeLoggedCall } from "../lib/callOutcomes.js";
-import { maskCallPhoneFields } from "../lib/leadMasking.js";
+import { maskCallPhoneFields, redactManagerCustomerView } from "../lib/leadMasking.js";
 import { canEditLead } from "../lib/permissions.js";
 import { clearCachesAfterCallMutation } from "../lib/responseCache.js";
 import type { AuthUser } from "../middleware/auth.js";
@@ -137,7 +137,7 @@ callsRoute.post("/log", callsLogRateLimit, async (c) => {
   // Call counts and New→Pending promote must not wait for report/lead cache TTL (5–10 min).
   clearCachesAfterCallMutation(authUser.id);
 
-  return c.json({ ok: true, data: record }, 201);
+  return c.json({ ok: true, data: redactManagerCustomerView(authUser, record) }, 201);
 });
 
 // List calls: agents always scoped to own user_id (query user_id ignored);
@@ -271,7 +271,7 @@ callsRoute.post("/personal-sim/sessions", async (c) => {
       actorUserId: authUser.id,
       ...parsed.data,
     });
-    return c.json({ ok: true, data });
+    return c.json({ ok: true, data: redactManagerCustomerView(authUser, data) });
   } catch (error) {
     if (error instanceof PersonalSimCallingError) {
       return c.json(
