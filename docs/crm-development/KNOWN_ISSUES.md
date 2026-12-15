@@ -71,7 +71,13 @@ The migration journal already contains `0075_missing_manager_recovery_delivery` 
 
 Do not add this file under `packages/db/migrations` until management approves it. The SQL below is the complete forward migration. SHA-256 is of that SQL body only, UTF-8, LF line endings, with the trailing newline.
 
-SHA-256 of the forward SQL body: `315e267eaf66d517633ae3d831125c87e953aaf54ef6d63ff7640783720a9a85`
+The label `315e267eaf66d517633ae3d831125c87e953aaf54ef6d63ff7640783720a9a85` is the forward body from commit `b78e648` (15,310 bytes). Commit `f01e984` revised that body and did not replace the label. The fences below are the revised bodies.
+
+SHA-256 of the forward SQL body: `21fa9469fce13eae4340de5774b9e7b690a6c54ba3599db5beda6aba3b2d2f9c` (16,665 bytes).
+
+SHA-256 of the rollback SQL body: `8ce51f54db6fcc369db47abeaacd4f9c19f153acee5de79fc939302258e66062` (10,242 bytes).
+
+The same bytes are in `docs/crm-development/proposals/0079_data_centre_call_origin.sql` and `docs/crm-development/proposals/0079_data_centre_call_origin_rollback.sql`. Hash is UTF-8, LF, including the trailing newline after `COMMIT`.
 
 Not applied. No file under `packages/db/migrations`. The December 2026 calling fix records Data Centre attempts through the existing dialler, `contact_call_logs`, and allocated-contact `agent_call_logs` rows. `call_attempt_sessions`, `device_call_evidence`, and `call_records.origin` still cannot store a raw Data Centre session until this SQL is approved. Do not apply it, including on disposable databases, before that approval.
 

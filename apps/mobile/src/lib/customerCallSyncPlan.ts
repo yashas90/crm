@@ -17,9 +17,10 @@ export type CustomerCallSyncReason =
   | "manual";
 
 export function customerCallScanSinceMs(now: number, lastConfirmedMs: number | null): number {
-  const earliest = now - CUSTOMER_CALL_SYNC_MAX_LOOKBACK_MS;
-  if (lastConfirmedMs == null || !Number.isFinite(lastConfirmedMs)) return earliest;
-  return Math.max(earliest, lastConfirmedMs - CUSTOMER_CALL_SYNC_OVERLAP_MS);
+  if (lastConfirmedMs == null || !Number.isFinite(lastConfirmedMs)) {
+    return now - CUSTOMER_CALL_SYNC_MAX_LOOKBACK_MS;
+  }
+  return lastConfirmedMs - CUSTOMER_CALL_SYNC_OVERLAP_MS;
 }
 
 export function customerCallSyncDelays(reason: CustomerCallSyncReason): number[] {
@@ -32,7 +33,6 @@ export function customerCallSyncDelays(reason: CustomerCallSyncReason): number[]
 export function mergeCustomerCallQueue<T extends { callLogId: string }>(
   queued: T[],
   fresh: T[],
-  limit = CUSTOMER_CALL_QUEUE_LIMIT,
 ): T[] {
   const byId = new Map<string, T>();
   for (const item of queued) {
@@ -41,7 +41,14 @@ export function mergeCustomerCallQueue<T extends { callLogId: string }>(
   for (const item of fresh) {
     if (item.callLogId) byId.set(item.callLogId, item);
   }
-  const merged = [...byId.values()];
-  if (merged.length <= limit) return merged;
-  return merged.slice(merged.length - limit);
+  return [...byId.values()];
+}
+
+export function takeOldestCustomerCallBatch<T extends { startedAt: string }>(
+  pending: T[],
+  limit = CUSTOMER_CALL_QUEUE_LIMIT,
+): T[] {
+  return [...pending]
+    .sort((left, right) => left.startedAt.localeCompare(right.startedAt))
+    .slice(0, limit);
 }

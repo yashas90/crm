@@ -3,7 +3,11 @@ import { useSyncExternalStore } from "react";
 import { NativeModules, Platform } from "react-native";
 import { apiGet, apiPost } from "./apiClient";
 import { hasCallLogPermission } from "./callLogNative";
-import { customerCallScanSinceMs, mergeCustomerCallQueue } from "./customerCallSyncPlan";
+import {
+  customerCallScanSinceMs,
+  mergeCustomerCallQueue,
+  takeOldestCustomerCallBatch,
+} from "./customerCallSyncPlan";
 
 const CONFIRMED_KEY = "propninja_customer_call_confirmed_ms";
 const QUEUE_KEY = "propninja_customer_call_queue";
@@ -136,6 +140,8 @@ export async function syncCustomerCalls(): Promise<CustomerCallSyncResult> {
   }
 
   let fresh: QueuedCall[] = [];
+  let handsetGap: string | null = null;
+  let batchLimited = false;
   try {
     const keys = await apiGet<{ keys: string[] }>("/api/calls/customer-match-keys");
     const since = customerCallScanSinceMs(Date.now(), await readConfirmedMs());
@@ -154,6 +160,12 @@ export async function syncCustomerCalls(): Promise<CustomerCallSyncResult> {
       publish(next);
       return next;
     }
+    const gap = rows.find((row) => row.kind === "handset_history_unavailable");
+    const gapMs = Number((gap as { oldestAvailableMs?: number } | undefined)?.oldestAvailableMs);
+    if (Number.isFinite(gapMs) && gapMs > 0) {
+      handsetGap = `Handset call history before ${new Date(gapMs).toISOString()} is not on this phone.`;
+    }
+    batchLimited = rows.some((row) => row.kind === "batch_limited");
     fresh = rows.flatMap((row) => {
       const queuedRow = toQueuedCall(row);
       return queuedRow ? [queuedRow] : [];
@@ -178,15 +190,16 @@ export async function syncCustomerCalls(): Promise<CustomerCallSyncResult> {
 
   try {
     const storedDeviceId = await AsyncStorage.getItem(DEVICE_ID_KEY);
+    const batch = takeOldestCustomerCallBatch(pending);
     const data = await apiPost<{ accepted: number; skipped: number; confirmed: boolean }>(
       "/api/calls/customer-device-evidence",
       {
         deviceId: storedDeviceId || "android",
-        calls: pending,
+        calls: batch,
       },
     );
     if (!data?.confirmed) {
-      const failure = "The server did not confirm this phone.";
+      const failure = handsetGap ?? "The server did not confirm this phone.";
       await AsyncStorage.setItem(FAILURE_KEY, failure);
       const next: CustomerCallSyncResult = {
         status: "pending",
@@ -198,15 +211,28 @@ export async function syncCustomerCalls(): Promise<CustomerCallSyncResult> {
       publish(next);
       return next;
     }
-    const confirmedMs = Date.now();
-    await AsyncStorage.multiRemove([QUEUE_KEY, FAILURE_KEY]);
+    const sentIds = new Set(batch.map((row) => row.callLogId));
+    const remaining = pending.filter((row) => !sentIds.has(row.callLogId));
+    const latestSent = batch.reduce(
+      (latest, row) => Math.max(latest, Date.parse(row.startedAt)),
+      0,
+    );
+    const moreRemain = remaining.length > 0 || batchLimited;
+    const confirmedMs = moreRemain && latestSent > 0 ? latestSent : Date.now();
+    if (remaining.length > 0) {
+      await AsyncStorage.setItem(QUEUE_KEY, JSON.stringify(remaining));
+    } else {
+      await AsyncStorage.removeItem(QUEUE_KEY);
+    }
+    if (handsetGap) await AsyncStorage.setItem(FAILURE_KEY, handsetGap);
+    else await AsyncStorage.removeItem(FAILURE_KEY);
     await AsyncStorage.setItem(CONFIRMED_KEY, String(confirmedMs));
     const next: CustomerCallSyncResult = {
-      status: "synced",
-      pending: 0,
+      status: moreRemain ? "pending" : "synced",
+      pending: remaining.length,
       confirmedAt: new Date(confirmedMs).toISOString(),
-      failure: null,
-      uploaded: pending.length,
+      failure: handsetGap,
+      uploaded: batch.length,
     };
     publish(next);
     return next;

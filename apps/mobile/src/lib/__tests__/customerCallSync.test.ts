@@ -86,6 +86,48 @@ describe("syncCustomerCalls", () => {
     expect(since).toBeLessThanOrEqual(Date.now() - 29 * 60 * 1000);
   });
 
+  it("names missing handset history and still uploads the calls the phone still has", async () => {
+    NativeModules.CallLogModule.matchCustomerCalls = jest.fn(async () => [
+      matched,
+      {
+        kind: "handset_history_unavailable",
+        oldestAvailableMs: Date.parse("2026-12-12T00:00:00.000Z"),
+      },
+    ]);
+    apiPost.mockResolvedValue({ confirmed: true, accepted: 1, skipped: 0 });
+    const result = await syncCustomerCalls();
+    expect(result.uploaded).toBe(1);
+    expect(result.status).toBe("synced");
+    expect(result.failure).toBe(
+      "Handset call history before 2026-12-12T00:00:00.000Z is not on this phone.",
+    );
+  });
+
+  it("keeps the checkpoint at the last confirmed call when the handset batch is unfinished", async () => {
+    const older = {
+      ...matched,
+      callLogId: "old",
+      startedAtMs: Date.parse("2026-12-01T00:00:00.000Z"),
+    };
+    const newer = {
+      ...matched,
+      callLogId: "new",
+      startedAtMs: Date.parse("2026-12-14T00:00:00.000Z"),
+    };
+    NativeModules.CallLogModule.matchCustomerCalls = jest.fn(async () => [
+      older,
+      newer,
+      { kind: "batch_limited", resumeAfterMs: Date.parse("2026-12-14T00:01:00.000Z") },
+    ]);
+    apiPost.mockResolvedValue({ confirmed: true, accepted: 2, skipped: 0 });
+    const result = await syncCustomerCalls();
+    expect(result.status).toBe("pending");
+    expect(result.uploaded).toBe(2);
+    expect(await AsyncStorage.getItem("propninja_customer_call_confirmed_ms")).toBe(
+      String(Date.parse("2026-12-14T00:00:00.000Z")),
+    );
+  });
+
   it("does not mark the phone synced when the server declines the batch", async () => {
     apiPost.mockResolvedValue({ confirmed: false, accepted: 0, skipped: 1 });
     const result = await syncCustomerCalls();

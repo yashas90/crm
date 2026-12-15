@@ -135,7 +135,7 @@ class CallLogModule(private val reactContext: ReactApplicationContext) :
                 projection,
                 Calls.DATE + " >= ?",
                 arrayOf(sinceTimestampMs.toLong().toString()),
-                Calls.DATE + " DESC",
+                Calls.DATE + " ASC",
             )
             cursor?.use {
                 val idIdx = it.getColumnIndexOrThrow(Calls._ID)
@@ -143,9 +143,16 @@ class CallLogModule(private val reactContext: ReactApplicationContext) :
                 val typeIdx = it.getColumnIndexOrThrow(Calls.TYPE)
                 val durationIdx = it.getColumnIndexOrThrow(Calls.DURATION)
                 val dateIdx = it.getColumnIndexOrThrow(Calls.DATE)
-                var scanned = 0
-                while (it.moveToNext() && scanned < 200) {
-                    scanned += 1
+                var matched = 0
+                while (it.moveToNext()) {
+                    val rowDate = it.getLong(dateIdx)
+                    if (matched >= 100) {
+                        val limited = Arguments.createMap()
+                        limited.putString("kind", "batch_limited")
+                        limited.putDouble("resumeAfterMs", rowDate.toDouble())
+                        result.pushMap(limited)
+                        break
+                    }
                     val callType = it.getInt(typeIdx)
                     val allowed =
                         callType == Calls.INCOMING_TYPE ||
@@ -166,6 +173,25 @@ class CallLogModule(private val reactContext: ReactApplicationContext) :
                     row.putDouble("durationSeconds", it.getLong(durationIdx).toDouble())
                     row.putDouble("startedAtMs", it.getLong(dateIdx).toDouble())
                     result.pushMap(row)
+                    matched += 1
+                }
+            }
+            val oldestCursor = reactContext.contentResolver.query(
+                Calls.CONTENT_URI,
+                arrayOf(Calls.DATE),
+                null,
+                null,
+                Calls.DATE + " ASC LIMIT 1",
+            )
+            oldestCursor?.use {
+                if (it.moveToNext()) {
+                    val oldest = it.getLong(0)
+                    if (oldest > sinceTimestampMs.toLong() + 60_000L) {
+                        val gap = Arguments.createMap()
+                        gap.putString("kind", "handset_history_unavailable")
+                        gap.putDouble("oldestAvailableMs", oldest.toDouble())
+                        result.pushMap(gap)
+                    }
                 }
             }
             promise.resolve(result)

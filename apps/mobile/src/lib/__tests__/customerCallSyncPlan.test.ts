@@ -4,6 +4,7 @@ import {
   customerCallScanSinceMs,
   customerCallSyncDelays,
   mergeCustomerCallQueue,
+  takeOldestCustomerCallBatch,
 } from "@/lib/customerCallSyncPlan";
 
 describe("customer call sync plan", () => {
@@ -11,6 +12,13 @@ describe("customer call sync plan", () => {
 
   it("reads two days when this phone has never had a confirmed sync", () => {
     expect(customerCallScanSinceMs(now, null)).toBe(now - CUSTOMER_CALL_SYNC_MAX_LOOKBACK_MS);
+  });
+
+  it.each([3, 7, 14])("keeps a %s-day checkpoint instead of stopping at two days", (days) => {
+    const confirmedAt = now - days * 24 * 60 * 60 * 1000;
+    expect(customerCallScanSinceMs(now, confirmedAt)).toBe(
+      confirmedAt - CUSTOMER_CALL_SYNC_OVERLAP_MS,
+    );
   });
 
   it("includes a handset row written after the previous confirmation", () => {
@@ -44,5 +52,17 @@ describe("customer call sync plan", () => {
       ],
     );
     expect(merged.map((row) => row.callLogId)).toEqual(["queued", "both", "fresh"]);
+  });
+
+  it("uploads the oldest hundred and keeps every older pending row", () => {
+    const pending = Array.from({ length: 101 }, (_, index) => ({
+      callLogId: `id-${index}`,
+      startedAt: new Date(Date.parse("2026-12-01T00:00:00.000Z") + index * 60_000).toISOString(),
+    }));
+    const batch = takeOldestCustomerCallBatch(pending);
+    expect(batch).toHaveLength(100);
+    expect(batch[0]?.callLogId).toBe("id-0");
+    expect(batch[99]?.callLogId).toBe("id-99");
+    expect(pending).toHaveLength(101);
   });
 });
