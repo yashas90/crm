@@ -1,7 +1,7 @@
 {
   "cli": {
     "version": ">= 13.2.0",
-    "appVersionSource": "remote"
+    "appVersionSource": "local"
   },
   "build": {
     "development": {
@@ -22,7 +22,6 @@
       }
     },
     "production": {
-      "autoIncrement": true,
       "distribution": "internal",
       "env": {
         "EXPO_PUBLIC_API_URL": "https://crm-production-e81d.up.railway.app",
