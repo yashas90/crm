@@ -4,9 +4,9 @@ import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { type EpisodeMode, decideAssignmentEpisode } from "../lib/assignmentEpisode.js";
 import { SINGLE_TENANT_ORG_ID } from "../lib/constants.js";
 import type { Database } from "../lib/db.js";
+import { openEmployeeEscalationIfEligible } from "../lib/employeeEscalationGate.js";
 import { NextActionRequiredError } from "../lib/nextActionRequirement.js";
 import { extractPostgresErrorMeta } from "../lib/postgresErrorMeta.js";
-import { openAssignmentEscalation } from "./personalSimCallingService.js";
 
 type Tx = Parameters<Parameters<Database["transaction"]>[0]>[0];
 
@@ -286,7 +286,7 @@ export async function applyEpisodeChange(
     .where(eq(leads.id, lead.id))
     .returning();
   if (row && decision.episodeReplaced) {
-    await openAssignmentEscalation(
+    await openEmployeeEscalationIfEligible(
       tx,
       {
         id: row.id,

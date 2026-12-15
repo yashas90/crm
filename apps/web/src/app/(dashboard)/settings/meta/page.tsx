@@ -62,7 +62,7 @@ import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
 
 type MetaTab = "accounts" | "pages" | "forms" | "ads" | "pixels";
-type AssigneeMode = "selected" | "all";
+type FormAssignmentChoice = "global" | "admin" | "round_robin" | "specific_employee";
 
 function Kpi({ label, value }: { label: string; value: number | string }) {
   return (
@@ -86,7 +86,7 @@ function StatusBadge({ active, label }: { active: boolean; label?: string }) {
 }
 
 function MetaDashboardInner() {
-  const { ready, hasPermission } = usePermissions();
+  const { ready, hasPermission, isAdmin } = usePermissions();
   const canView = hasPermission("org_profile:view");
   const canManage = hasPermission("org_profile:update");
   const searchParams = useSearchParams();
@@ -96,8 +96,8 @@ function MetaDashboardInner() {
   const [mappingForm, setMappingForm] = useState<MetaForm | null>(null);
   const [mappingProjectId, setMappingProjectId] = useState<string>("");
   const [mappingAssigneeIds, setMappingAssigneeIds] = useState<string[]>([]);
-  const [mappingStrategy, setMappingStrategy] = useState<"round_robin" | "first">("round_robin");
-  const [mappingAssigneeMode, setMappingAssigneeMode] = useState<AssigneeMode>("selected");
+  const [mappingChoice, setMappingChoice] = useState<FormAssignmentChoice>("global");
+  const [mappingEmployeeId, setMappingEmployeeId] = useState("");
 
   const dashboard = useMetaDashboard({ enabled: ready && canView });
   const businesses = useMetaBusinesses({ enabled: ready && canView });
@@ -118,10 +118,7 @@ function MetaDashboardInner() {
         "/api/users?pageSize=100&status=active",
       ),
     enabled: ready && canManage,
-    select: (d) =>
-      (d.items ?? []).filter(
-        (u) => u.role === "agent" || u.role === "manager" || u.role === "admin",
-      ),
+    select: (d) => (d.items ?? []).filter((u) => u.role === "agent" || u.role === "manager"),
   });
   const [assigneeSearch, setAssigneeSearch] = useState("");
   const filteredAssignableUsers = useMemo(() => {
@@ -130,10 +127,6 @@ function MetaDashboardInner() {
     if (!q) return rows;
     return rows.filter((u) => u.name.toLowerCase().includes(q) || u.role.toLowerCase().includes(q));
   }, [assignableUsers.data, assigneeSearch]);
-  const allAssignableIds = useMemo(
-    () => (assignableUsers.data ?? []).map((u) => u.id),
-    [assignableUsers.data],
-  );
   const connect = useMetaConnect();
   const disconnect = useMetaDisconnect();
   const sync = useMetaSync();
@@ -158,16 +151,13 @@ function MetaDashboardInner() {
       return;
     }
     const saved = mappingForm.assigneeIds ?? [];
+    const policy = mappingForm.metadata?.assignmentPolicy;
     setMappingProjectId(mappingForm.projectId ?? "");
     setMappingAssigneeIds(saved);
-    setMappingStrategy(mappingForm.assignmentStrategy ?? "round_robin");
-    const isAll =
-      allAssignableIds.length > 0 &&
-      saved.length === allAssignableIds.length &&
-      allAssignableIds.every((id) => saved.includes(id));
-    setMappingAssigneeMode(isAll ? "all" : "selected");
+    setMappingEmployeeId(policy?.employeeId ?? saved[0] ?? "");
+    setMappingChoice(policy?.configured && policy.mode ? policy.mode : "global");
     setAssigneeSearch("");
-  }, [mappingForm, allAssignableIds]);
+  }, [mappingForm]);
 
   const pageNameById = useMemo(() => {
     const map = new Map<string, string>();
@@ -314,72 +304,112 @@ function MetaDashboardInner() {
 
   async function saveFormAssignment() {
     if (!mappingForm) return;
-    const assigneeIds = mappingAssigneeMode === "all" ? allAssignableIds : mappingAssigneeIds;
-    if (mappingAssigneeMode === "all" && assigneeIds.length === 0) {
-      setBanner("No users to assign. Add agents, managers, or admins first.");
+    if (!isAdmin) {
+      await patchForm.mutateAsync({
+        id: mappingForm.id,
+        projectId: mappingProjectId || null,
+      });
+      setBanner("Project mapping saved. Only an admin can change assignment settings.");
+      setMappingForm(null);
       return;
     }
-    if (mappingAssigneeMode === "selected" && assigneeIds.length === 0) {
-      setBanner("Select at least one user, or choose All users.");
+    if (mappingChoice === "global") {
+      await patchForm.mutateAsync({
+        id: mappingForm.id,
+        projectId: mappingProjectId || null,
+        assigneeIds: [],
+        assignmentStrategy: "round_robin",
+        assignmentPolicy: { configured: false },
+        isActive: true,
+        isSelected: true,
+      });
+      setBanner("This form uses the global assignment mode.");
+      setMappingForm(null);
+      return;
+    }
+    if (mappingChoice === "admin") {
+      await patchForm.mutateAsync({
+        id: mappingForm.id,
+        projectId: mappingProjectId || null,
+        assigneeIds: [],
+        assignmentStrategy: "round_robin",
+        assignmentPolicy: { configured: true, mode: "admin", employeeId: null },
+        isActive: true,
+        isSelected: true,
+      });
+      setBanner("New leads from this form go to PropNinja Admin.");
+      setMappingForm(null);
+      return;
+    }
+    if (mappingChoice === "specific_employee") {
+      if (!mappingEmployeeId) {
+        setBanner("Select one sales executive.");
+        return;
+      }
+      await patchForm.mutateAsync({
+        id: mappingForm.id,
+        projectId: mappingProjectId || null,
+        assigneeIds: [mappingEmployeeId],
+        assignmentStrategy: "first",
+        assignmentPolicy: {
+          configured: true,
+          mode: "specific_employee",
+          employeeId: mappingEmployeeId,
+        },
+        isActive: true,
+        isSelected: true,
+      });
+      setBanner("New leads from this form go to the selected sales executive.");
+      setMappingForm(null);
+      return;
+    }
+    if (mappingAssigneeIds.length === 0) {
+      setBanner("Select at least one sales executive for round robin.");
       return;
     }
     await patchForm.mutateAsync({
       id: mappingForm.id,
       projectId: mappingProjectId || null,
-      assigneeIds,
-      assignmentStrategy: mappingStrategy,
+      assigneeIds: mappingAssigneeIds,
+      assignmentStrategy: "round_robin",
+      assignmentPolicy: { configured: true, mode: "round_robin", employeeId: null },
       isActive: true,
       isSelected: true,
     });
-    const strategyLabel = mappingStrategy === "round_robin" ? "round-robin" : "always first";
     setBanner(
-      mappingAssigneeMode === "all"
-        ? `Assigned — new Meta leads from this form go to all users (${strategyLabel}).`
-        : `Assigned — new Meta leads from this form go to ${assigneeIds.length} user(s) (${strategyLabel}).`,
+      `New leads from this form rotate across ${mappingAssigneeIds.length} sales executive(s).`,
     );
     setMappingForm(null);
   }
 
   async function clearFormAssignment() {
-    if (!mappingForm) return;
+    if (!mappingForm || !isAdmin) return;
     await patchForm.mutateAsync({
       id: mappingForm.id,
       projectId: mappingProjectId || null,
       assigneeIds: [],
       assignmentStrategy: "round_robin",
+      assignmentPolicy: { configured: false },
       isActive: true,
       isSelected: true,
     });
-    setBanner("Assignees cleared — global Assignment Rules apply for this form.");
+    setBanner("Form assignment cleared. The global mode applies.");
     setMappingForm(null);
   }
 
   function toggleMappingAssignee(userId: string) {
-    setMappingAssigneeMode("selected");
     setMappingAssigneeIds((ids) =>
       ids.includes(userId) ? ids.filter((id) => id !== userId) : [...ids, userId],
     );
   }
 
-  function selectAllAssignees() {
-    setMappingAssigneeMode("all");
-    setMappingAssigneeIds(allAssignableIds);
-  }
-
-  function selectSpecificAssignees() {
-    setMappingAssigneeMode("selected");
-  }
-
   function assigneeSummary(form: MetaForm): string {
-    const ids = form.assigneeIds ?? [];
-    if (ids.length === 0) return "—";
-    const strategy = form.assignmentStrategy === "first" ? "first" : "RR";
-    const isAll =
-      allAssignableIds.length > 0 &&
-      ids.length === allAssignableIds.length &&
-      allAssignableIds.every((id) => ids.includes(id));
-    if (isAll) return `All users · ${strategy}`;
-    return `${ids.length} user${ids.length === 1 ? "" : "s"} · ${strategy}`;
+    const policy = form.metadata?.assignmentPolicy;
+    if (!policy?.configured || !policy.mode) return "Global default";
+    if (policy.mode === "admin") return "Admin";
+    if (policy.mode === "specific_employee") return "Specific employee";
+    const count = form.assigneeIds?.length ?? 0;
+    return `Round robin · ${count}`;
   }
 
   const tabs: Array<{ id: MetaTab; label: string; count: number }> = [
@@ -1241,78 +1271,63 @@ function MetaDashboardInner() {
                   </select>
                 </label>
 
-                <fieldset className="space-y-2 text-sm">
-                  <legend className="font-medium">Assignment basis</legend>
-                  <label className="flex cursor-pointer items-center gap-2 rounded-md border border-border px-3 py-2 has-[:checked]:border-primary has-[:checked]:bg-primary/5">
-                    <input
-                      type="radio"
-                      name="assignment-basis"
-                      checked={mappingStrategy === "round_robin"}
-                      onChange={() => setMappingStrategy("round_robin")}
-                      className="h-4 w-4"
-                    />
-                    <span>
-                      Sequential (round-robin)
-                      <span className="mt-0.5 block text-xs text-muted-foreground">
-                        Rotate leads across selected users in order
-                      </span>
-                    </span>
-                  </label>
-                  <label className="flex cursor-pointer items-center gap-2 rounded-md border border-border px-3 py-2 has-[:checked]:border-primary has-[:checked]:bg-primary/5">
-                    <input
-                      type="radio"
-                      name="assignment-basis"
-                      checked={mappingStrategy === "first"}
-                      onChange={() => setMappingStrategy("first")}
-                      className="h-4 w-4"
-                    />
-                    <span>
-                      Always first user
-                      <span className="mt-0.5 block text-xs text-muted-foreground">
-                        Every lead goes to the first selected user
-                      </span>
-                    </span>
-                  </label>
+                <fieldset className="space-y-2 text-sm" disabled={!isAdmin}>
+                  <legend className="font-medium">Assignment mode</legend>
+                  <p className="text-xs text-muted-foreground">
+                    This form uses the global mode unless you choose one here. Only an admin can
+                    change it.
+                  </p>
+                  {(
+                    [
+                      ["global", "Use global default"],
+                      ["admin", "Admin Assignment"],
+                      ["round_robin", "Round Robin"],
+                      ["specific_employee", "Specific Employee"],
+                    ] as const
+                  ).map(([value, label]) => (
+                    <label
+                      key={value}
+                      className="flex cursor-pointer items-center gap-2 rounded-md border border-border px-3 py-2 has-[:checked]:border-primary has-[:checked]:bg-primary/5"
+                    >
+                      <input
+                        type="radio"
+                        name="assignment-mode"
+                        checked={mappingChoice === value}
+                        onChange={() => setMappingChoice(value)}
+                        className="h-4 w-4"
+                      />
+                      <span>{label}</span>
+                    </label>
+                  ))}
                 </fieldset>
 
-                <fieldset className="space-y-2 text-sm">
-                  <legend className="font-medium">Assignment type</legend>
-                  <label className="flex cursor-pointer items-center gap-2 rounded-md border border-border px-3 py-2 has-[:checked]:border-primary has-[:checked]:bg-primary/5">
-                    <input
-                      type="radio"
-                      name="assignment-type"
-                      checked={mappingAssigneeMode === "selected"}
-                      onChange={() => selectSpecificAssignees()}
-                      className="h-4 w-4"
-                    />
-                    <span>Select users</span>
+                {mappingChoice === "specific_employee" ? (
+                  <label className="block space-y-1.5 text-sm">
+                    <span className="font-medium">Sales executive</span>
+                    <select
+                      value={mappingEmployeeId}
+                      disabled={!isAdmin}
+                      onChange={(event) => setMappingEmployeeId(event.target.value)}
+                      className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      <option value="">Select an employee</option>
+                      {filteredAssignableUsers.map((user) => (
+                        <option key={user.id} value={user.id}>
+                          {user.name}
+                        </option>
+                      ))}
+                    </select>
                   </label>
-                  <label className="flex cursor-pointer items-center gap-2 rounded-md border border-border px-3 py-2 has-[:checked]:border-primary has-[:checked]:bg-primary/5">
-                    <input
-                      type="radio"
-                      name="assignment-type"
-                      checked={mappingAssigneeMode === "all"}
-                      onChange={() => selectAllAssignees()}
-                      className="h-4 w-4"
-                    />
-                    <span>
-                      All users
-                      <span className="mt-0.5 block text-xs text-muted-foreground">
-                        Round-robin across every agent, manager, and admin (
-                        {allAssignableIds.length})
-                      </span>
-                    </span>
-                  </label>
-                </fieldset>
+                ) : null}
 
-                {mappingAssigneeMode === "selected" ? (
+                {mappingChoice === "round_robin" ? (
                   <div className="space-y-1.5 text-sm">
-                    <span className="font-medium">Select user(s)</span>
+                    <span className="font-medium">Sales executives</span>
                     <input
                       type="search"
                       value={assigneeSearch}
                       onChange={(e) => setAssigneeSearch(e.target.value)}
-                      placeholder="Search agents, managers, or admins…"
+                      placeholder="Search agents or managers…"
                       className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     />
                     <div className="max-h-48 space-y-1 overflow-y-auto rounded-md border border-border p-2">
@@ -1325,7 +1340,7 @@ function MetaDashboardInner() {
                       ) : filteredAssignableUsers.length === 0 ? (
                         <p className="px-1 py-2 text-xs text-muted-foreground">
                           {(assignableUsers.data ?? []).length === 0
-                            ? "No agents, managers, or admins found."
+                            ? "No agents or managers found."
                             : "No users match your search."}
                         </p>
                       ) : (
@@ -1339,6 +1354,7 @@ function MetaDashboardInner() {
                               <input
                                 type="checkbox"
                                 checked={checked}
+                                disabled={!isAdmin}
                                 onChange={() => toggleMappingAssignee(user.id)}
                                 className="h-4 w-4 rounded border-input"
                               />
@@ -1355,28 +1371,27 @@ function MetaDashboardInner() {
                     </div>
                     {mappingAssigneeIds.length > 0 ? (
                       <p className="text-xs text-muted-foreground">
-                        {mappingAssigneeIds.length} user
+                        {mappingAssigneeIds.length} sales executive
                         {mappingAssigneeIds.length === 1 ? "" : "s"} selected
                       </p>
                     ) : null}
                   </div>
-                ) : (
-                  <p className="text-xs text-muted-foreground">
-                    New Meta leads from this form will rotate across all agents, managers, and
-                    admins.
-                  </p>
-                )}
+                ) : null}
               </div>
               <DialogFooter>
                 <div className="flex w-full flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    disabled={busy || !mappingForm}
-                    onClick={() => void clearFormAssignment()}
-                  >
-                    Clear assignees
-                  </Button>
+                  {isAdmin ? (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      disabled={busy || !mappingForm}
+                      onClick={() => void clearFormAssignment()}
+                    >
+                      Use global default
+                    </Button>
+                  ) : (
+                    <span />
+                  )}
                   <div className="flex gap-2">
                     <Button type="button" variant="outline" onClick={() => setMappingForm(null)}>
                       Cancel

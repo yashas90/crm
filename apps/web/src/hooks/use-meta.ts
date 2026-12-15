@@ -62,6 +62,13 @@ export type MetaForm = {
   projectId: string | null;
   assigneeIds?: string[];
   assignmentStrategy?: "round_robin" | "first";
+  metadata?: {
+    assignmentPolicy?: {
+      configured?: boolean;
+      mode?: "admin" | "round_robin" | "specific_employee";
+      employeeId?: string | null;
+    };
+  };
 };
 
 export type MetaBusiness = {
@@ -354,6 +361,11 @@ export function useMetaPatchForm() {
       projectId?: string | null;
       assigneeIds?: string[];
       assignmentStrategy?: "round_robin" | "first";
+      assignmentPolicy?: {
+        configured: boolean;
+        mode?: "admin" | "round_robin" | "specific_employee";
+        employeeId?: string | null;
+      };
     }) => apiPatch<MetaForm>(`/api/meta/forms/${id}`, body),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ["meta"] });

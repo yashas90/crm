@@ -3,7 +3,7 @@
 import { PageHeader, PagePanel } from "@/components/layout/page-header";
 import { Badge } from "@/components/ui/badge";
 import { useSession } from "@/hooks/use-session";
-import { apiDelete, apiGet, apiPatch, apiPost } from "@/lib/apiClient";
+import { apiDelete, apiGet, apiPatch, apiPost, apiPut } from "@/lib/apiClient";
 import { getErrorMessage } from "@/lib/errors";
 import { toast } from "@/lib/toast";
 import { Button } from "@propninja/ui/button";
@@ -12,7 +12,7 @@ import { Input } from "@propninja/ui/input";
 import { Label } from "@propninja/ui/label";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Pencil, Plus, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 type Rule = {
   id: string;
@@ -25,6 +25,9 @@ type Rule = {
 };
 
 type AgentUser = { id: string; name: string; role: string };
+type AssignmentMode = "admin" | "round_robin" | "specific_employee";
+type AssignmentPolicy = { mode: AssignmentMode; employeeId: string | null };
+type WorkloadRow = { userId: string; name: string; role: string; openLeads: number };
 
 const BLANK: Omit<Rule, "id"> = {
   name: "",
@@ -39,6 +42,17 @@ export default function AssignmentRulesPage() {
   const { isAdmin, session } = useSession();
   const qc = useQueryClient();
   const [editing, setEditing] = useState<(Partial<Rule> & { id?: string }) | null>(null);
+  const [mode, setMode] = useState<AssignmentMode>("admin");
+  const [employeeId, setEmployeeId] = useState("");
+
+  const policy = useQuery({
+    queryKey: ["assignment-policy"],
+    queryFn: () => apiGet<AssignmentPolicy>("/api/assignment-rules/policy"),
+  });
+  const workload = useQuery({
+    queryKey: ["assignment-workload"],
+    queryFn: () => apiGet<WorkloadRow[]>("/api/assignment-rules/workload"),
+  });
 
   const rules = useQuery({
     queryKey: ["assignment-rules"],
@@ -64,6 +78,16 @@ export default function AssignmentRulesPage() {
     onError: (err) => toast.error(getErrorMessage(err, "Failed to save rule")),
   });
 
+  const savePolicy = useMutation({
+    mutationFn: (next: AssignmentPolicy) =>
+      apiPut<AssignmentPolicy>("/api/assignment-rules/policy", next),
+    onSuccess: (saved) => {
+      qc.setQueryData(["assignment-policy"], saved);
+      toast.success("Assignment mode saved. It applies to new enquiries immediately.");
+    },
+    onError: (err) => toast.error(getErrorMessage(err, "Failed to save assignment mode")),
+  });
+
   const del = useMutation({
     mutationFn: (id: string) => apiDelete(`/api/assignment-rules/${id}`),
     onSuccess: () => {
@@ -72,6 +96,12 @@ export default function AssignmentRulesPage() {
     },
     onError: (err) => toast.error(getErrorMessage(err, "Failed to delete rule")),
   });
+
+  useEffect(() => {
+    if (!policy.data) return;
+    setMode(policy.data.mode);
+    setEmployeeId(policy.data.employeeId ?? "");
+  }, [policy.data]);
 
   if (!isAdmin && session?.role !== "manager") {
     return <p className="text-muted-foreground">Access denied.</p>;
@@ -93,15 +123,114 @@ export default function AssignmentRulesPage() {
     <div className="space-y-6">
       <PageHeader
         title="Assignment Rules"
-        description="Auto-assign new leads by source, city, or zone."
+        description="New unowned inbound enquiries go to PropNinja Admin. Switch the mode here to use round robin or one sales executive. The change applies immediately."
         actions={
-          <Button onClick={() => setEditing({ ...BLANK })}>
-            <Plus className="mr-2 h-4 w-4" /> New rule
-          </Button>
+          isAdmin ? (
+            <Button onClick={() => setEditing({ ...BLANK })}>
+              <Plus className="mr-2 h-4 w-4" /> New rule
+            </Button>
+          ) : null
         }
       />
 
-      {editing && (
+      <PagePanel title="Assignment mode">
+        <div className="space-y-4">
+          <p className="text-sm text-muted-foreground">
+            Admin Assignment is the default. Round robin uses the active rules below and can be
+            turned on here without a deployment. A Meta form uses this mode unless that form has its
+            own setting.
+          </p>
+          <div className="grid gap-3 md:grid-cols-3">
+            {(
+              [
+                ["admin", "Admin Assignment"],
+                ["round_robin", "Round Robin"],
+                ["specific_employee", "Specific Employee"],
+              ] as const
+            ).map(([value, label]) => (
+              <label
+                key={value}
+                className="flex cursor-pointer items-center gap-2 rounded-md border px-3 py-2 text-sm has-[:checked]:border-primary"
+              >
+                <input
+                  type="radio"
+                  name="assignment-mode"
+                  checked={mode === value}
+                  disabled={!isAdmin}
+                  onChange={() => setMode(value)}
+                />
+                {label}
+              </label>
+            ))}
+          </div>
+          {mode === "specific_employee" ? (
+            <div className="space-y-1">
+              <Label>Sales executive</Label>
+              <select
+                className="flex h-10 w-full max-w-md rounded-md border border-input bg-background px-3 py-2 text-sm"
+                value={employeeId}
+                disabled={!isAdmin}
+                onChange={(event) => setEmployeeId(event.target.value)}
+              >
+                <option value="">Select an employee</option>
+                {agentList.map((agent) => (
+                  <option key={agent.id} value={agent.id}>
+                    {agent.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ) : null}
+          {isAdmin ? (
+            <Button
+              onClick={() =>
+                savePolicy.mutate({
+                  mode,
+                  employeeId: mode === "specific_employee" ? employeeId || null : null,
+                })
+              }
+              disabled={
+                savePolicy.isPending || (mode === "specific_employee" && employeeId.length === 0)
+              }
+            >
+              {savePolicy.isPending ? "Saving…" : "Save assignment mode"}
+            </Button>
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              Only an admin can change assignment settings.
+            </p>
+          )}
+        </div>
+      </PagePanel>
+
+      <PagePanel title="Employee workload">
+        <div className="space-y-2">
+          {workload.isLoading ? (
+            <p className="text-sm text-muted-foreground">Loading workload…</p>
+          ) : (workload.data ?? []).length === 0 ? (
+            <p className="text-sm text-muted-foreground">No active employees.</p>
+          ) : (
+            <ul className="divide-y rounded-md border">
+              {(workload.data ?? []).map((row) => (
+                <li
+                  key={row.userId}
+                  className="flex items-center justify-between px-3 py-2 text-sm"
+                >
+                  <span>
+                    {row.name}{" "}
+                    <span className="text-xs capitalize text-muted-foreground">({row.role})</span>
+                  </span>
+                  <span className="tabular-nums text-muted-foreground">
+                    {row.openLeads} open lead{row.openLeads === 1 ? "" : "s"}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </PagePanel>
+
+      {isAdmin && editing && (
         <PagePanel title={editing.id ? "Edit Rule" : "New Rule"}>
           <Card className="border-primary">
             <CardHeader>
@@ -248,20 +377,22 @@ export default function AssignmentRulesPage() {
                         {rule.strategy.replace(/_/g, " ")}
                       </Badge>
                     </div>
-                    <div className="flex gap-1">
-                      <Button size="icon" variant="ghost" onClick={() => setEditing({ ...rule })}>
-                        <Pencil className="h-4 w-4" />
-                      </Button>
-                      <Button
-                        size="icon"
-                        variant="ghost"
-                        className="text-destructive"
-                        onClick={() => del.mutate(rule.id)}
-                        disabled={del.isPending}
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
-                    </div>
+                    {isAdmin ? (
+                      <div className="flex gap-1">
+                        <Button size="icon" variant="ghost" onClick={() => setEditing({ ...rule })}>
+                          <Pencil className="h-4 w-4" />
+                        </Button>
+                        <Button
+                          size="icon"
+                          variant="ghost"
+                          className="text-destructive"
+                          onClick={() => del.mutate(rule.id)}
+                          disabled={del.isPending}
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                      </div>
+                    ) : null}
                   </div>
                   <CardDescription className="text-xs">
                     Priority {rule.priority} · Assignees:{" "}

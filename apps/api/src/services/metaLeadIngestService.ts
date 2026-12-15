@@ -50,8 +50,8 @@ import {
   sanitizeDiagnosticMessage,
 } from "../lib/postgresErrorMeta.js";
 import { adLeadService } from "./adLeadService.js";
+import { materializeInboundAssignee } from "./inboundLeadAssignment.js";
 import { enqueueConversionForLeadStatusChange } from "./metaConversionService.js";
-import { pickMetaFormAssignee } from "./metaFormAssignment.js";
 import { ingestApprovedMetaEnquiry } from "./metaInboundConversion.js";
 import { getPageAccessToken } from "./metaTokenService.js";
 import { taskService } from "./taskService.js";
@@ -381,31 +381,29 @@ export async function processLeadgenWebhook(
     let assigneeId = lead.assignedTo;
     if (!assigneeId) {
       try {
-        const { allocateAssigneeInTransaction } = await import("../lib/allocateAssignee.js");
         const { applyEpisodeChange, lockLead, lockUnresolvedException, readAuthoritativeClock } =
           await import("./followUpExceptionService.js");
         assigneeId = await db.transaction(async (tx) => {
           const locked = await lockLead(tx, lead.id);
           if (!locked || locked.assignedTo) return locked?.assignedTo ?? null;
-          const formAssigneeId = await pickMetaFormAssignee(orgId, change.form_id);
-          const next =
-            formAssigneeId ??
-            (await allocateAssigneeInTransaction(tx, {
-              leadSource: lead.leadSource,
-              city: lead.city,
-              zone: lead.zone,
-            }));
-          if (!next) return null;
+          const resolved = await materializeInboundAssignee(tx, {
+            ownership: { kind: "new_enquiry" },
+            formId: change.form_id,
+            leadSource: lead.leadSource,
+            city: lead.city,
+            zone: lead.zone,
+          });
+          if (!resolved.assignedTo || resolved.keepExisting) return locked.assignedTo;
           await lockUnresolvedException(tx, lead.id);
           const at = await readAuthoritativeClock(tx);
           await applyEpisodeChange(tx, locked, {
-            nextAssignedTo: next,
+            nextAssignedTo: resolved.assignedTo,
             mode: "explicit_assign",
             actor: "system",
             userId: null,
             at,
           });
-          return next;
+          return resolved.assignedTo;
         });
       } catch (error) {
         logger.error("Meta lead auto-assign failed", {

@@ -1,6 +1,5 @@
-import { adLeads, auditLogs, facebookForms, leadActivities, leads } from "@propninja/db";
+import { adLeads, auditLogs, leadActivities, leads } from "@propninja/db";
 import { and, eq, sql } from "drizzle-orm";
-import { allocateAssigneeInTransaction } from "../lib/allocateAssignee.js";
 import { SINGLE_TENANT_ORG_ID } from "../lib/constants.js";
 import { sqlRows } from "../lib/contactPool/sql.js";
 import type { Database } from "../lib/db.js";
@@ -10,6 +9,7 @@ import { normalizeStoredPhone, phoneLast10Digits } from "../lib/leadPhone.js";
 import { type MetaInboundDecision, classifyMetaInboundEnquiry } from "../lib/metaInboundEnquiry.js";
 import type { NormalizedAdLead } from "./adLeadService.js";
 import { applyEpisodeChange } from "./followUpExceptionService.js";
+import { materializeInboundAssignee } from "./inboundLeadAssignment.js";
 
 type Tx = Parameters<Parameters<Database["transaction"]>[0]>[0];
 type LeadRow = typeof leads.$inferSelect;
@@ -184,7 +184,18 @@ export async function ingestApprovedMetaEnquiry(
     const assigneeId =
       decision.kind === "convert_allocated"
         ? decision.agentId
-        : await chooseRoundRobinAssignee(tx, input, created);
+        : (
+            await materializeInboundAssignee(tx, {
+              ownership:
+                decision.kind === "convert_unallocated"
+                  ? { kind: "unallocated_data_centre" }
+                  : { kind: "new_enquiry" },
+              formId: input.formId,
+              leadSource: created.leadSource,
+              city: created.city,
+              zone: created.zone,
+            })
+          ).assignedTo;
     const assigned = assigneeId
       ? await applyEpisodeChange(
           tx,
@@ -359,43 +370,6 @@ async function nextLeadCode(tx: Tx, offset: number) {
     `),
   );
   return formatLeadCode(Number(rows[0]?.max_seq ?? 0) + 1 + offset);
-}
-
-async function chooseRoundRobinAssignee(tx: Tx, input: NormalizedAdLead, lead: LeadRow) {
-  const formAssignee = await pickFormAssignee(tx, input.formId);
-  if (formAssignee) return formAssignee;
-  return allocateAssigneeInTransaction(tx, {
-    leadSource: lead.leadSource,
-    city: lead.city,
-    zone: lead.zone,
-  });
-}
-
-async function pickFormAssignee(tx: Tx, metaFormId: string | undefined) {
-  const formId = metaFormId?.trim();
-  if (!formId) return null;
-  const [form] = await tx
-    .select({
-      id: facebookForms.id,
-      assigneeIds: facebookForms.assigneeIds,
-      assignmentStrategy: facebookForms.assignmentStrategy,
-      lastAssignedIndex: facebookForms.lastAssignedIndex,
-    })
-    .from(facebookForms)
-    .where(and(eq(facebookForms.orgId, SINGLE_TENANT_ORG_ID), eq(facebookForms.formId, formId)))
-    .limit(1);
-  const assignees = (form?.assigneeIds ?? []).filter(Boolean);
-  if (!form || assignees.length === 0) return null;
-  if (form.assignmentStrategy === "first" || assignees.length === 1) {
-    return assignees[0] ?? null;
-  }
-  await tx.execute(sql`select id from facebook_forms where id = ${form.id} for update`);
-  const index = ((form.lastAssignedIndex ?? -1) + 1) % assignees.length;
-  await tx
-    .update(facebookForms)
-    .set({ lastAssignedIndex: index, updatedAt: new Date() })
-    .where(eq(facebookForms.id, form.id));
-  return assignees[index] ?? null;
 }
 
 async function recordEnquiry(tx: Tx, input: NormalizedAdLead, leadId: string, decision: string) {

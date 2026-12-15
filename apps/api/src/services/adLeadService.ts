@@ -6,6 +6,7 @@ import { db } from "../lib/db.js";
 import { withAllocatedLeadCode } from "../lib/leadCode.js";
 import { canonicalizeLeadSource } from "../lib/leadSourceAliases.js";
 import { logger } from "../lib/logger.js";
+import { materializeInboundAssignee } from "./inboundLeadAssignment.js";
 import { recordReEnquiryActivity } from "./leadReEnquiry.js";
 
 export interface NormalizedAdLead {
@@ -298,6 +299,36 @@ async function resolveExistingAdLead(input: NormalizedAdLead): Promise<LeadRow |
   return legacy;
 }
 
+async function assignFreshAdLead(lead: LeadRow, input: NormalizedAdLead): Promise<LeadRow> {
+  try {
+    const { applyEpisodeChange } = await import("./followUpExceptionService.js");
+    return await db.transaction(async (tx) => {
+      const resolved = await materializeInboundAssignee(tx, {
+        ownership: { kind: "new_enquiry" },
+        formId: input.formId,
+        leadSource: lead.leadSource,
+        city: lead.city,
+        zone: lead.zone,
+      });
+      if (!resolved.assignedTo) return lead;
+      const row = await applyEpisodeChange(tx, lead, {
+        nextAssignedTo: resolved.assignedTo,
+        mode: "explicit_assign",
+        actor: "system",
+        userId: null,
+        at: new Date(),
+      });
+      return row ?? lead;
+    });
+  } catch (error) {
+    logger.error("Inbound lead assignment failed", {
+      leadId: lead.id,
+      message: error instanceof Error ? error.message : String(error),
+    });
+    return lead;
+  }
+}
+
 export const adLeadService = {
   async ingestAdLead(
     input: NormalizedAdLead,
@@ -414,6 +445,7 @@ export const adLeadService = {
 
           return created!;
         });
+        leadRow = await assignFreshAdLead(leadRow, input);
       }
     }
 

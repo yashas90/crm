@@ -11,6 +11,10 @@ import {
   createFollowUpException,
   lockLead,
 } from "./followUpExceptionService.js";
+import {
+  readStoredAssignmentPolicy,
+  writeGlobalAssignmentPolicy,
+} from "./inboundLeadAssignment.js";
 import { LeadDuplicatePhoneError, leadService } from "./leadService.js";
 import { siteVisitService } from "./siteVisitService.js";
 import { createUserService } from "./userService.js";
@@ -64,6 +68,14 @@ describe.skipIf(!isolated)("phase 3b concurrency A-Z", () => {
 
   function phone() {
     return `9${Date.now().toString().slice(-9)}${Math.floor(Math.random() * 10)}`;
+  }
+
+  async function withRoundRobinAssignment() {
+    const previous = await readStoredAssignmentPolicy(db);
+    await writeGlobalAssignmentPolicy(db, { mode: "round_robin", employeeId: null });
+    return async () => {
+      await writeGlobalAssignmentPolicy(db, previous);
+    };
   }
 
   async function seed(assignedTo: string, status = "new") {
@@ -780,124 +792,134 @@ describe.skipIf(!isolated)("phase 3b concurrency A-Z", () => {
   });
 
   it("S does not consume the round-robin cursor when creation rolls back", async () => {
-    const { adminId, agentA, agentB } = await users();
-    const [lowest] = await sql<{ priority: number }[]>`
+    const restoreMode = await withRoundRobinAssignment();
+    try {
+      const { adminId, agentA, agentB } = await users();
+      const [lowest] = await sql<{ priority: number }[]>`
       select coalesce(min(priority), 0) as priority from lead_assignment_rules
     `;
-    const [rule] = await db
-      .insert(leadAssignmentRules)
-      .values({
-        orgId: SINGLE_TENANT_ORG_ID,
-        name: "phase3b-cursor",
-        priority: lowest!.priority - 1,
-        strategy: "round_robin",
-        assigneeIds: [agentA, agentB],
-        conditions: { sources: ["phase3b-cursor"] },
-        isActive: true,
-        createdBy: adminId,
-      })
-      .returning();
-    const before = await sql<{ last_assigned_index: number }[]>`
+      const [rule] = await db
+        .insert(leadAssignmentRules)
+        .values({
+          orgId: SINGLE_TENANT_ORG_ID,
+          name: "phase3b-cursor",
+          priority: lowest!.priority - 1,
+          strategy: "round_robin",
+          assigneeIds: [agentA, agentB],
+          conditions: { sources: ["phase3b-cursor"] },
+          isActive: true,
+          createdBy: adminId,
+        })
+        .returning();
+      const before = await sql<{ last_assigned_index: number }[]>`
       select last_assigned_index from assignment_rule_state where rule_id = ${rule!.id}
     `;
-    const shared = phone();
-    const existing = await leadService.createLead(
-      { firstName: "Existing", phone: shared, leadStatus: "new" },
-      { assignedTo: adminId, actingUserId: adminId },
-    );
-    createdLeadIds.push(existing.id);
-    await expect(
-      leadService.createLead(
-        {
-          firstName: "Cursor",
-          phone: phone(),
-          leadSource: "phase3b-cursor",
-          leadStatus: "qualified",
-          exceptionReason: "Rollback",
-        },
-        { allocate: true, actingUserId: crypto.randomUUID() },
-      ),
-    ).rejects.toMatchObject({ code: "EXCEPTION_ASSIGNMENT_EPISODE_INVALID" });
-    await expect(
-      leadService.createLead(
-        { firstName: "Dup", phone: shared, leadSource: "phase3b-cursor", leadStatus: "new" },
+      const shared = phone();
+      const existing = await leadService.createLead(
+        { firstName: "Existing", phone: shared, leadStatus: "new" },
+        { assignedTo: adminId, actingUserId: adminId },
+      );
+      createdLeadIds.push(existing.id);
+      await expect(
+        leadService.createLead(
+          {
+            firstName: "Cursor",
+            phone: phone(),
+            leadSource: "phase3b-cursor",
+            leadStatus: "qualified",
+            exceptionReason: "Rollback",
+          },
+          { allocate: true, actingUserId: crypto.randomUUID() },
+        ),
+      ).rejects.toMatchObject({ code: "EXCEPTION_ASSIGNMENT_EPISODE_INVALID" });
+      await expect(
+        leadService.createLead(
+          { firstName: "Dup", phone: shared, leadSource: "phase3b-cursor", leadStatus: "new" },
+          { allocate: true, actingUserId: adminId },
+        ),
+      ).rejects.toBeInstanceOf(LeadDuplicatePhoneError);
+      const after = await sql<{ last_assigned_index: number }[]>`
+      select last_assigned_index from assignment_rule_state where rule_id = ${rule!.id}
+    `;
+      expect(after[0]?.last_assigned_index ?? null).toBe(before[0]?.last_assigned_index ?? null);
+      const created = await leadService.createLead(
+        { firstName: "Ok", phone: phone(), leadSource: "phase3b-cursor", leadStatus: "new" },
         { allocate: true, actingUserId: adminId },
-      ),
-    ).rejects.toBeInstanceOf(LeadDuplicatePhoneError);
-    const after = await sql<{ last_assigned_index: number }[]>`
+      );
+      createdLeadIds.push(created.id);
+      const advanced = await sql<{ last_assigned_index: number }[]>`
       select last_assigned_index from assignment_rule_state where rule_id = ${rule!.id}
     `;
-    expect(after[0]?.last_assigned_index ?? null).toBe(before[0]?.last_assigned_index ?? null);
-    const created = await leadService.createLead(
-      { firstName: "Ok", phone: phone(), leadSource: "phase3b-cursor", leadStatus: "new" },
-      { allocate: true, actingUserId: adminId },
-    );
-    createdLeadIds.push(created.id);
-    const advanced = await sql<{ last_assigned_index: number }[]>`
-      select last_assigned_index from assignment_rule_state where rule_id = ${rule!.id}
-    `;
-    expect(advanced[0]?.last_assigned_index).toBe(0);
-    await db.delete(assignmentRuleState).where(eq(assignmentRuleState.ruleId, rule!.id));
-    await db.delete(leadAssignmentRules).where(eq(leadAssignmentRules.id, rule!.id));
+      expect(advanced[0]?.last_assigned_index).toBe(0);
+      await db.delete(assignmentRuleState).where(eq(assignmentRuleState.ruleId, rule!.id));
+      await db.delete(leadAssignmentRules).where(eq(leadAssignmentRules.id, rule!.id));
+    } finally {
+      await restoreMode();
+    }
   });
 
   it("concurrent round-robin allocations keep every cursor update", async () => {
-    const { adminId, agentA, agentB } = await users();
-    const [lowest] = await sql<{ priority: number }[]>`
+    const restoreMode = await withRoundRobinAssignment();
+    try {
+      const { adminId, agentA, agentB } = await users();
+      const [lowest] = await sql<{ priority: number }[]>`
       select coalesce(min(priority), 0) as priority from lead_assignment_rules
     `;
-    const [rule] = await db
-      .insert(leadAssignmentRules)
-      .values({
-        orgId: SINGLE_TENANT_ORG_ID,
-        name: "phase3b-concurrent-cursor",
-        priority: (lowest?.priority ?? 0) - 1,
-        strategy: "round_robin",
-        assigneeIds: [agentA, agentB],
-        conditions: { sources: ["phase3b-concurrent"] },
-        isActive: true,
-        createdBy: adminId,
-      })
-      .returning();
-    try {
-      const [first, second] = await Promise.all([
-        leadService.createLead(
-          {
-            firstName: "Alloc",
-            lastName: "One",
-            phone: phone(),
-            leadSource: "phase3b-concurrent",
-            leadStatus: "new",
-          },
-          { allocate: true, actingUserId: adminId },
-        ),
-        leadService.createLead(
-          {
-            firstName: "Alloc",
-            lastName: "Two",
-            phone: phone(),
-            leadSource: "phase3b-concurrent",
-            leadStatus: "new",
-          },
-          { allocate: true, actingUserId: adminId },
-        ),
-      ]);
-      createdLeadIds.push(first.id, second.id);
-      expect(new Set([first.assignedTo, second.assignedTo])).toEqual(new Set([agentA, agentB]));
-      const [state] = await sql<{ last_assigned_index: number }[]>`
+      const [rule] = await db
+        .insert(leadAssignmentRules)
+        .values({
+          orgId: SINGLE_TENANT_ORG_ID,
+          name: "phase3b-concurrent-cursor",
+          priority: (lowest?.priority ?? 0) - 1,
+          strategy: "round_robin",
+          assigneeIds: [agentA, agentB],
+          conditions: { sources: ["phase3b-concurrent"] },
+          isActive: true,
+          createdBy: adminId,
+        })
+        .returning();
+      try {
+        const [first, second] = await Promise.all([
+          leadService.createLead(
+            {
+              firstName: "Alloc",
+              lastName: "One",
+              phone: phone(),
+              leadSource: "phase3b-concurrent",
+              leadStatus: "new",
+            },
+            { allocate: true, actingUserId: adminId },
+          ),
+          leadService.createLead(
+            {
+              firstName: "Alloc",
+              lastName: "Two",
+              phone: phone(),
+              leadSource: "phase3b-concurrent",
+              leadStatus: "new",
+            },
+            { allocate: true, actingUserId: adminId },
+          ),
+        ]);
+        createdLeadIds.push(first.id, second.id);
+        expect(new Set([first.assignedTo, second.assignedTo])).toEqual(new Set([agentA, agentB]));
+        const [state] = await sql<{ last_assigned_index: number }[]>`
         select last_assigned_index from assignment_rule_state where rule_id = ${rule!.id}
       `;
-      expect(state?.last_assigned_index).toBe(1);
-      const [stored] = await sql<{ leads: number; exceptions: number }[]>`
+        expect(state?.last_assigned_index).toBe(1);
+        const [stored] = await sql<{ leads: number; exceptions: number }[]>`
         select
           (select count(*)::int from leads where id in (${first.id}, ${second.id})) as leads,
           (select count(*)::int from lead_follow_up_exceptions where lead_id in (${first.id}, ${second.id})) as exceptions
       `;
-      expect(stored?.leads).toBe(2);
-      expect(stored?.exceptions).toBe(0);
+        expect(stored?.leads).toBe(2);
+        expect(stored?.exceptions).toBe(0);
+      } finally {
+        await db.delete(assignmentRuleState).where(eq(assignmentRuleState.ruleId, rule!.id));
+        await db.delete(leadAssignmentRules).where(eq(leadAssignmentRules.id, rule!.id));
+      }
     } finally {
-      await db.delete(assignmentRuleState).where(eq(assignmentRuleState.ruleId, rule!.id));
-      await db.delete(leadAssignmentRules).where(eq(leadAssignmentRules.id, rule!.id));
+      await restoreMode();
     }
   });
 

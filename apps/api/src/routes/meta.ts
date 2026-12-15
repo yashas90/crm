@@ -25,6 +25,7 @@ import { z } from "zod";
 import { SINGLE_TENANT_ORG_ID } from "../lib/constants.js";
 import { db } from "../lib/db.js";
 import { env } from "../lib/env.js";
+import { canChangeAssignmentSettings } from "../lib/leadAssignmentPolicy.js";
 import { maskEmail, maskPhone, redactManagerCustomerView } from "../lib/leadMasking.js";
 import { logger } from "../lib/logger.js";
 import { getMetaWebhookHealth } from "../lib/metaHealthService.js";
@@ -34,6 +35,7 @@ import { jsonError, jsonOk } from "../lib/response.js";
 import { validate } from "../lib/validate.js";
 import type { AuthUser } from "../middleware/auth.js";
 import { writeRateLimit } from "../middleware/rateLimit.js";
+import { assertEligibleEmployees } from "../services/inboundLeadAssignment.js";
 import {
   enqueueConversionForLeadStatusChange,
   sendPendingConversionEvents,
@@ -682,24 +684,100 @@ const formPatchSchema = z.object({
   projectId: z.string().uuid().nullable().optional(),
   assigneeIds: z.array(z.string().uuid()).optional(),
   assignmentStrategy: z.enum(["round_robin", "first"]).optional(),
+  assignmentPolicy: z
+    .object({
+      configured: z.boolean(),
+      mode: z.enum(["admin", "round_robin", "specific_employee"]).optional(),
+      employeeId: z.string().uuid().nullable().optional(),
+    })
+    .optional(),
 });
 
 metaRoutes.patch("/forms/:id", writeRateLimit, validate("json", formPatchSchema), async (c) => {
   const denied = requireManage(c);
   if (denied) return denied;
 
+  const authUser = c.get("authUser") as AuthUser;
   const id = c.req.param("id");
   const body = c.req.valid("json");
+  const touchesAssignment =
+    body.assignmentPolicy !== undefined ||
+    body.assigneeIds !== undefined ||
+    body.assignmentStrategy !== undefined;
+  if (touchesAssignment && !canChangeAssignmentSettings(authUser.role)) {
+    return jsonError(c, "FORBIDDEN", "Only an admin can change assignment settings", 403);
+  }
+
+  const [current] = await db
+    .select({ metadata: facebookForms.metadata })
+    .from(facebookForms)
+    .where(and(eq(facebookForms.id, id), eq(facebookForms.orgId, SINGLE_TENANT_ORG_ID)))
+    .limit(1);
+  if (!current) return jsonError(c, "NOT_FOUND", "Form not found", 404);
+
+  const metadata = { ...(current.metadata ?? {}) };
+  let assigneeIds = body.assigneeIds;
+  let assignmentStrategy = body.assignmentStrategy;
+  if (body.assignmentPolicy) {
+    if (!body.assignmentPolicy.configured) {
+      metadata.assignmentPolicy = { configured: false };
+      assigneeIds = [];
+      assignmentStrategy = "round_robin";
+    } else {
+      const mode = body.assignmentPolicy.mode;
+      if (!mode) return jsonError(c, "VALIDATION_ERROR", "Choose an assignment mode", 400);
+      if (mode === "specific_employee") {
+        const employeeId = body.assignmentPolicy.employeeId ?? assigneeIds?.[0] ?? null;
+        if (!employeeId) return jsonError(c, "VALIDATION_ERROR", "Select one sales executive", 400);
+        const invalid = await assertEligibleEmployees(db, [employeeId]);
+        if (invalid) return jsonError(c, "VALIDATION_ERROR", invalid, 400);
+        metadata.assignmentPolicy = { configured: true, mode, employeeId };
+        assigneeIds = [employeeId];
+        assignmentStrategy = "first";
+      } else if (mode === "round_robin") {
+        const ids = assigneeIds ?? [];
+        if (ids.length === 0) {
+          return jsonError(c, "VALIDATION_ERROR", "Select at least one sales executive", 400);
+        }
+        const invalid = await assertEligibleEmployees(db, ids);
+        if (invalid) return jsonError(c, "VALIDATION_ERROR", invalid, 400);
+        metadata.assignmentPolicy = { configured: true, mode, employeeId: null };
+        assignmentStrategy = "round_robin";
+      } else {
+        metadata.assignmentPolicy = { configured: true, mode: "admin", employeeId: null };
+        assigneeIds = [];
+        assignmentStrategy = "round_robin";
+      }
+    }
+  } else if (assigneeIds) {
+    if (assigneeIds.length === 0) {
+      metadata.assignmentPolicy = { configured: false };
+    } else {
+      const invalid = await assertEligibleEmployees(db, assigneeIds);
+      if (invalid) return jsonError(c, "VALIDATION_ERROR", invalid, 400);
+      if (assignmentStrategy === "first" || assigneeIds.length === 1) {
+        metadata.assignmentPolicy = {
+          configured: true,
+          mode: "specific_employee",
+          employeeId: assigneeIds[0],
+        };
+        assignmentStrategy = "first";
+      } else {
+        metadata.assignmentPolicy = { configured: true, mode: "round_robin", employeeId: null };
+        assignmentStrategy = "round_robin";
+      }
+    }
+  }
+
   const [row] = await db
     .update(facebookForms)
     .set({
       ...(body.isActive !== undefined ? { isActive: body.isActive } : {}),
       ...(body.isSelected !== undefined ? { isSelected: body.isSelected } : {}),
       ...(body.projectId !== undefined ? { projectId: body.projectId } : {}),
-      ...(body.assigneeIds !== undefined ? { assigneeIds: body.assigneeIds } : {}),
-      ...(body.assignmentStrategy !== undefined
-        ? { assignmentStrategy: body.assignmentStrategy }
-        : {}),
+      ...(assigneeIds !== undefined ? { assigneeIds } : {}),
+      ...(assignmentStrategy !== undefined ? { assignmentStrategy } : {}),
+      ...(body.assignmentPolicy !== undefined || assigneeIds !== undefined ? { metadata } : {}),
       updatedAt: new Date(),
     })
     .where(and(eq(facebookForms.id, id), eq(facebookForms.orgId, SINGLE_TENANT_ORG_ID)))
@@ -713,6 +791,7 @@ metaRoutes.patch("/forms/:id", writeRateLimit, validate("json", formPatchSchema)
       pageId: facebookForms.pageId,
       assigneeIds: facebookForms.assigneeIds,
       assignmentStrategy: facebookForms.assignmentStrategy,
+      metadata: facebookForms.metadata,
     });
 
   if (!row) return jsonError(c, "NOT_FOUND", "Form not found", 404);

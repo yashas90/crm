@@ -32,7 +32,6 @@ import {
   newLeadFreshnessCutoff,
   pendingLeadWhere,
 } from "../lib/ageOutNewLeads.js";
-import { allocateAssigneeInTransaction } from "../lib/allocateAssignee.js";
 import { applyAdvancedLeadFilters, assignedToFilterIds } from "../lib/applyAdvancedLeadFilters.js";
 import {
   buildApplyNewStatusFields,
@@ -42,6 +41,7 @@ import { decideAssignmentEpisode } from "../lib/assignmentEpisode.js";
 import { SINGLE_TENANT_ORG_ID } from "../lib/constants.js";
 import { toCsv } from "../lib/csv.js";
 import { db } from "../lib/db.js";
+import { openEmployeeEscalationIfEligible } from "../lib/employeeEscalationGate.js";
 import { AppError, notFound } from "../lib/errors.js";
 import { coldCutoffDate, daysOverdue, daysSinceContact } from "../lib/followUp.js";
 import { inferFollowupType } from "../lib/followupType.js";
@@ -82,10 +82,11 @@ import {
   lockUnresolvedException,
   readAuthoritativeClock,
 } from "./followUpExceptionService.js";
+import { materializeInboundAssignee } from "./inboundLeadAssignment.js";
 import { recordLeadAssignment } from "./leadAssignmentService.js";
 import { recordReEnquiryActivity } from "./leadReEnquiry.js";
 import { recalculateLeadScore } from "./leadScoringService.js";
-import { openAssignmentEscalation, resolveAssignmentEpisode } from "./personalSimCallingService.js";
+import { resolveAssignmentEpisode } from "./personalSimCallingService.js";
 import { SLA_DEFAULT_INACTIVE_DAYS, lastEngagementAtSql, slaInactiveSql } from "./slaService.js";
 
 type LeadStatus =
@@ -978,10 +979,12 @@ export const leadService = {
 
         let assignedTo = options?.assignedTo ?? null;
         if (!assignedTo && options?.allocate) {
-          assignedTo = await allocateAssigneeInTransaction(tx, {
+          const resolved = await materializeInboundAssignee(tx, {
+            ownership: { kind: "new_enquiry" },
             leadSource: canonicalizeLeadSource(leadSource),
             city: city ?? null,
           });
+          assignedTo = resolved.assignedTo;
         }
         const episode = decideAssignmentEpisode({
           assignedTo: null,
@@ -1034,7 +1037,7 @@ export const leadService = {
           });
         }
         if (created?.assignedTo && created.assignmentEpisodeId) {
-          await openAssignmentEscalation(
+          await openEmployeeEscalationIfEligible(
             tx,
             {
               id: created.id,
@@ -1645,7 +1648,7 @@ export const leadService = {
         .returning();
 
       if (row && episode.episodeReplaced) {
-        await openAssignmentEscalation(
+        await openEmployeeEscalationIfEligible(
           tx,
           {
             id: row.id,

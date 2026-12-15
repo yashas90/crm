@@ -4,9 +4,16 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { allocateAssigneeInTransaction } from "../lib/allocateAssignee.js";
 import { SINGLE_TENANT_ORG_ID } from "../lib/constants.js";
+import { canChangeAssignmentSettings } from "../lib/leadAssignmentPolicy.js";
 import { validate } from "../lib/validate.js";
 import type { AuthUser } from "../middleware/auth.js";
 import { writeRateLimit } from "../middleware/rateLimit.js";
+import {
+  assertEligibleEmployees,
+  listEmployeeWorkload,
+  readStoredAssignmentPolicy,
+  writeGlobalAssignmentPolicy,
+} from "../services/inboundLeadAssignment.js";
 
 export const assignmentRulesRoutes = new Hono();
 
@@ -34,13 +41,75 @@ assignmentRulesRoutes.get("/", async (c) => {
   return c.json({ ok: true, data: rules });
 });
 
-assignmentRulesRoutes.post("/", writeRateLimit, validate("json", ruleSchema), async (c) => {
+assignmentRulesRoutes.get("/policy", async (c) => {
+  const db = c.get("db");
+  const policy = await readStoredAssignmentPolicy(db);
+  return c.json({ ok: true, data: policy });
+});
+
+assignmentRulesRoutes.get("/workload", async (c) => {
   const authUser = c.get("authUser") as AuthUser;
   if (authUser.role === "agent") {
+    return c.json({ ok: false, error: { code: "FORBIDDEN", message: "Access denied" } }, 403);
+  }
+  const db = c.get("db");
+  const rows = await listEmployeeWorkload(db);
+  return c.json({ ok: true, data: rows });
+});
+
+const policySchema = z.object({
+  mode: z.enum(["admin", "round_robin", "specific_employee"]),
+  employeeId: z.string().uuid().nullable().optional(),
+});
+
+assignmentRulesRoutes.put(
+  "/policy",
+  async (c, next) => {
+    const authUser = c.get("authUser") as AuthUser;
+    if (!canChangeAssignmentSettings(authUser?.role)) {
+      return c.json(
+        {
+          ok: false,
+          error: { code: "FORBIDDEN", message: "Only an admin can change assignment settings" },
+        },
+        403,
+      );
+    }
+    await next();
+  },
+  writeRateLimit,
+  validate("json", policySchema),
+  async (c) => {
+    const db = c.get("db");
+    const body = c.req.valid("json");
+    const employeeId = body.mode === "specific_employee" ? (body.employeeId ?? null) : null;
+    if (body.mode === "specific_employee") {
+      if (!employeeId) {
+        return c.json(
+          {
+            ok: false,
+            error: { code: "VALIDATION_ERROR", message: "Select one sales executive" },
+          },
+          400,
+        );
+      }
+      const invalid = await assertEligibleEmployees(db, [employeeId]);
+      if (invalid) {
+        return c.json({ ok: false, error: { code: "VALIDATION_ERROR", message: invalid } }, 400);
+      }
+    }
+    const policy = await writeGlobalAssignmentPolicy(db, { mode: body.mode, employeeId });
+    return c.json({ ok: true, data: policy });
+  },
+);
+
+assignmentRulesRoutes.post("/", writeRateLimit, validate("json", ruleSchema), async (c) => {
+  const authUser = c.get("authUser") as AuthUser;
+  if (authUser.role !== "admin") {
     return c.json(
       {
         ok: false,
-        error: { code: "FORBIDDEN", message: "Only admins and managers can create rules" },
+        error: { code: "FORBIDDEN", message: "Only an admin can change assignment settings" },
       },
       403,
     );
@@ -69,11 +138,11 @@ assignmentRulesRoutes.post("/", writeRateLimit, validate("json", ruleSchema), as
 
 assignmentRulesRoutes.patch("/:id", writeRateLimit, async (c) => {
   const authUser = c.get("authUser") as AuthUser;
-  if (authUser.role === "agent") {
+  if (authUser.role !== "admin") {
     return c.json(
       {
         ok: false,
-        error: { code: "FORBIDDEN", message: "Only admins and managers can update rules" },
+        error: { code: "FORBIDDEN", message: "Only an admin can change assignment settings" },
       },
       403,
     );
@@ -99,9 +168,12 @@ assignmentRulesRoutes.patch("/:id", writeRateLimit, async (c) => {
 
 assignmentRulesRoutes.delete("/:id", writeRateLimit, async (c) => {
   const authUser = c.get("authUser") as AuthUser;
-  if (authUser.role === "agent") {
+  if (authUser.role !== "admin") {
     return c.json(
-      { ok: false, error: { code: "FORBIDDEN", message: "Only admins can delete rules" } },
+      {
+        ok: false,
+        error: { code: "FORBIDDEN", message: "Only an admin can change assignment settings" },
+      },
       403,
     );
   }
