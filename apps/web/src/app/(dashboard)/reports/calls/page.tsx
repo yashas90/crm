@@ -16,6 +16,7 @@ import { useCalls } from "@/hooks/use-leads";
 import { usePermissions } from "@/hooks/use-permissions";
 import {
   CALLS_REPORT_PAGE_SIZES,
+  type CallReportBucket,
   type CallsReportPageSize,
   type CallsUserStatusFilter,
   downloadCallsAnalyticsReport,
@@ -25,7 +26,6 @@ import {
   useCallsUserReport,
 } from "@/hooks/use-reports";
 import {
-  type CallReportBucket,
   type CallsReportFilterState,
   callsReportFiltersToApiRange,
   callsReportFiltersToQueryParams,
