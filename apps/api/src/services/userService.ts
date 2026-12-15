@@ -40,6 +40,7 @@ import { leadService } from "../services/leadService.js";
 import { setUserPassword } from "../services/passwordHistoryService.js";
 import { revokeAllUserSessions } from "../services/tokenRevocationService.js";
 import { releaseBlockingUserReferences } from "../services/userDeleteReferences.js";
+import { createReportingHierarchyService } from "./reportingHierarchyService.js";
 type UserRow = typeof users.$inferSelect;
 
 function toPublicUser(row: UserRow, activeAdminCount?: number) {
@@ -315,6 +316,7 @@ function applyUserStatusFilter(
 function buildUserListFilters(
   query: Pick<ListUsersQuery, "search" | "role" | "status" | "isActive">,
   viewer?: AuthUser,
+  teamIds?: string[],
 ) {
   const filters = buildUserSearchFilters(query.search);
 
@@ -325,9 +327,7 @@ function buildUserListFilters(
   applyUserStatusFilter(filters, query.status ?? "all", query.isActive);
 
   if (viewer?.role === "manager") {
-    // Field staff directory for filters and calling reports. Do not require
-    // reporting_to — it is often unset, which hid every employee from managers.
-    filters.push(inArray(users.role, ["agent", "manager"]));
+    filters.push(inArray(users.id, teamIds?.length ? teamIds : [viewer.id]));
   }
 
   return and(...filters);
@@ -352,7 +352,11 @@ const USER_EXPORT_HEADERS = [
 export function createUserService(db: Database) {
   return {
     async list(query: ListUsersQuery, viewer?: AuthUser) {
-      const whereClause = buildUserListFilters(query, viewer);
+      const teamIds =
+        viewer?.role === "manager"
+          ? await createReportingHierarchyService(db).visibleUserIds(viewer.id, "manager")
+          : undefined;
+      const whereClause = buildUserListFilters(query, viewer, teamIds);
       const offset = (query.page - 1) * query.pageSize;
       const activeAdminCount = await countActiveAdmins(db);
 
@@ -378,7 +382,11 @@ export function createUserService(db: Database) {
     },
 
     async exportCsv(query: UserExportQuery, viewer?: AuthUser) {
-      const whereClause = buildUserListFilters(query, viewer);
+      const teamIds =
+        viewer?.role === "manager"
+          ? await createReportingHierarchyService(db).visibleUserIds(viewer.id, "manager")
+          : undefined;
+      const whereClause = buildUserListFilters(query, viewer, teamIds);
 
       const rows = await db
         .select()
@@ -407,8 +415,15 @@ export function createUserService(db: Database) {
       );
     },
 
-    async getScopeCounts(query: UserScopeCountsQuery) {
+    async getScopeCounts(query: UserScopeCountsQuery, viewer?: AuthUser) {
+      const teamIds =
+        viewer?.role === "manager"
+          ? await createReportingHierarchyService(db).visibleUserIds(viewer.id, "manager")
+          : undefined;
       const shared = buildUserSearchFilters(query.search);
+      if (viewer?.role === "manager") {
+        shared.push(inArray(users.id, teamIds?.length ? teamIds : [viewer.id]));
+      }
 
       const [allRow, activeRow, inactiveRow] = await Promise.all([
         db
@@ -488,6 +503,25 @@ export function createUserService(db: Database) {
         }
       }
 
+      const hierarchy = createReportingHierarchyService(db);
+      let reportingToId = payload.reportingToId ?? null;
+      if (payload.role === "manager" && !reportingToId) {
+        const admins = await db
+          .select({ id: users.id })
+          .from(users)
+          .where(
+            and(
+              eq(users.orgId, SINGLE_TENANT_ORG_ID),
+              eq(users.role, "admin"),
+              eq(users.isActive, true),
+            ),
+          );
+        if (admins.length === 1) reportingToId = admins[0]!.id;
+      }
+      if (reportingToId) {
+        await hierarchy.assertNewAssignment(payload.role, reportingToId);
+      }
+
       const passwordHash = await hashPassword(payload.password);
       const name = resolveDisplayName({
         name: payload.name,
@@ -516,7 +550,7 @@ export function createUserService(db: Database) {
           description: trimOptional(payload.description) ?? null,
           roleLabel: trimOptional(payload.roleLabel) ?? defaultRoleLabel(payload.role),
           generalManagerId: payload.generalManagerId ?? null,
-          reportingToId: payload.reportingToId ?? null,
+          reportingToId,
           role: payload.role,
           phone: trimOptional(payload.phone) ?? trimOptional(payload.workPhone) ?? null,
           passwordHash,
@@ -524,6 +558,10 @@ export function createUserService(db: Database) {
           isFirstLogin: true,
         })
         .returning();
+
+      if (payload.role === "manager" && (payload.isActive ?? true)) {
+        await hierarchy.pinLegacyManagerIfNeeded();
+      }
 
       return toPublicUser(row!);
     },
@@ -565,6 +603,27 @@ export function createUserService(db: Database) {
         if (duplicate) {
           throw conflict("A user with this email already exists", "EMAIL_IN_USE");
         }
+      }
+
+      const hierarchy = createReportingHierarchyService(db);
+      if (payload.reportingToId !== undefined) {
+        await hierarchy.assertAssignment(id, payload.reportingToId);
+      }
+      if (payload.generalManagerId) {
+        await hierarchy.assertAssignment(id, payload.generalManagerId);
+      }
+      const nextReporting = payload.reportingToId ?? existing.reportingToId;
+      const nextGeneral = payload.generalManagerId ?? existing.generalManagerId;
+      if (nextReporting && nextGeneral && nextReporting !== nextGeneral) {
+        throw badRequest("An employee has one primary manager");
+      }
+      if (payload.isActive === false && existing.isActive && existing.role === "manager") {
+        await hierarchy.releaseManagerReports({
+          managerId: id,
+          actorId: actingUserId ?? id,
+          disposition: payload.reportingDisposition,
+          reassignToId: payload.reassignReportsToId,
+        });
       }
 
       if (payload.username) {
@@ -631,6 +690,13 @@ export function createUserService(db: Database) {
 
       if (payload.isActive === false && existing.isActive) {
         await revokeAllUserSessions(id);
+      }
+
+      if (
+        (payload.role === "manager" || existing.role === "manager") &&
+        (payload.isActive ?? existing.isActive)
+      ) {
+        await hierarchy.pinLegacyManagerIfNeeded();
       }
 
       return this.getById(id);

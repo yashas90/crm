@@ -30,6 +30,7 @@ import { excelWorkbook } from "../lib/excelSheet.js";
 import { buildVisitSummaryPdf } from "../lib/siteVisitPdf.js";
 import { appendReminderTier } from "../lib/siteVisitReminders.js";
 import { NOTIFICATION_TYPES, createNotificationService } from "./notificationService.js";
+import { createReportingHierarchyService } from "./reportingHierarchyService.js";
 
 export class OutsideZoneError extends Error {
   distanceMeters: number;
@@ -203,21 +204,12 @@ async function propertyPoint(visit: VisitRow) {
 
 export const siteVisitTrackingService = {
   async managerCanAccess(managerId: string, agentId: string) {
-    if (managerId === agentId) return true;
-    const [agent] = await db
-      .select({ reportingToId: users.reportingToId })
-      .from(users)
-      .where(eq(users.id, agentId))
-      .limit(1);
-    return agent?.reportingToId === managerId;
+    const visible = await createReportingHierarchyService(db).visibleUserIds(managerId, "manager");
+    return visible.includes(agentId);
   },
 
   async teamAgentIds(managerId: string) {
-    const rows = await db
-      .select({ id: users.id })
-      .from(users)
-      .where(eq(users.reportingToId, managerId));
-    return [managerId, ...rows.map((row) => row.id)];
+    return createReportingHierarchyService(db).visibleUserIds(managerId, "manager");
   },
 
   async onScheduled(visitId: string) {

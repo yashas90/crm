@@ -1,5 +1,5 @@
 import { leads } from "@propninja/db";
-import { and, eq, gte, isNull, lte } from "drizzle-orm";
+import { type AnyColumn, type SQL, and, eq, gte, inArray, isNull, lte, sql } from "drizzle-orm";
 import { adLeadsOnlyFilter } from "./adLeadFilters.js";
 import { SINGLE_TENANT_ORG_ID } from "./constants.js";
 
@@ -7,14 +7,26 @@ export type ReportScope = {
   dateFrom: Date;
   dateTo: Date;
   userId?: string;
+  userIds?: string[];
   status?: string;
   adLeadsOnly?: boolean;
 };
 
-export function scopedLeadBook(scope: Pick<ReportScope, "userId" | "status">) {
+export function matchUserColumn(
+  column: AnyColumn,
+  scope: { userId?: string; userIds?: string[] },
+): SQL {
+  if (scope.userIds?.length) return inArray(column, scope.userIds);
+  if (scope.userId) return eq(column, scope.userId);
+  return sql`true`;
+}
+
+export function scopedLeadBook(scope: Pick<ReportScope, "userId" | "userIds" | "status">) {
   const filters = [eq(leads.orgId, SINGLE_TENANT_ORG_ID), isNull(leads.deletedAt)];
 
-  if (scope.userId) {
+  if (scope.userIds?.length) {
+    filters.push(inArray(leads.assignedTo, scope.userIds));
+  } else if (scope.userId) {
     filters.push(eq(leads.assignedTo, scope.userId));
   }
 

@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import type { Context } from "hono";
+import { z } from "zod";
 import { AUDIT_ACTIONS } from "../lib/auditActions.js";
 import {
   canDeleteUsers,
@@ -24,6 +25,7 @@ import {
 } from "../lib/validators/users.js";
 import { writeRateLimit } from "../middleware/rateLimit.js";
 import { logAudit } from "../services/auditService.js";
+import { createReportingHierarchyService } from "../services/reportingHierarchyService.js";
 import { createUserService } from "../services/userService.js";
 
 export const usersRoutes = new Hono();
@@ -78,9 +80,51 @@ usersRoutes.get("/scope-counts", async (c) => {
   }
 
   const service = createUserService(c.get("db"));
-  const data = await service.getScopeCounts(parsed.data);
+  const data = await service.getScopeCounts(parsed.data, c.get("authUser"));
 
   return c.json({ ok: true, data });
+});
+
+const assignmentBody = z.object({
+  userIds: z.array(z.string().uuid()).min(1).max(500),
+  reportingToId: z.string().uuid().nullable(),
+});
+
+usersRoutes.get("/hierarchy", async (c) => {
+  const denied = requireAdmin(c);
+  if (denied) return denied;
+  const data = await createReportingHierarchyService(c.get("db")).getState();
+  return jsonOk(c, data);
+});
+
+usersRoutes.post("/hierarchy/assignments", writeRateLimit, async (c) => {
+  const denied = requireAdmin(c);
+  if (denied) return denied;
+  const parsed = assignmentBody.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) {
+    return jsonError(c, "VALIDATION_ERROR", "Invalid assignment", 400, parsed.error.flatten());
+  }
+  const authUser = c.get("authUser");
+  const data = await createReportingHierarchyService(c.get("db")).assign(
+    authUser.id,
+    parsed.data.userIds,
+    parsed.data.reportingToId,
+  );
+  return jsonOk(c, data);
+});
+
+usersRoutes.post("/hierarchy/activate", writeRateLimit, async (c) => {
+  const denied = requireAdmin(c);
+  if (denied) return denied;
+  const parsed = z
+    .object({ confirm: z.literal(true) })
+    .safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) {
+    return jsonError(c, "VALIDATION_ERROR", "Confirm activation before continuing", 400);
+  }
+  const authUser = c.get("authUser");
+  const data = await createReportingHierarchyService(c.get("db")).activate(authUser.id);
+  return jsonOk(c, data);
 });
 
 usersRoutes.get("/", validate("query", listUsersQuerySchema), async (c) => {

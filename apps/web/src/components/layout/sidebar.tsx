@@ -25,6 +25,7 @@ import {
   MapPin,
   Megaphone,
   MessageCircle,
+  Network,
   PanelLeft,
   Phone,
   Radio,
@@ -178,6 +179,7 @@ const navItems: NavItem[] = [
     roles: ["admin", "manager"],
   },
   { href: "/users", label: "Users", icon: UserCircle, roles: ["admin", "manager"] },
+  { href: "/users/hierarchy", label: "Organization", icon: Network, roles: ["admin"] },
   { href: "/settings/meta", label: "Meta", icon: Megaphone, roles: ["admin", "manager"] },
   {
     href: "/settings/meta/live",
@@ -262,6 +264,7 @@ const NAV_GROUPS: { label: string; hrefs: string[] }[] = [
       "/locations/health",
       "/locations/alerts",
       "/users",
+      "/users/hierarchy",
       "/settings/meta",
       "/settings/meta/live",
       "/settings/security",

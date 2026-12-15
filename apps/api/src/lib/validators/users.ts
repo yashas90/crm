@@ -112,6 +112,8 @@ export const updateUserSchema = z
     roleLabel: z.string().trim().nullable().optional(),
     generalManagerId: z.string().uuid().nullable().optional(),
     reportingToId: z.string().uuid().nullable().optional(),
+    reportingDisposition: z.enum(["unassign", "reassign"]).optional(),
+    reassignReportsToId: z.string().uuid().nullable().optional(),
   })
   .refine((value) => Object.values(value).some((field) => field !== undefined), {
     message: "At least one field must be provided",

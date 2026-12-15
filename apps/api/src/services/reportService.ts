@@ -26,7 +26,7 @@ import {
 } from "drizzle-orm";
 import { newLeadFreshnessCutoff } from "../lib/ageOutNewLeads.js";
 import { answeredCallFilter, connectedTalkTimeFilter } from "../lib/callTalkTime.js";
-import { expandTeamUserIds, resolveManagerTeamIds } from "../lib/callsReportScope.js";
+import { expandTeamUserIds } from "../lib/callsReportScope.js";
 import {
   type CombinedCallEvent,
   aggregateCombinedCalls,
@@ -48,6 +48,7 @@ import {
 import { loadCombinedCallEvents } from "../lib/loadCombinedCallEvents.js";
 import {
   type ReportScope,
+  matchUserColumn,
   priorPeriod,
   scopedLeadBook,
   scopedLeadCreated,
@@ -62,6 +63,7 @@ import type {
 } from "../lib/validators/reports.js";
 import { asyncLinesToCsvStream } from "../utils/csvExport.js";
 import { resolveHotLeadCondition } from "./leadScoringService.js";
+import { createReportingHierarchyService } from "./reportingHierarchyService.js";
 
 type DateRange = { dateFrom: Date; dateTo: Date };
 
@@ -453,13 +455,15 @@ function leadScopeFromQuery(query: {
   dateFrom: Date;
   dateTo: Date;
   userId?: string;
+  userIds?: string[];
   status?: string;
   adLeadsOnly?: boolean;
 }): ReportScope {
   return {
     dateFrom: query.dateFrom,
     dateTo: query.dateTo,
-    userId: query.userId,
+    userId: query.userIds?.length ? undefined : query.userId,
+    userIds: query.userIds,
     status: query.status,
     adLeadsOnly: query.adLeadsOnly,
   };
@@ -625,19 +629,9 @@ async function resolveCallsReportQuery(query: CallsReportQuery) {
   return expandCallsReportUserScope(query);
 }
 
-/** Reporting line, or all field staff when the organization has no reporting links. */
+/** Reporting line from the organization hierarchy resolver. */
 async function listManagerTeamUserIds(managerId: string): Promise<string[]> {
-  const rows = await db
-    .select({
-      id: users.id,
-      role: users.role,
-      reportingToId: users.reportingToId,
-      generalManagerId: users.generalManagerId,
-    })
-    .from(users)
-    .where(eq(users.orgId, SINGLE_TENANT_ORG_ID));
-
-  return resolveManagerTeamIds(managerId, rows);
+  return createReportingHierarchyService(db).visibleUserIds(managerId, "manager");
 }
 
 function buildActivityOnLeadsOverTime(
@@ -1133,13 +1127,18 @@ function summarizeCallsAnalytics(events: CombinedCallEvent[]) {
 export const reportService = {
   listManagerTeamUserIds,
 
-  async getDashboard(query: DashboardReportQuery) {
+  async getDashboard(query: DashboardReportQuery & { userIds?: string[] }) {
     const leadWhere = scopedLeadCreated({
       dateFrom: query.dateFrom,
       dateTo: query.dateTo,
-      userId: query.userId,
+      userId: query.userIds?.length ? undefined : query.userId,
+      userIds: query.userIds,
     });
-    const callWhere = callStartedFilter(query, query.userId);
+    const callWhere = callStartedFilter(
+      query,
+      query.userIds?.length ? undefined : query.userId,
+      query.userIds,
+    );
     const hotLeadCondition = await resolveHotLeadCondition();
 
     const [leadsByStatus, [newLeadsRow], [hotLeadsRow], [callTotals], callsByAgent] =
@@ -1422,7 +1421,7 @@ export const reportService = {
     return asyncLinesToCsvStream(lines());
   },
 
-  async getLeadsReport(query: LeadsReportQuery) {
+  async getLeadsReport(query: LeadsReportQuery & { userIds?: string[] }) {
     const leadWhere = leadCreatedFilter(query);
 
     const firstCalls = db
@@ -1511,13 +1510,14 @@ export const reportService = {
     };
   },
 
-  async getTeamToday(dateFrom: Date, dateTo: Date) {
+  async getTeamToday(dateFrom: Date, dateTo: Date, userIds?: string[]) {
     // Lead-linked CRM calls only — no device dialer / personal unmatched rows.
     const callWhere = and(
       eq(callRecords.orgId, SINGLE_TENANT_ORG_ID),
       gte(callRecords.startedAt, dateFrom),
       lte(callRecords.startedAt, dateTo),
       isNotNull(callRecords.leadId),
+      userIds?.length ? inArray(callRecords.userId, userIds) : sql`true`,
     );
 
     const leadsAssignedWhere = and(
@@ -1526,6 +1526,7 @@ export const reportService = {
       isNotNull(leads.assignedTo),
       gte(leads.createdAt, dateFrom),
       lte(leads.createdAt, dateTo),
+      userIds?.length ? inArray(leads.assignedTo, userIds) : sql`true`,
     );
 
     const tasksCompletedWhere = and(
@@ -1534,13 +1535,20 @@ export const reportService = {
       isNotNull(tasks.assignedTo),
       gte(tasks.completedAt, dateFrom),
       lte(tasks.completedAt, dateTo),
+      userIds?.length ? inArray(tasks.assignedTo, userIds) : sql`true`,
     );
 
     const [orgUsers, callsMade, leadsAssigned, tasksCompleted] = await Promise.all([
       db
         .select({ id: users.id, name: users.name, email: users.email })
         .from(users)
-        .where(and(eq(users.orgId, SINGLE_TENANT_ORG_ID), eq(users.isActive, true)))
+        .where(
+          and(
+            eq(users.orgId, SINGLE_TENANT_ORG_ID),
+            eq(users.isActive, true),
+            userIds?.length ? inArray(users.id, userIds) : sql`true`,
+          ),
+        )
         .orderBy(users.name),
       db
         .select({
@@ -1599,8 +1607,8 @@ export const reportService = {
     };
   },
 
-  async exportTeamTodayCsvStream(dateFrom: Date, dateTo: Date) {
-    const data = await reportService.getTeamToday(dateFrom, dateTo);
+  async exportTeamTodayCsvStream(dateFrom: Date, dateTo: Date, userIds?: string[]) {
+    const data = await reportService.getTeamToday(dateFrom, dateTo, userIds);
 
     const headers = [
       "Agent Name",
@@ -1625,7 +1633,7 @@ export const reportService = {
     return asyncLinesToCsvStream(lines());
   },
 
-  async getOverviewStats(query: OverviewReportQuery) {
+  async getOverviewStats(query: OverviewReportQuery & { userIds?: string[] }) {
     const scope = leadScopeFromQuery(query);
     const periodStart = scope.dateFrom;
     const periodEnd = scope.dateTo;
@@ -1634,13 +1642,14 @@ export const reportService = {
     const { start: monthStart, end: monthEnd } = calendarMonthRange();
     const hotLeadCondition = await resolveHotLeadCondition();
 
-    const deletedLeadFilter = scope.userId
-      ? and(
-          eq(leads.orgId, SINGLE_TENANT_ORG_ID),
-          isNotNull(leads.deletedAt),
-          eq(leads.assignedTo, scope.userId),
-        )
-      : and(eq(leads.orgId, SINGLE_TENANT_ORG_ID), isNotNull(leads.deletedAt));
+    const deletedLeadFilter =
+      scope.userId || scope.userIds?.length
+        ? and(
+            eq(leads.orgId, SINGLE_TENANT_ORG_ID),
+            isNotNull(leads.deletedAt),
+            matchUserColumn(leads.assignedTo, scope),
+          )
+        : and(eq(leads.orgId, SINGLE_TENANT_ORG_ID), isNotNull(leads.deletedAt));
 
     const [
       [newLeadsToday],
@@ -1707,7 +1716,7 @@ export const reportService = {
             sql`${leadActivities.metadata}->>'to' = 'won'`,
             gte(leadActivities.createdAt, monthStart),
             lte(leadActivities.createdAt, monthEnd),
-            scope.userId ? eq(leadActivities.userId, scope.userId) : sql`true`,
+            matchUserColumn(leadActivities.userId, scope),
           ),
         ),
       db
@@ -1718,7 +1727,7 @@ export const reportService = {
             eq(callRecords.orgId, SINGLE_TENANT_ORG_ID),
             gte(callRecords.startedAt, todayStart),
             lte(callRecords.startedAt, todayEnd),
-            scope.userId ? eq(callRecords.userId, scope.userId) : sql`true`,
+            matchUserColumn(callRecords.userId, scope),
           ),
         ),
       db
@@ -1729,7 +1738,7 @@ export const reportService = {
             eq(callRecords.orgId, SINGLE_TENANT_ORG_ID),
             gte(callRecords.startedAt, yesterdayStart),
             lte(callRecords.startedAt, yesterdayEnd),
-            scope.userId ? eq(callRecords.userId, scope.userId) : sql`true`,
+            matchUserColumn(callRecords.userId, scope),
           ),
         ),
       db
@@ -1832,7 +1841,7 @@ export const reportService = {
             eq(callRecords.orgId, SINGLE_TENANT_ORG_ID),
             gte(callRecords.startedAt, todayStart),
             lte(callRecords.startedAt, todayEnd),
-            scope.userId ? eq(callRecords.userId, scope.userId) : sql`true`,
+            matchUserColumn(callRecords.userId, scope),
           ),
         )
         .groupBy(callRecords.userId),
@@ -1849,7 +1858,7 @@ export const reportService = {
             sql`${leadActivities.metadata}->>'to' = 'won'`,
             gte(leadActivities.createdAt, monthStart),
             lte(leadActivities.createdAt, monthEnd),
-            scope.userId ? eq(leadActivities.userId, scope.userId) : sql`true`,
+            matchUserColumn(leadActivities.userId, scope),
           ),
         )
         .groupBy(leadActivities.userId),
@@ -1867,7 +1876,7 @@ export const reportService = {
             isNull(leads.deletedAt),
             isNull(leads.assignedTo),
             scope.status ? eq(leads.leadStatus, scope.status) : sql`true`,
-            scope.userId ? sql`false` : sql`true`,
+            scope.userId || scope.userIds?.length ? sql`false` : sql`true`,
           ),
         ),
       db.select({ count: sql<number>`count(*)::int` }).from(leads).where(deletedLeadFilter),
@@ -1904,7 +1913,7 @@ export const reportService = {
             eq(leadActivities.type, "meeting"),
             gte(leadActivities.createdAt, todayStart),
             lte(leadActivities.createdAt, todayEnd),
-            scope.userId ? eq(leadActivities.userId, scope.userId) : sql`true`,
+            matchUserColumn(leadActivities.userId, scope),
           ),
         ),
       db
@@ -2031,7 +2040,7 @@ export const reportService = {
     };
   },
 
-  async getSourcesReport(query: SourcesReportQuery) {
+  async getSourcesReport(query: SourcesReportQuery & { userIds?: string[] }) {
     const scope = leadScopeFromQuery(query);
     const [leads_from_source, matrix] = await Promise.all([
       queryLeadsBySource(scope),
@@ -2040,7 +2049,7 @@ export const reportService = {
     return { leads_from_source, matrix };
   },
 
-  async exportSourcesReportCsvStream(query: SourcesReportQuery) {
+  async exportSourcesReportCsvStream(query: SourcesReportQuery & { userIds?: string[] }) {
     const scope = leadScopeFromQuery(query);
     const matrix = await querySourceStatusMatrix(scope);
     const headers = [

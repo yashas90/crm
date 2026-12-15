@@ -22,6 +22,7 @@ Synced with Phase 0.1 errata. Prefer this list for active engineering; full risk
 | KI-13 | Qualified-lead exception reason has no durable column | Isolated only | Migration 0073 stores the reason on `propninja_phase3a_test`. Phase 3B local acceptance does not change production. Do not store the reason in notes |
 | KI-14 | Secondary finance, settings, and admin page bodies still use the previous layout inside the new shell | Low | Deferred for the 11 Dec 2026 release. Pages stay functional. Do not treat this as a workflow defect. Primary workspaces are the command centre, sales day, lead inbox, customer record, pipeline, visits, and bookings |
 | KI-15 | Resend monthly sending quota exceeded (`monthly_quota_exceeded`) | Medium | Recorded 11 Dec 2026. Existing Resend configuration stays unchanged. Do not buy credits or add another provider for this release. Password-reset email and scheduled report email cannot be delivered until the quota is resolved separately. Security-alert rows are still stored. Login, leads, calling, visits, bookings, and finance do not depend on email |
+| KI-16 | Historical manager attribution is not effective-dated | Pending approval | Live `users.reporting_to_id` is the current team only. Calls, leads, visits, bookings, and incentives stay on the employee who owned them. `team_membership_periods` already exists and is unused. Do not backfill it. A later approval can close the open period and insert `effective_from = assignment date` when a manager changes. No new migration until that approval |
 
 ## Closed / superseded
 

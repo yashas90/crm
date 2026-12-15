@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { assertAgentAssigneeAllowed, assertAgentAssigneesAllowed } from "../lib/agentLeadAssign.js";
 import { capExportRows, enforceCsvExportGate } from "../lib/csvExportGate.js";
+import { db } from "../lib/db.js";
 import { duplicateLeadErrorBody } from "../lib/duplicateLeadError.js";
 import { notifyBulkLeadsAssigned, notifyLeadAssigned } from "../lib/leadAssignmentNotifications.js";
 import { advancedListQueryToServiceParams } from "../lib/leadListQueryMap.js";
@@ -59,6 +60,7 @@ import {
 } from "../services/leadScoringService.js";
 import { LeadDuplicatePhoneError, leadService } from "../services/leadService.js";
 import { createProjectUnitService } from "../services/projectUnitService.js";
+import { createReportingHierarchyService } from "../services/reportingHierarchyService.js";
 import { whatsappService } from "../services/whatsappService.js";
 
 export const leadsRoute = new Hono();
@@ -90,6 +92,43 @@ function resolveListAssignmentScope(
     teamLeadsExcludingUser: query.teamLeads ? authUser.id : undefined,
     unassigned: query.unassigned,
   };
+}
+
+type LeadAssignmentScope = {
+  assignedTo?: string | string[];
+  teamLeadsExcludingUser?: string;
+  unassigned?: boolean;
+  teamAssigneeIds?: string[];
+};
+
+async function applyManagerLeadScope(
+  authUser: AuthUser,
+  scope: LeadAssignmentScope,
+): Promise<LeadAssignmentScope | { forbidden: string }> {
+  if (authUser.role !== "manager") return scope;
+  const visible = await createReportingHierarchyService(db).visibleUserIds(authUser.id, "manager");
+  const visibleSet = new Set(visible);
+  if (scope.assignedTo) {
+    const ids = Array.isArray(scope.assignedTo) ? scope.assignedTo : [scope.assignedTo];
+    if (ids.some((id) => !visibleSet.has(id))) {
+      return { forbidden: "User filter is outside your team" };
+    }
+    return { ...scope, teamLeadsExcludingUser: undefined };
+  }
+  if (scope.unassigned) return { ...scope, teamLeadsExcludingUser: undefined };
+  return {
+    ...scope,
+    assignedTo: undefined,
+    teamLeadsExcludingUser: undefined,
+    teamAssigneeIds: visible,
+  };
+}
+
+async function managerCanSeeAssignee(authUser: AuthUser, assignedTo: string | null | undefined) {
+  if (authUser.role !== "manager") return true;
+  if (!assignedTo) return true;
+  const visible = await createReportingHierarchyService(db).visibleUserIds(authUser.id, "manager");
+  return visible.includes(assignedTo);
 }
 
 type JsonContext = {
@@ -129,7 +168,11 @@ async function loadLeadForView(c: JsonContext, id: string | undefined, authUser:
   }
 
   const lead = await leadService.getLeadById(id);
-  if (!lead || !canViewLead(authUser, { assignedTo: lead.assignedTo })) {
+  if (
+    !lead ||
+    !canViewLead(authUser, { assignedTo: lead.assignedTo }) ||
+    !(await managerCanSeeAssignee(authUser, lead.assignedTo))
+  ) {
     return { lead: null, response: c.json(leadNotFoundResponse(), 404) };
   }
 
@@ -148,7 +191,11 @@ async function loadLeadForEdit(c: JsonContext, id: string | undefined, authUser:
   }
 
   const lead = await leadService.getLeadById(id);
-  if (!lead || !canEditLead(authUser, { assignedTo: lead.assignedTo })) {
+  if (
+    !lead ||
+    !canEditLead(authUser, { assignedTo: lead.assignedTo }) ||
+    !(await managerCanSeeAssignee(authUser, lead.assignedTo))
+  ) {
     return { lead: null, response: c.json(leadNotFoundResponse(), 404) };
   }
 
@@ -163,7 +210,11 @@ async function jsonDuplicatePhone(
   let canViewExisting = false;
   if (err.existingLeadId) {
     const lead = await leadService.getLeadById(err.existingLeadId);
-    canViewExisting = Boolean(lead && canViewLead(authUser, { assignedTo: lead.assignedTo }));
+    canViewExisting = Boolean(
+      lead &&
+        canViewLead(authUser, { assignedTo: lead.assignedTo }) &&
+        (await managerCanSeeAssignee(authUser, lead.assignedTo)),
+    );
   }
   return c.json(
     {
@@ -275,15 +326,20 @@ leadsRoute.get("/stage-counts", async (c) => {
   }
 
   const query = parsed.data;
-  const { assignedTo, teamLeadsExcludingUser, unassigned } = resolveListAssignmentScope(
+  const assignment = await applyManagerLeadScope(
     authUser,
-    query,
+    resolveListAssignmentScope(authUser, query),
   );
+  if ("forbidden" in assignment) {
+    return c.json({ ok: false, error: { code: "FORBIDDEN", message: assignment.forbidden } }, 403);
+  }
+  const { assignedTo, teamLeadsExcludingUser, unassigned, teamAssigneeIds } = assignment;
 
   const data = await leadService.getStageCounts({
     search: query.search,
     assignedTo,
     teamLeadsExcludingUser,
+    teamAssigneeIds,
     projectId: query.projectId,
     importBatchId: query.importBatchId,
     temperature: query.temperature,
@@ -322,13 +378,18 @@ leadsRoute.get("/tab-counts", async (c) => {
 
   const scopeQuery = scopeParsed.data;
   const stageQuery = stageParsed.data;
-  const { assignedTo, teamLeadsExcludingUser, unassigned } = resolveListAssignmentScope(
+  const assignment = await applyManagerLeadScope(
     authUser,
-    stageQuery,
+    resolveListAssignmentScope(authUser, stageQuery),
   );
+  if ("forbidden" in assignment) {
+    return c.json({ ok: false, error: { code: "FORBIDDEN", message: assignment.forbidden } }, 403);
+  }
+  const { assignedTo, teamLeadsExcludingUser, unassigned, teamAssigneeIds } = assignment;
 
   const scopeFilterBase = {
     search: scopeQuery.search,
+    teamAssigneeIds,
     projectId: scopeQuery.projectId,
     importBatchId: scopeQuery.importBatchId,
     temperature: scopeQuery.temperature,
@@ -344,6 +405,7 @@ leadsRoute.get("/tab-counts", async (c) => {
     search: stageQuery.search,
     assignedTo,
     teamLeadsExcludingUser,
+    teamAssigneeIds,
     projectId: stageQuery.projectId,
     importBatchId: stageQuery.importBatchId,
     temperature: stageQuery.temperature,
@@ -388,10 +450,14 @@ leadsRoute.get("/", async (c) => {
   }
 
   const query = parsed.data;
-  const { assignedTo, teamLeadsExcludingUser, unassigned } = resolveListAssignmentScope(
+  const assignment = await applyManagerLeadScope(
     authUser,
-    query,
+    resolveListAssignmentScope(authUser, query),
   );
+  if ("forbidden" in assignment) {
+    return c.json({ ok: false, error: { code: "FORBIDDEN", message: assignment.forbidden } }, 403);
+  }
+  const { assignedTo, teamLeadsExcludingUser, unassigned, teamAssigneeIds } = assignment;
 
   const data = await leadService.listLeads({
     status: query.status,
@@ -400,6 +466,7 @@ leadsRoute.get("/", async (c) => {
     pageSize: query.pageSize,
     assignedTo,
     teamLeadsExcludingUser,
+    teamAssigneeIds,
     projectId: query.projectId,
     importBatchId: query.importBatchId,
     temperature: query.temperature,
@@ -455,10 +522,14 @@ leadsRoute.get("/export", async (c) => {
   }
 
   const query = parsed.data;
-  const { assignedTo, teamLeadsExcludingUser, unassigned } = resolveListAssignmentScope(
+  const assignment = await applyManagerLeadScope(
     authUser,
-    query,
+    resolveListAssignmentScope(authUser, query),
   );
+  if ("forbidden" in assignment) {
+    return c.json({ ok: false, error: { code: "FORBIDDEN", message: assignment.forbidden } }, 403);
+  }
+  const { assignedTo, teamLeadsExcludingUser, unassigned, teamAssigneeIds } = assignment;
 
   const maxRows = capExportRows(authUser.role);
   const { csv, rowCount } = await leadService.exportCsv({
@@ -466,6 +537,7 @@ leadsRoute.get("/export", async (c) => {
     search: query.search,
     assignedTo,
     teamLeadsExcludingUser,
+    teamAssigneeIds,
     projectId: query.projectId,
     importBatchId: query.importBatchId,
     temperature: query.temperature,

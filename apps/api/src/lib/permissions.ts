@@ -48,11 +48,11 @@ export function canViewReports(user: AuthUser): boolean {
 }
 
 /**
- * Org-wide calling reports require `reports:view_all`.
+ * Org-wide reports require `reports:view_all`.
  * The admin role has every permission, including `reports:view_all`. There is no
- * separate CEO role. An ordinary manager has `reports:view_reportees` only and
- * sees the reporting line. If that line is unset for the whole organization, field
- * staff stay included and admins do not.
+ * separate CEO role. An ordinary manager has `reports:view_reportees` and sees
+ * the reporting line from `resolveReportingScope`. A sole manager keeps field
+ * staff until an admin activates the permanent hierarchy.
  */
 export function canViewOrgWideReports(user: AuthUser): boolean {
   return hasPermission(user, "reports:view_all");

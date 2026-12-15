@@ -1,3 +1,5 @@
+import { type ReportingHierarchySettings, resolveReportingScope } from "./orgHierarchy.js";
+
 export type CallsReportViewer = {
   id: string;
   role: "admin" | "manager" | "agent";
@@ -17,32 +19,33 @@ export type ResolveCallsReportUserScopeInput = CallsReportUserScope & {
 export type ManagerTeamMember = {
   id: string;
   role: string;
+  isActive?: boolean;
   reportingToId: string | null;
   generalManagerId: string | null;
 };
 
 /**
- * Direct reports stay on the manager who is named in `reporting_to_id` or
- * `general_manager_id`. When nobody in the organization has either link, the
- * hierarchy is unconfigured and field staff (agents and managers) stay visible.
- * Admins stay out of that fallback. A configured line does not widen to other teams.
+ * Manager calling-report scope. Permanent explicit hierarchy shows only direct
+ * reports. Until an admin activates it, the sole manager still sees field staff,
+ * and a second manager does not receive unassigned employees.
  */
-export function resolveManagerTeamIds(managerId: string, members: ManagerTeamMember[]): string[] {
-  const hierarchyConfigured = members.some(
-    (member) => member.reportingToId !== null || member.generalManagerId !== null,
-  );
-  const direct = members
-    .filter((member) => member.reportingToId === managerId || member.generalManagerId === managerId)
-    .map((member) => member.id);
-
-  if (hierarchyConfigured) {
-    return uniqueIds([managerId, ...direct]);
-  }
-
-  const fieldStaff = members
-    .filter((member) => member.role === "agent" || member.role === "manager")
-    .map((member) => member.id);
-  return uniqueIds([managerId, ...fieldStaff]);
+export function resolveManagerTeamIds(
+  managerId: string,
+  members: ManagerTeamMember[],
+  settings?: ReportingHierarchySettings,
+): string[] {
+  return resolveReportingScope({
+    viewerId: managerId,
+    viewerRole: "manager",
+    members: members.map((member) => ({
+      id: member.id,
+      role: member.role,
+      isActive: member.isActive ?? true,
+      reportingToId: member.reportingToId,
+      generalManagerId: member.generalManagerId,
+    })),
+    settings,
+  }).userIds;
 }
 
 /**

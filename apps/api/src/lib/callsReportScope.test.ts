@@ -122,6 +122,19 @@ describe("resolveManagerTeamIds", () => {
     expect(resolveManagerTeamIds("manager-2", linked)).toEqual(["manager-2", "agent-b"]);
   });
 
+  it("keeps the rest of a sole manager's staff after the first assignment", () => {
+    const partial = [
+      { id: "manager-1", role: "manager", reportingToId: null, generalManagerId: null },
+      { id: "agent-a", role: "agent", reportingToId: "manager-1", generalManagerId: null },
+      { id: "agent-b", role: "agent", reportingToId: null, generalManagerId: null },
+    ];
+    expect(resolveManagerTeamIds("manager-1", partial)).toEqual([
+      "manager-1",
+      "agent-a",
+      "agent-b",
+    ]);
+  });
+
   it("includes people who list the manager as general manager", () => {
     const linked = [
       { id: "manager-1", role: "manager", reportingToId: null, generalManagerId: null },

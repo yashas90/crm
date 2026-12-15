@@ -631,7 +631,7 @@ export function toTeamCallingQuota(row: Record<string, unknown>): TeamCallingQuo
   };
 }
 
-export async function teamCallingQuota(now = new Date()) {
+export async function teamCallingQuota(now = new Date(), userIds?: string[]) {
   const db = getDb();
   const dateKey = getIstDateKey(now);
   const { start } = getIstDayBounds(0, now);
@@ -680,7 +680,10 @@ export async function teamCallingQuota(now = new Date()) {
       ORDER BY u.name
     `),
   );
-  const agents = rows.map((row) => toTeamCallingQuota(row));
+  const allowed = userIds ? new Set(userIds) : null;
+  const agents = rows
+    .map((row) => toTeamCallingQuota(row))
+    .filter((agent) => !allowed || allowed.has(agent.agentId));
   for (const agent of agents) {
     const extra = Object.keys(agent).filter(
       (key) => !TEAM_QUOTA_FIELDS.includes(key as (typeof TEAM_QUOTA_FIELDS)[number]),

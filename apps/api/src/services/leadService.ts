@@ -121,6 +121,8 @@ export type ListLeadsParams = {
   orderByFollowUp?: boolean;
   unassigned?: boolean;
   teamLeadsExcludingUser?: string;
+  /** Manager scope: assigned to these people, plus leads that have no owner. */
+  teamAssigneeIds?: string[];
   duplicatesOnly?: boolean;
   excludeDuplicates?: boolean;
   reEnquiredOnly?: boolean;
@@ -410,6 +412,10 @@ function buildListWhere(params: ListLeadsParams) {
   } else if (params.teamLeadsExcludingUser) {
     whereClauses.push(isNotNull(leads.assignedTo));
     whereClauses.push(ne(leads.assignedTo, params.teamLeadsExcludingUser));
+  } else if (params.teamAssigneeIds?.length) {
+    whereClauses.push(
+      or(isNull(leads.assignedTo), inArray(leads.assignedTo, params.teamAssigneeIds))!,
+    );
   }
 
   if (params.naLeadsOnly) {

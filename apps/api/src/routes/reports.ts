@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { z } from "zod";
 import { resolveCallsReportUserScope } from "../lib/callsReportScope.js";
+import { db } from "../lib/db.js";
 import { maskPhone, redactManagerCustomerView } from "../lib/leadMasking.js";
 import { canExportReports, canViewOrgWideReports, canViewReports } from "../lib/permissions.js";
 import {
@@ -15,6 +16,7 @@ import {
 import type { AuthUser } from "../middleware/auth.js";
 import { sendTestReportEmail } from "../services/reportEmailService.js";
 import { reportService } from "../services/reportService.js";
+import { createReportingHierarchyService } from "../services/reportingHierarchyService.js";
 import { revenuePipelineService } from "../services/revenuePipelineService.js";
 
 export const reportsRoutes = new Hono();
@@ -36,6 +38,26 @@ function defaultTodayRange() {
 function resolveReportUserId(authUser: AuthUser, requested?: string) {
   if (authUser.role === "agent") return authUser.id;
   return requested;
+}
+
+async function operationalScope<T extends { userId?: string }>(
+  authUser: AuthUser,
+  query: T,
+): Promise<{ query: T & { userIds?: string[] } } | { forbidden: string }> {
+  if (authUser.role !== "manager" || canViewOrgWideReports(authUser)) {
+    return { query };
+  }
+  const visible = await createReportingHierarchyService(db).visibleUserIds(authUser.id, "manager");
+  if (query.userId && !visible.includes(query.userId)) {
+    return { forbidden: "User filter is outside your team" };
+  }
+  if (query.userId) return { query };
+  return { query: { ...query, userIds: visible } };
+}
+
+async function managerTeamIds(authUser: AuthUser) {
+  if (authUser.role !== "manager" || canViewOrgWideReports(authUser)) return undefined;
+  return createReportingHierarchyService(db).visibleUserIds(authUser.id, "manager");
 }
 
 // Team, revenue, source, and overview reports stay with managers and admins.
@@ -118,10 +140,14 @@ reportsRoutes.get("/overview", async (c) => {
     );
   }
 
-  const data = await reportService.getOverviewStats({
+  const scoped = await operationalScope(authUser, {
     ...parsed.data,
     userId: resolveReportUserId(authUser, parsed.data.userId),
   });
+  if ("forbidden" in scoped) {
+    return c.json({ ok: false, error: { code: "FORBIDDEN", message: scoped.forbidden } }, 403);
+  }
+  const data = await reportService.getOverviewStats(scoped.query);
 
   if (authUser.role === "manager") {
     return c.json({ ok: true, data: redactManagerCustomerView(authUser, data) });
@@ -164,13 +190,14 @@ reportsRoutes.get("/dashboard", async (c) => {
     );
   }
 
-  const data = redactManagerCustomerView(
-    authUser,
-    await reportService.getDashboard({
-      ...parsed.data,
-      userId: resolveReportUserId(authUser, parsed.data.userId),
-    }),
-  );
+  const scoped = await operationalScope(authUser, {
+    ...parsed.data,
+    userId: resolveReportUserId(authUser, parsed.data.userId),
+  });
+  if ("forbidden" in scoped) {
+    return c.json({ ok: false, error: { code: "FORBIDDEN", message: scoped.forbidden } }, 403);
+  }
+  const data = redactManagerCustomerView(authUser, await reportService.getDashboard(scoped.query));
 
   return c.json({ ok: true, data });
 });
@@ -350,10 +377,14 @@ reportsRoutes.get("/sources", async (c) => {
     );
   }
 
-  const data = await reportService.getSourcesReport({
+  const scoped = await operationalScope(authUser, {
     ...parsed.data,
     userId: resolveReportUserId(authUser, parsed.data.userId),
   });
+  if ("forbidden" in scoped) {
+    return c.json({ ok: false, error: { code: "FORBIDDEN", message: scoped.forbidden } }, 403);
+  }
+  const data = await reportService.getSourcesReport(scoped.query);
 
   return c.json({ ok: true, data });
 });
@@ -378,10 +409,14 @@ reportsRoutes.get("/leads", async (c) => {
     );
   }
 
-  const data = await reportService.getLeadsReport({
+  const scoped = await operationalScope(authUser, {
     ...parsed.data,
     userId: resolveReportUserId(authUser, parsed.data.userId),
   });
+  if ("forbidden" in scoped) {
+    return c.json({ ok: false, error: { code: "FORBIDDEN", message: scoped.forbidden } }, 403);
+  }
+  const data = await reportService.getLeadsReport(scoped.query);
 
   return c.json({ ok: true, data });
 });
@@ -411,7 +446,7 @@ reportsRoutes.get("/team-today", async (c) => {
   const dateFrom = parsed.data.date_from ? new Date(parsed.data.date_from) : range.dateFrom;
   const dateTo = parsed.data.date_to ? new Date(parsed.data.date_to) : range.dateTo;
 
-  const data = await reportService.getTeamToday(dateFrom, dateTo);
+  const data = await reportService.getTeamToday(dateFrom, dateTo, await managerTeamIds(_authUser));
 
   return c.json({ ok: true, data });
 });
@@ -439,7 +474,11 @@ reportsRoutes.get("/team-today/export", async (c) => {
   const dateFrom = parsed.data.date_from ? new Date(parsed.data.date_from) : range.dateFrom;
   const dateTo = parsed.data.date_to ? new Date(parsed.data.date_to) : range.dateTo;
 
-  const stream = await reportService.exportTeamTodayCsvStream(dateFrom, dateTo);
+  const stream = await reportService.exportTeamTodayCsvStream(
+    dateFrom,
+    dateTo,
+    await managerTeamIds(c.get("authUser") as AuthUser),
+  );
   const date = new Date().toISOString().slice(0, 10);
 
   return new Response(stream, {
@@ -470,10 +509,14 @@ reportsRoutes.get("/sources/export", async (c) => {
     );
   }
 
-  const stream = await reportService.exportSourcesReportCsvStream({
+  const scoped = await operationalScope(authUser, {
     ...parsed.data,
     userId: resolveReportUserId(authUser, parsed.data.userId),
   });
+  if ("forbidden" in scoped) {
+    return c.json({ ok: false, error: { code: "FORBIDDEN", message: scoped.forbidden } }, 403);
+  }
+  const stream = await reportService.exportSourcesReportCsvStream(scoped.query);
 
   const date = new Date().toISOString().slice(0, 10);
   return new Response(stream, {
@@ -551,6 +594,15 @@ reportsRoutes.get("/agent-stats", async (c) => {
       { ok: false, error: { code: "FORBIDDEN", message: "Cannot view another agent's stats" } },
       403,
     );
+  }
+  if (requestedAgentId && authUser.role === "manager" && !canViewOrgWideReports(authUser)) {
+    const visible = await managerTeamIds(authUser);
+    if (visible && !visible.includes(requestedAgentId)) {
+      return c.json(
+        { ok: false, error: { code: "FORBIDDEN", message: "User filter is outside your team" } },
+        403,
+      );
+    }
   }
 
   const agentId = requestedAgentId ?? authUser.id;
