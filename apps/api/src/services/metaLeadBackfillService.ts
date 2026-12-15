@@ -11,6 +11,7 @@ import { logger } from "../lib/logger.js";
 import {
   getFormLeads,
   getLeadForms,
+  isMetaLeadgenPageRateLimit,
   isMetaPageAccessError,
   isMetaRateLimitError,
   metaRateLimitPauseMs,
@@ -97,12 +98,16 @@ async function loadGraphForms(
         pageId: page.metaPageId,
         error: sanitizeDiagnosticMessage(raw).slice(0, 180),
       });
+      if (isMetaLeadgenPageRateLimit(error) || isMetaPageAccessError(error)) {
+        isolateMetaPage(
+          page.metaPageId,
+          isMetaLeadgenPageRateLimit(error) ? metaRateLimitPauseMs(error) : 15 * 60 * 1000,
+        );
+        continue;
+      }
       if (error instanceof MetaGraphCooldownError || isMetaRateLimitError(error)) {
         if (isMetaRateLimitError(error)) pauseMetaGraphPull(metaRateLimitPauseMs(error));
         break;
-      }
-      if (isMetaPageAccessError(error)) {
-        isolateMetaPage(page.metaPageId, 15 * 60 * 1000);
       }
     }
   }
@@ -223,6 +228,13 @@ export async function backfillMetaLeads(
         const message = sanitizeDiagnosticMessage(
           error instanceof Error ? error.message : String(error),
         ).slice(0, 300);
+        if (isMetaLeadgenPageRateLimit(error) || isMetaPageAccessError(error)) {
+          isolateMetaPage(
+            form.metaPageId,
+            isMetaLeadgenPageRateLimit(error) ? metaRateLimitPauseMs(error) : 15 * 60 * 1000,
+          );
+          continue;
+        }
         if (error instanceof MetaGraphCooldownError || isMetaRateLimitError(error)) {
           if (isMetaRateLimitError(error)) pauseMetaGraphPull(metaRateLimitPauseMs(error));
           stopForRateLimit = true;
@@ -237,9 +249,6 @@ export async function backfillMetaLeads(
           formId: form.formId,
           error: message,
         });
-        if (isMetaPageAccessError(error)) {
-          isolateMetaPage(form.metaPageId, 15 * 60 * 1000);
-        }
         continue;
       }
 
@@ -291,6 +300,15 @@ export async function backfillMetaLeads(
           const message = sanitizeDiagnosticMessage(
             error instanceof Error ? error.message : String(error),
           ).slice(0, 300);
+          if (isMetaLeadgenPageRateLimit(error) || isMetaPageAccessError(error)) {
+            isolateMetaPage(
+              form.metaPageId,
+              isMetaLeadgenPageRateLimit(error) ? metaRateLimitPauseMs(error) : 15 * 60 * 1000,
+            );
+            result.failed += 1;
+            result.errors.push({ formId: form.formId, leadgenId, error: message });
+            continue;
+          }
           if (isMetaRateLimitError(error)) {
             pauseMetaGraphPull(metaRateLimitPauseMs(error));
             stopForRateLimit = true;
@@ -306,9 +324,6 @@ export async function backfillMetaLeads(
             leadgenId,
             error: message,
           });
-          if (isMetaPageAccessError(error)) {
-            isolateMetaPage(form.metaPageId, 15 * 60 * 1000);
-          }
         }
       }
       if (stopForRateLimit) break;

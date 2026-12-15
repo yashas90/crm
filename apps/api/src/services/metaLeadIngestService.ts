@@ -29,6 +29,7 @@ import { logger } from "../lib/logger.js";
 import {
   type GraphLeadDetails,
   getLeadDetails,
+  isMetaLeadgenPageRateLimit,
   isMetaPageAccessError,
   isMetaRateLimitError,
   metaRateLimitPauseMs,
@@ -460,10 +461,13 @@ export async function processLeadgenWebhook(
 
     const message = error instanceof Error ? error.message : String(error);
     const dbError = extractPostgresErrorMetaFromChain(error);
-    if (isMetaRateLimitError(error)) {
+    if (isMetaLeadgenPageRateLimit(error) || isMetaPageAccessError(error)) {
+      isolateMetaPage(
+        change.page_id,
+        isMetaLeadgenPageRateLimit(error) ? metaRateLimitPauseMs(error) : 15 * 60 * 1000,
+      );
+    } else if (isMetaRateLimitError(error)) {
       pauseMetaGraphPull(metaRateLimitPauseMs(error));
-    } else if (isMetaPageAccessError(error)) {
-      isolateMetaPage(change.page_id, 15 * 60 * 1000);
     }
     logger.error("Meta leadgen webhook processing failed", {
       leadgenId: change.leadgen_id,

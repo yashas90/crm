@@ -3,6 +3,7 @@ import {
   MetaGraphApiError,
   collectGraphLeadPage,
   filterGraphLeadsSince,
+  isMetaLeadgenPageRateLimit,
   isMetaPageAccessError,
   isMetaRateLimitError,
   leadCreatedTimeUnix,
@@ -35,6 +36,12 @@ describe("isMetaRateLimitError", () => {
       ),
     ).toBe(true);
     expect(isMetaPageAccessError(new MetaGraphApiError(400, "leadgen", { code: 80005 }))).toBe(
+      false,
+    );
+    expect(isMetaLeadgenPageRateLimit(new MetaGraphApiError(400, "leadgen", { code: 80005 }))).toBe(
+      true,
+    );
+    expect(isMetaLeadgenPageRateLimit(new MetaGraphApiError(429, "too many", { code: 4 }))).toBe(
       false,
     );
     expect(isMetaPageAccessError(new Error("no"))).toBe(false);

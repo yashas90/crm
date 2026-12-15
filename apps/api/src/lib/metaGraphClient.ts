@@ -57,6 +57,13 @@ export function isMetaRateLimitError(error: unknown): boolean {
   return code >= 80000 && code <= 80014;
 }
 
+/** Page leadgen bucket (#80000–#80014, including #80005). Other pages can keep reading. */
+export function isMetaLeadgenPageRateLimit(error: unknown): boolean {
+  if (!(error instanceof MetaGraphApiError)) return false;
+  const code = error.code;
+  return code != null && code >= 80000 && code <= 80014;
+}
+
 /** Leadgen account limits (#80000–#80014, including #80005) need a longer quiet period than a generic 429. */
 export function metaRateLimitPauseMs(error: unknown): number {
   const code = error instanceof MetaGraphApiError ? error.code : undefined;

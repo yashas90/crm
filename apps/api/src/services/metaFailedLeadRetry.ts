@@ -18,6 +18,7 @@ import {
   metaFailedLeadRetryDelayMs,
 } from "../lib/metaFailedLeadRetry.js";
 import {
+  isMetaLeadgenPageRateLimit,
   isMetaPageAccessError,
   isMetaRateLimitError,
   metaRateLimitPauseMs,
@@ -168,12 +169,16 @@ export async function retryFailedMetaLeads(
           attempt: row.retryCount + 1,
           error: sanitizeDiagnosticMessage(raw).slice(0, 180),
         });
+        if (isMetaLeadgenPageRateLimit(error) || isMetaPageAccessError(error)) {
+          isolateMetaPage(
+            change.page_id,
+            isMetaLeadgenPageRateLimit(error) ? metaRateLimitPauseMs(error) : 15 * 60 * 1000,
+          );
+          continue;
+        }
         if (isMetaRateLimitError(error)) {
           pauseMetaGraphPull(metaRateLimitPauseMs(error));
           break;
-        }
-        if (isMetaPageAccessError(error)) {
-          isolateMetaPage(change.page_id, 15 * 60 * 1000);
         }
       }
     }
