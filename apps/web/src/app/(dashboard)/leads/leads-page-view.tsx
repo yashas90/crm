@@ -28,7 +28,7 @@ import {
 import { usePermissions } from "@/hooks/use-permissions";
 import { useSession } from "@/hooks/use-session";
 import { useSlaSummary } from "@/hooks/use-sla";
-import { apiPost } from "@/lib/apiClient";
+import { apiPost, buildApiRequestUrl } from "@/lib/apiClient";
 import { getErrorMessage } from "@/lib/errors";
 import { advancedFiltersToFlatApiParams } from "@/lib/leads-advanced-filters";
 import { type LeadsDatePreset, resolveLeadsDatePreset } from "@/lib/leads-date-filters";
@@ -187,6 +187,79 @@ export function LeadsPageView() {
     suppressErrorToast: true,
     errorContext: "leads",
   });
+
+  const atTopRef = useRef(true);
+  const seenHeadRef = useRef<string | null>(null);
+  const headKeyRef = useRef("");
+  const [newLeadsAvailable, setNewLeadsAvailable] = useState(false);
+  const [scrollToTopSignal, setScrollToTopSignal] = useState(0);
+  const headQuery = useMemo(() => ({ ...leadsQuery, page: "1", pageSize: "1" }), [leadsQuery]);
+  const head = useLeads(headQuery, {
+    enabled: listEnabled,
+    suppressErrorToast: true,
+    refetchInterval: listEnabled ? 60_000 : false,
+  });
+  const headKey = leadsListQueryKey(headQuery).join("|");
+
+  const revealIncoming = useCallback(() => {
+    if (page === 1 && atTopRef.current) {
+      setNewLeadsAvailable(false);
+      void getQueryClient().invalidateQueries({ queryKey: leadsListQueryKey(leadsQuery) });
+      return;
+    }
+    setNewLeadsAvailable(true);
+  }, [leadsQuery, page]);
+
+  useEffect(() => {
+    if (headKeyRef.current !== headKey) {
+      headKeyRef.current = headKey;
+      seenHeadRef.current = null;
+      setNewLeadsAvailable(false);
+    }
+    const top = head.data?.items[0];
+    const signature = top ? `${top.id}:${top.enquiryAt ?? top.createdAt ?? ""}` : "";
+    if (!signature) return;
+    if (seenHeadRef.current === null) {
+      seenHeadRef.current = signature;
+      return;
+    }
+    if (seenHeadRef.current === signature) return;
+    seenHeadRef.current = signature;
+    revealIncoming();
+  }, [head.data, headKey, revealIncoming]);
+
+  useEffect(() => {
+    if (!listEnabled || typeof EventSource === "undefined") return;
+    let source: EventSource;
+    try {
+      source = new EventSource(buildApiRequestUrl("/api/meta/live-leads/stream"), {
+        withCredentials: true,
+      });
+    } catch {
+      return;
+    }
+    let timer: number | undefined;
+    source.onmessage = (event) => {
+      let payload: { type?: string };
+      try {
+        payload = JSON.parse(String(event.data)) as { type?: string };
+      } catch {
+        return;
+      }
+      if (payload.type !== "meta_lead_ingested") return;
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        void getQueryClient().invalidateQueries({ queryKey: leadsListQueryKey(headQuery) });
+      }, 1000);
+    };
+    source.onerror = () => {
+      source.close();
+    };
+    return () => {
+      window.clearTimeout(timer);
+      source.close();
+    };
+  }, [headQuery, listEnabled]);
 
   const tabCounts = useLeadTabCounts(tabCountsParams, {
     enabled: listEnabled,
@@ -500,6 +573,26 @@ export function LeadsPageView() {
                 </Button>
               </div>
             ) : null}
+            {newLeadsAvailable ? (
+              <button
+                type="button"
+                className="w-fit shrink-0 rounded-full bg-violet-600 px-3 py-1 text-xs font-semibold text-white"
+                onClick={() => {
+                  setNewLeadsAvailable(false);
+                  atTopRef.current = true;
+                  setPage(1);
+                  setScrollToTopSignal((value) => value + 1);
+                  void getQueryClient().invalidateQueries({
+                    queryKey: leadsListQueryKey(leadsQuery),
+                  });
+                  void getQueryClient().invalidateQueries({
+                    queryKey: leadsListQueryKey(headQuery),
+                  });
+                }}
+              >
+                New leads available
+              </button>
+            ) : null}
             <p className="shrink-0 text-xs text-muted-foreground">
               {data ? (
                 <>
@@ -535,6 +628,10 @@ export function LeadsPageView() {
               slaInactiveDays={filters.slaInactiveDays}
               focusedId={openLeadId}
               onFocusLead={setOpenLeadId}
+              onScrollAtTop={(atTop) => {
+                atTopRef.current = atTop;
+              }}
+              scrollToTopSignal={scrollToTopSignal}
             />
           </section>
         )}

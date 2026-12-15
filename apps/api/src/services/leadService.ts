@@ -47,6 +47,11 @@ import { coldCutoffDate, daysOverdue, daysSinceContact } from "../lib/followUp.j
 import { inferFollowupType } from "../lib/followupType.js";
 import type { LeadAdvancedListQuery } from "../lib/leadAdvancedListQuery.js";
 import { isLeadCodeUniqueViolation, withAllocatedLeadCode } from "../lib/leadCode.js";
+import {
+  LATEST_CAMPAIGN_NAME_SQL,
+  LATEST_CRM_RECEIVED_AT_SQL,
+  LATEST_ENQUIRY_AT_SQL,
+} from "../lib/leadEnquiryTime.js";
 import { orderRowsByIds } from "../lib/leadListRows.js";
 import { normalizeStoredPhone, phoneLast10Digits, phoneMatchVariants } from "../lib/leadPhone.js";
 import { canonicalizeLeadSource, expandLeadSourceFilter } from "../lib/leadSourceAliases.js";
@@ -592,6 +597,12 @@ function activeWorkedLeadSql() {
   return sql`${leads.leadStatus} not in ('new', 'lost', 'won', 'not_interested', 'dropped')`;
 }
 
+function isoTimestamp(value: Date | string | null | undefined): string | null {
+  if (value == null) return null;
+  const date = value instanceof Date ? value : new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date.toISOString();
+}
+
 export const leadService = {
   async getStageCounts(baseParams: ListLeadsParams) {
     const sharedBase: ListLeadsParams = {
@@ -799,7 +810,7 @@ export const leadService = {
       ? idQuery.orderBy(sql`${lastEngagementAtSql()} asc`, asc(leads.id))
       : params.orderByFollowUp
         ? idQuery.orderBy(asc(leads.nextFollowupAt), asc(leads.id))
-        : idQuery.orderBy(desc(leads.createdAt), asc(leads.id));
+        : idQuery.orderBy(sql`${sql.raw(LATEST_ENQUIRY_AT_SQL)} desc`, asc(leads.id));
 
     const [idRows, [{ count }]] = await Promise.all([
       orderedIdQuery.limit(pageSize).offset(offset),
@@ -848,6 +859,9 @@ export const leadService = {
         followUpCount: leads.followUpCount,
         createdAt: leads.createdAt,
         updatedAt: leads.updatedAt,
+        enquiryAt: sql<Date | string | null>`${sql.raw(LATEST_ENQUIRY_AT_SQL)}`,
+        crmReceivedAt: sql<Date | string | null>`${sql.raw(LATEST_CRM_RECEIVED_AT_SQL)}`,
+        campaignName: sql<string | null>`${sql.raw(LATEST_CAMPAIGN_NAME_SQL)}`,
         linkedProjectName: projects.name,
         assigneeId: users.id,
         assigneeName: users.name,
@@ -888,6 +902,9 @@ export const leadService = {
         followUpCount: row.followUpCount,
         createdAt: row.createdAt,
         updatedAt: row.updatedAt,
+        enquiryAt: isoTimestamp(row.enquiryAt) ?? isoTimestamp(row.createdAt),
+        crmReceivedAt: isoTimestamp(row.crmReceivedAt) ?? isoTimestamp(row.createdAt),
+        campaignName: row.campaignName?.trim() || null,
         projectName: enquiryProjectName(row.projectName, row.linkedProjectName),
         assignedUser: row.assigneeId
           ? { id: row.assigneeId, name: row.assigneeName ?? "", email: row.assigneeEmail ?? "" }
@@ -2453,7 +2470,14 @@ export const leadService = {
       })
       .from(leads)
       .where(whereClause)
-      .orderBy(desc(leads.createdAt))
+      .orderBy(
+        params.slaOnly
+          ? sql`${lastEngagementAtSql()} asc`
+          : params.orderByFollowUp
+            ? asc(leads.nextFollowupAt)
+            : sql`${sql.raw(LATEST_ENQUIRY_AT_SQL)} desc`,
+        asc(leads.id),
+      )
       .limit(limit);
 
     const csv = toCsv(

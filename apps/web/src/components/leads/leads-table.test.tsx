@@ -58,6 +58,12 @@ describe("LeadsTable", () => {
   it("renders lead rows from mocked data", () => {
     render(<LeadsTable leads={mockLeads} onEdit={vi.fn()} />);
 
+    expect(screen.getByText("Enquiry Date and Time")).toBeInTheDocument();
+    expect(screen.getByText("CRM Received Date and Time")).toBeInTheDocument();
+    expect(screen.getByText("Lead Source")).toBeInTheDocument();
+    expect(screen.getByText("Campaign")).toBeInTheDocument();
+    expect(screen.getByText("Assigned Employee")).toBeInTheDocument();
+    expect(screen.getByText("Lead Status")).toBeInTheDocument();
     expect(screen.getByText("Aarav Sharma")).toBeInTheDocument();
     expect(screen.getByText("Priya Patel")).toBeInTheDocument();
     expect(screen.getByText("Website")).toBeInTheDocument();

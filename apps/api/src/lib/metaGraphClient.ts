@@ -44,6 +44,18 @@ export class MetaGraphApiError extends Error {
   }
 }
 
+/** Graph application, user, page, and business-use-case rate-limit codes. */
+const META_RATE_LIMIT_CODES = new Set([4, 17, 32, 613]);
+
+export function isMetaRateLimitError(error: unknown): boolean {
+  if (!(error instanceof MetaGraphApiError)) return false;
+  if (error.status === 429) return true;
+  const code = error.code;
+  if (code == null) return false;
+  if (META_RATE_LIMIT_CODES.has(code)) return true;
+  return code >= 80000 && code <= 80014;
+}
+
 type GraphErrorBody = {
   error?: {
     message?: string;

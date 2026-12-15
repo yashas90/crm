@@ -6,7 +6,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { QueryErrorBanner } from "@/components/ui/QueryErrorBanner";
 import { ListSkeleton } from "@/components/ui/Skeleton";
-import { type LeadRow, type LeadsQuery, useInfiniteLeads } from "@/hooks/use-leads";
+import { type LeadRow, type LeadsQuery, useInfiniteLeads, useLeads } from "@/hooks/use-leads";
 import { useIsAgent } from "@/hooks/use-role";
 import { useRefreshOnFocus } from "@/hooks/useRefreshOnFocus";
 import { getCurrentUserId } from "@/lib/auth";
@@ -33,7 +33,7 @@ import { colors, radii, shadows, spacing, typography } from "@/theme";
 import { TAB_BAR_HEIGHT, TAB_BAR_SCROLL_PADDING } from "@/theme/layout";
 import { Ionicons } from "@expo/vector-icons";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
@@ -107,6 +107,38 @@ export function LeadsScreen({ navigation }: Props) {
     isFetchingNextPage,
   } = useInfiniteLeads(queryParams);
   useRefreshOnFocus(refetch);
+  const listRef = useRef<FlatList<LeadRow>>(null);
+  const atTopRef = useRef(true);
+  const seenHeadRef = useRef<string | null>(null);
+  const [newLeadsAvailable, setNewLeadsAvailable] = useState(false);
+  const priorityQueue = queryParams.orderByFollowUp === "true";
+  const head = useLeads(
+    { ...queryParams, page: "1", pageSize: "1" },
+    { refetchInterval: priorityQueue ? false : 60_000 },
+  );
+
+  const listQueryKey = JSON.stringify(queryParams);
+  useEffect(() => {
+    seenHeadRef.current = null;
+    setNewLeadsAvailable(false);
+  }, [listQueryKey]);
+
+  useEffect(() => {
+    const top = head.data?.items[0];
+    const signature = top ? `${top.id}:${top.enquiryAt ?? ""}` : "";
+    if (!signature) return;
+    if (seenHeadRef.current === null) {
+      seenHeadRef.current = signature;
+      return;
+    }
+    if (seenHeadRef.current === signature) return;
+    seenHeadRef.current = signature;
+    if (!priorityQueue && atTopRef.current) {
+      void refetch();
+      return;
+    }
+    setNewLeadsAvailable(true);
+  }, [head.data, priorityQueue, refetch]);
 
   const visibleLeads = useMemo(
     () =>
@@ -228,6 +260,21 @@ export function LeadsScreen({ navigation }: Props) {
 
         {listHeaderExtra}
 
+        {newLeadsAvailable ? (
+          <Pressable
+            onPress={() => {
+              setNewLeadsAvailable(false);
+              atTopRef.current = true;
+              listRef.current?.scrollToOffset({ offset: 0, animated: true });
+              void refetch();
+            }}
+            style={styles.newLeadsBanner}
+            accessibilityRole="button"
+          >
+            <Text style={styles.newLeadsBannerText}>New leads available</Text>
+          </Pressable>
+        ) : null}
+
         {filterSheetOpen ? (
           <LeadFilterSheet
             visible
@@ -259,7 +306,12 @@ export function LeadsScreen({ navigation }: Props) {
           </View>
         ) : (
           <FlatList
+            ref={listRef}
             style={styles.list}
+            onScroll={(event) => {
+              atTopRef.current = event.nativeEvent.contentOffset.y < 24;
+            }}
+            scrollEventThrottle={64}
             contentContainerStyle={[styles.listContent, { paddingBottom: listBottomPadding }]}
             data={visibleLeads}
             keyExtractor={leadKeyExtractor}
@@ -315,6 +367,20 @@ function createStyles(colors: { [key: string]: string }) {
       gap: spacing.sm,
       paddingHorizontal: spacing.md,
       marginBottom: spacing.sm,
+    },
+    newLeadsBanner: {
+      alignSelf: "flex-start",
+      marginHorizontal: spacing.md,
+      marginBottom: spacing.sm,
+      borderRadius: radii.pill,
+      backgroundColor: "#5b21b6",
+      paddingHorizontal: 12,
+      paddingVertical: 6,
+    },
+    newLeadsBannerText: {
+      color: "#ffffff",
+      fontSize: 12,
+      fontWeight: "700",
     },
     chip: {
       borderRadius: radii.pill,

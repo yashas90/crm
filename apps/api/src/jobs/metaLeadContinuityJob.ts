@@ -13,6 +13,7 @@
  * as the current scan finishes.
  */
 import { logger } from "../lib/logger.js";
+import { metaGraphPullPaused, metaGraphPullPausedMs } from "../lib/metaRateLimitPause.js";
 import { retryFailedMetaLeads } from "../services/metaFailedLeadRetry.js";
 import { backfillMetaLeads } from "../services/metaLeadBackfillService.js";
 import { subscribeSelectedPagesToLeadgen } from "../services/metaPageSyncService.js";
@@ -38,6 +39,13 @@ function preferMode(current: PullMode, incoming: PullMode): PullMode {
 }
 
 async function pullRecentMetaLeads(mode: PullMode) {
+  if (metaGraphPullPaused()) {
+    logger.info("Skipping Meta lead pull during Graph rate-limit backoff", {
+      mode,
+      pausedMs: metaGraphPullPausedMs(),
+    });
+    return;
+  }
   if (pullInFlight) {
     queuedMode = queuedMode ? preferMode(queuedMode, mode) : mode;
     logger.info("Meta lead pull queued until the current scan finishes", {
@@ -81,7 +89,7 @@ async function pullRecentMetaLeads(mode: PullMode) {
     queuedMode = null;
   }
 
-  if (followUp) void pullRecentMetaLeads(followUp);
+  if (followUp && !metaGraphPullPaused()) void pullRecentMetaLeads(followUp);
 }
 
 async function renewLeadgenSubscriptions() {

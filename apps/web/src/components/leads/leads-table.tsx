@@ -23,6 +23,7 @@ import {
   DEFAULT_LEADS_COLUMN_VISIBILITY,
   visibleLeadsColumnCount,
 } from "@/lib/leads-table-columns";
+import { formatDateTimeIst } from "@propninja/types/ist";
 import { cn } from "@propninja/ui/lib/utils";
 import {
   Eye,
@@ -35,11 +36,18 @@ import {
   Users,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { type ReactNode, memo, useCallback, useMemo, useState } from "react";
+import { type ReactNode, memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 const LEADS_TABLE_ROW_STRIPING =
   "odd:bg-muted/25 even:bg-background dark:odd:bg-slate-800/50 dark:even:bg-slate-900/30";
 const LEADS_TABLE_ROW_HOVER = "hover:bg-[#204060]/5 hover:shadow-sm dark:hover:bg-slate-800/70";
+
+function campaignLabel(lead: LeadRow): string {
+  if (lead.campaignName?.trim()) return lead.campaignName.trim();
+  const fields = lead.customFields;
+  const name = fields?.campaignName ?? fields?.campaign;
+  return typeof name === "string" && name.trim() ? name.trim() : "—";
+}
 
 type LeadsTableProps = {
   leads: LeadRow[];
@@ -60,6 +68,8 @@ type LeadsTableProps = {
   slaInactiveDays?: number;
   focusedId?: string | null;
   onFocusLead?: (leadId: string) => void;
+  onScrollAtTop?: (atTop: boolean) => void;
+  scrollToTopSignal?: number;
 };
 
 type ActionIconButtonProps = {
@@ -212,6 +222,18 @@ const LeadsTableRow = memo(function LeadsTableRow({
         </TableCell>
       ) : null}
 
+      {columnsToShow.enquiryAt ? (
+        <TableCell className="whitespace-nowrap text-xs text-foreground">
+          {formatDateTimeIst(lead.enquiryAt ?? lead.createdAt)}
+        </TableCell>
+      ) : null}
+
+      {columnsToShow.crmReceivedAt ? (
+        <TableCell className="whitespace-nowrap text-xs text-foreground">
+          {formatDateTimeIst(lead.crmReceivedAt ?? lead.createdAt)}
+        </TableCell>
+      ) : null}
+
       {columnsToShow.assignedTo ? (
         <TableCell
           className="text-sm text-foreground"
@@ -227,6 +249,15 @@ const LeadsTableRow = memo(function LeadsTableRow({
           title={formatLeadSourceDisplay(lead.leadSource)}
         >
           {formatLeadSourceDisplay(lead.leadSource)}
+        </TableCell>
+      ) : null}
+
+      {columnsToShow.campaign ? (
+        <TableCell
+          className="max-w-[10rem] truncate text-sm text-foreground"
+          title={campaignLabel(lead)}
+        >
+          {campaignLabel(lead)}
         </TableCell>
       ) : null}
 
@@ -364,14 +395,23 @@ function LeadsTableHeader({
         {columnsToShow.name ? (
           <TableHead className="sticky top-0 z-10 bg-muted">Lead Name</TableHead>
         ) : null}
+        {columnsToShow.enquiryAt ? (
+          <TableHead className="sticky top-0 z-10 bg-muted">Enquiry Date and Time</TableHead>
+        ) : null}
+        {columnsToShow.crmReceivedAt ? (
+          <TableHead className="sticky top-0 z-10 bg-muted">CRM Received Date and Time</TableHead>
+        ) : null}
         {columnsToShow.assignedTo ? (
-          <TableHead className="sticky top-0 z-10 bg-muted">Assigned To</TableHead>
+          <TableHead className="sticky top-0 z-10 bg-muted">Assigned Employee</TableHead>
         ) : null}
         {columnsToShow.source ? (
-          <TableHead className="sticky top-0 z-10 bg-muted">Source</TableHead>
+          <TableHead className="sticky top-0 z-10 bg-muted">Lead Source</TableHead>
+        ) : null}
+        {columnsToShow.campaign ? (
+          <TableHead className="sticky top-0 z-10 bg-muted">Campaign</TableHead>
         ) : null}
         {columnsToShow.status ? (
-          <TableHead className="sticky top-0 z-10 bg-muted">Status</TableHead>
+          <TableHead className="sticky top-0 z-10 bg-muted">Lead Status</TableHead>
         ) : null}
         {showSlaColumn ? (
           <TableHead className="sticky top-0 z-10 bg-muted">Inactive</TableHead>
@@ -380,7 +420,7 @@ function LeadsTableHeader({
           <TableHead className="sticky top-0 z-10 bg-muted">Score</TableHead>
         ) : null}
         {columnsToShow.project ? (
-          <TableHead className="sticky top-0 z-10 bg-muted">Project(s)</TableHead>
+          <TableHead className="sticky top-0 z-10 bg-muted">Project</TableHead>
         ) : null}
         {columnsToShow.nextFollowup ? (
           <TableHead className="sticky top-0 z-10 bg-muted">Follow-up</TableHead>
@@ -414,8 +454,11 @@ export const LeadsTable = memo(function LeadsTable({
   slaInactiveDays,
   focusedId,
   onFocusLead,
+  onScrollAtTop,
+  scrollToTopSignal = 0,
 }: LeadsTableProps) {
   const router = useRouter();
+  const scrollRef = useRef<HTMLDivElement>(null);
   const [internalSelected, setInternalSelected] = useState<string[]>([]);
   const [noteTarget, setNoteTarget] = useState<LeadRow | null>(null);
 
@@ -429,6 +472,14 @@ export const LeadsTable = memo(function LeadsTable({
 
   const visibleIds = useMemo(() => new Set(leads.map((lead) => lead.id)), [leads]);
   const selectedSet = useMemo(() => new Set(selected), [selected]);
+
+  useEffect(() => {
+    if (!scrollToTopSignal) return;
+    const node = scrollRef.current;
+    if (!node) return;
+    node.scrollTop = 0;
+    onScrollAtTop?.(true);
+  }, [onScrollAtTop, scrollToTopSignal]);
 
   const toggleOne = useCallback(
     (leadId: string) => {
@@ -474,9 +525,11 @@ export const LeadsTable = memo(function LeadsTable({
     <>
       <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-slate-200/80 dark:border-white/10">
         <div
+          ref={scrollRef}
           data-testid="leads-table-scroll"
           aria-label="Leads table"
           className="min-h-0 min-w-0 flex-1 overflow-auto overscroll-contain focus:outline-none"
+          onScroll={(event) => onScrollAtTop?.(event.currentTarget.scrollTop < 48)}
           // The table is the only scrollport, so it must be keyboard-focusable.
           // biome-ignore lint/a11y/noNoninteractiveTabindex: leads scroll container
           tabIndex={0}

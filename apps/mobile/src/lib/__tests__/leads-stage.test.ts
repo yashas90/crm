@@ -48,6 +48,12 @@ describe("leads-stage", () => {
     });
   });
 
+  it("keeps Active, New, Pending, and Hot on the server enquiry sort", () => {
+    for (const stage of ["active", "pending", "new", "hot"] as const) {
+      expect(stageToLeadQuery(stage).orderByFollowUp).toBeUndefined();
+    }
+  });
+
   it("maps overdue / follow_up to follow-up date windows", () => {
     const overdue = stageToLeadQuery("overdue");
     expect(overdue.activeOnly).toBe("true");

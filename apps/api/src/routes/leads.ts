@@ -483,6 +483,7 @@ leadsRoute.get("/export", async (c) => {
     naLeadsOnly: authUser.role === "admin" ? query.naLeadsOnly : false,
     slaOnly: query.slaOnly,
     slaInactiveDays: query.slaInactiveDays,
+    orderByFollowUp: query.orderByFollowUp,
     maxRows,
     ...leadDuplicateFilters(query),
     ...advancedListQueryToServiceParams(query),

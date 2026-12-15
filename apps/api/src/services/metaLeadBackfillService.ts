@@ -8,7 +8,8 @@ import { SINGLE_TENANT_ORG_ID } from "../lib/constants.js";
 import { db } from "../lib/db.js";
 import { asMetaId } from "../lib/facebook.js";
 import { logger } from "../lib/logger.js";
-import { getFormLeads, getLeadForms } from "../lib/metaGraphClient.js";
+import { getFormLeads, getLeadForms, isMetaRateLimitError } from "../lib/metaGraphClient.js";
+import { pauseMetaGraphPull } from "../lib/metaRateLimitPause.js";
 import { processLeadgenWebhook } from "./metaLeadIngestService.js";
 import { getPageAccessToken } from "./metaTokenService.js";
 
@@ -135,9 +136,11 @@ export async function backfillMetaLeads(
   };
 
   const startedAt = new Date();
+  let stopForRateLimit = false;
 
   try {
     for (const form of forms) {
+      if (stopForRateLimit) break;
       result.formsScanned += 1;
       const pageToken = await getPageAccessToken(orgId, form.metaPageId);
       if (!pageToken) {
@@ -182,6 +185,14 @@ export async function backfillMetaLeads(
           formId: form.formId,
           error: message,
         });
+        if (isMetaRateLimitError(error)) {
+          pauseMetaGraphPull();
+          stopForRateLimit = true;
+          logger.warn("Meta lead pull backing off after a Graph rate limit", {
+            formId: form.formId,
+          });
+          break;
+        }
         continue;
       }
 
@@ -229,8 +240,17 @@ export async function backfillMetaLeads(
             leadgenId,
             error: message,
           });
+          if (isMetaRateLimitError(error)) {
+            pauseMetaGraphPull();
+            stopForRateLimit = true;
+            logger.warn("Meta lead pull backing off after a Graph rate limit", {
+              formId: form.formId,
+            });
+            break;
+          }
         }
       }
+      if (stopForRateLimit) break;
     }
   } catch (error) {
     result.failed += 1;

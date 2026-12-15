@@ -1,9 +1,21 @@
 import { describe, expect, it } from "vitest";
 import {
+  MetaGraphApiError,
   collectGraphLeadPage,
   filterGraphLeadsSince,
+  isMetaRateLimitError,
   leadCreatedTimeUnix,
 } from "./metaGraphClient.js";
+
+describe("isMetaRateLimitError", () => {
+  it("recognises HTTP 429 and Graph rate-limit codes", () => {
+    expect(isMetaRateLimitError(new MetaGraphApiError(429, "too many"))).toBe(true);
+    expect(isMetaRateLimitError(new MetaGraphApiError(400, "limit", { code: 4 }))).toBe(true);
+    expect(isMetaRateLimitError(new MetaGraphApiError(400, "limit", { code: 80004 }))).toBe(true);
+    expect(isMetaRateLimitError(new MetaGraphApiError(400, "other", { code: 190 }))).toBe(false);
+    expect(isMetaRateLimitError(new Error("no"))).toBe(false);
+  });
+});
 
 describe("filterGraphLeadsSince", () => {
   it("keeps leads on or after the unix cutoff and rows without a timestamp", () => {

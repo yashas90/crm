@@ -39,6 +39,11 @@ export type LeadRow = {
   score?: number | null;
   customFields?: Record<string, unknown> | null;
   createdAt: string;
+  /** Customer submission time. Meta uses the original Graph time; manual leads use creation. */
+  enquiryAt?: string | null;
+  /** When this enquiry was ingested. Differs from enquiryAt when Meta sync is delayed. */
+  crmReceivedAt?: string | null;
+  campaignName?: string | null;
 };
 
 export type LeadDetail = LeadRow & {
@@ -288,7 +293,12 @@ export function useLeadTabCounts(
 
 export function useLeads(
   params: LeadsQueryParams & Record<string, string | undefined>,
-  options?: { enabled?: boolean; suppressErrorToast?: boolean; errorContext?: string },
+  options?: {
+    enabled?: boolean;
+    suppressErrorToast?: boolean;
+    errorContext?: string;
+    refetchInterval?: number | false;
+  },
 ) {
   const query = buildQuery(params);
 
@@ -298,6 +308,7 @@ export function useLeads(
     enabled: options?.enabled !== false,
     staleTime: 15_000,
     placeholderData: keepPreviousData,
+    refetchInterval: options?.refetchInterval,
     meta: leadsQueryMeta(options),
   });
 }

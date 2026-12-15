@@ -39,6 +39,9 @@ export type LeadRow = {
   score?: number;
   leadSource?: string | null;
   assignedUser?: { id: string; name: string; email: string } | null;
+  enquiryAt?: string | null;
+  crmReceivedAt?: string | null;
+  campaignName?: string | null;
 };
 
 export type LeadActivity = {
@@ -223,7 +226,10 @@ function useAuthReady() {
   return status === "authenticated" && Boolean(user?.id || getCurrentUserId());
 }
 
-export function useLeads(query: LeadsQuery = {}, options?: { enabled?: boolean }) {
+export function useLeads(
+  query: LeadsQuery = {},
+  options?: { enabled?: boolean; refetchInterval?: number | false },
+) {
   const ready = useAuthReady();
   const params = buildLeadsParams(query, query.page ?? "1");
 
@@ -235,6 +241,7 @@ export function useLeads(query: LeadsQuery = {}, options?: { enabled?: boolean }
       ),
     enabled: ready && (options?.enabled ?? true),
     staleTime: LEAD_STALE_MS,
+    refetchInterval: options?.refetchInterval,
   });
 }
 
