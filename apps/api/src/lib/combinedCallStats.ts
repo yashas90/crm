@@ -401,7 +401,7 @@ export function resolveCallOrigin(event: CombinedCallEvent): CallReportOrigin {
   if (event.fromLead) return "sales_lead";
   if (event.deviceDesk === "data_centre") return "data_centre";
   if (event.deviceDesk === "ambiguous" || event.deviceAmbiguous) return "ambiguous";
-  if (event.fromDevice && event.deviceDesk !== "ambiguous") return "sales_lead";
+  if (event.fromDevice) return "sales_lead";
   return "ambiguous";
 }
 
