@@ -21,10 +21,11 @@ describe("decideAutoLog", () => {
     },
   );
 
-  it("does not treat a zero-duration outgoing row as no_answer", () => {
-    expect(decideAutoLog({ kind: "outgoing", durationSeconds: 0 })).toEqual({
-      log: false,
-      reason: "zero_duration",
+  it("counts a zero-duration outgoing row the handset recorded as not connected", () => {
+    expect(decideAutoLog({ kind: "outgoing", durationSeconds: 0, callLogId: "row-0" })).toEqual({
+      log: true,
+      durationSeconds: 0,
+      outcome: "no_answer",
     });
   });
 

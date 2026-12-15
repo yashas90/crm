@@ -1,6 +1,9 @@
 import { indianMobileKey, outgoingConnectionRate } from "@propninja/types/call-metrics";
 import { describe, expect, it } from "vitest";
-import { planCustomerDeviceCall } from "./customerDeviceCallService.js";
+import {
+  planCustomerDeviceAssociation,
+  planCustomerDeviceCall,
+} from "./customerDeviceCallService.js";
 
 describe("indian customer number matching", () => {
   it("accepts 10 digits, a leading zero, 91, +91, and spaces", () => {
@@ -66,6 +69,42 @@ describe("customer device call plan", () => {
         assignedToActor: true,
       }),
     ).toEqual({ accept: true, callTypeName: "REJECTED" });
+  });
+
+  it("keeps an allocated Data Centre number and refuses an ambiguous pair", () => {
+    expect(
+      planCustomerDeviceAssociation({
+        phoneKey: "9876543210",
+        callType: 2,
+        durationSeconds: 0,
+        leadMatchCount: 0,
+        leadAssignedToActor: false,
+        dataMatchCount: 1,
+        dataAllocatedToActor: true,
+      }),
+    ).toEqual({ accept: true, callTypeName: "OUTGOING", desk: "data_centre" });
+    expect(
+      planCustomerDeviceAssociation({
+        phoneKey: "9876543210",
+        callType: 100,
+        durationSeconds: 2,
+        leadMatchCount: 1,
+        leadAssignedToActor: true,
+        dataMatchCount: 1,
+        dataAllocatedToActor: true,
+      }),
+    ).toEqual({ accept: true, callTypeName: "OUTGOING", desk: "ambiguous" });
+    expect(
+      planCustomerDeviceAssociation({
+        phoneKey: "9876543210",
+        callType: 2,
+        durationSeconds: 4,
+        leadMatchCount: 2,
+        leadAssignedToActor: true,
+        dataMatchCount: 0,
+        dataAllocatedToActor: false,
+      }).accept,
+    ).toBe(false);
   });
 
   it("does not treat one or two seconds as a connection rate of answered calls", () => {

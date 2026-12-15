@@ -73,6 +73,8 @@ Do not add this file under `packages/db/migrations` until management approves it
 
 SHA-256 of the forward SQL body: `315e267eaf66d517633ae3d831125c87e953aaf54ef6d63ff7640783720a9a85`
 
+Not applied. No file under `packages/db/migrations`. The December 2026 calling fix records Data Centre attempts through the existing dialler, `contact_call_logs`, and allocated-contact `agent_call_logs` rows. `call_attempt_sessions`, `device_call_evidence`, and `call_records.origin` still cannot store a raw Data Centre session until this SQL is approved. Do not apply it, including on disposable databases, before that approval.
+
 ### Existing definitions this changes
 
 From `packages/db/src/schema/index.ts` and migration `0074_personal_sim_calling.sql`. Not altered in the database by this proposal.

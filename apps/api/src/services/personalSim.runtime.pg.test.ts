@@ -476,7 +476,7 @@ describe.skipIf(!url)("personal SIM service runtime", () => {
     });
     const zero = await evidenceInput(zeroSession.sessionId, new Date(), 0);
     expect(zero.eligible).toBe(false);
-    expect(zero.callRecordId).toBeNull();
+    expect(zero.callRecordId).toBeTruthy();
     const failureLead = await makeLead();
     const failureSession = await createPersonalSimSession({
       actorUserId: fx.agentId,

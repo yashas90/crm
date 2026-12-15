@@ -23,9 +23,11 @@ type DeviceEvidenceInput = {
 
 type UseAutoDialerCallLogOptions = {
   logCall: (payload: LogCallInput) => Promise<unknown>;
-  submitDeviceEvidence?: (
-    input: DeviceEvidenceInput,
-  ) => Promise<{ eligible: boolean; unverified: boolean }>;
+  submitDeviceEvidence?: (input: DeviceEvidenceInput) => Promise<{
+    eligible: boolean;
+    unverified: boolean;
+    callRecordId?: string | null;
+  }>;
   onLogged?: (outcome: CallOutcome, meta: AutoLoggedCall) => void;
   onLogError?: (error: unknown) => void;
 };
@@ -219,7 +221,7 @@ export function useAutoDialerCallLog({
             normalizedCallStart: calledAt,
             technicalFailure: false,
           };
-          let result: { eligible: boolean; unverified: boolean };
+          let result: { eligible: boolean; unverified: boolean; callRecordId?: string | null };
           try {
             result = await submitEvidenceRef.current(evidence);
           } catch (error) {
@@ -240,9 +242,12 @@ export function useAutoDialerCallLog({
             return;
           }
           const decision = decideAutoLog(read);
-          if (result.eligible && decision.log) {
+          const reported = Boolean(result.callRecordId);
+          if (reported && decision.log) {
             setVerificationMessage(
-              "Device reported a connected duration. That does not prove a person answered.",
+              decision.outcome === "answered"
+                ? "Device reported a connected duration. That does not prove a person answered."
+                : "Recorded as dialled and not connected. It does not count as a verified contact.",
             );
             openStatusSheet(decision.outcome, decision.durationSeconds, true);
             return;

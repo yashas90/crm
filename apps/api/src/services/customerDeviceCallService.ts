@@ -3,6 +3,7 @@ import { deviceCallTypeName, indianMobileKey } from "@propninja/types/call-metri
 import { and, eq, isNull, or, sql } from "drizzle-orm";
 import { SINGLE_TENANT_ORG_ID } from "../lib/constants.js";
 import { getDb } from "../lib/db.js";
+import { indianMobileKeySql } from "../lib/indianMobileKeySql.js";
 
 export type CustomerDeviceCallInput = {
   callLogId: string;
@@ -12,67 +13,113 @@ export type CustomerDeviceCallInput = {
   startedAt: Date;
 };
 
+type CustomerCallTypeName = "INCOMING" | "OUTGOING" | "MISSED" | "REJECTED";
+
+function acceptedCallType(input: {
+  phoneKey: string;
+  callType: number;
+  durationSeconds: number;
+}): CustomerCallTypeName | null {
+  const key = indianMobileKey(input.phoneKey);
+  const callTypeName = deviceCallTypeName(input.callType);
+  if (!key || !callTypeName) return null;
+  if (
+    !Number.isInteger(input.durationSeconds) ||
+    input.durationSeconds < 0 ||
+    input.durationSeconds > 14400
+  ) {
+    return null;
+  }
+  return callTypeName;
+}
+
+export function planCustomerDeviceAssociation(input: {
+  phoneKey: string;
+  callType: number;
+  durationSeconds: number;
+  leadMatchCount: number;
+  leadAssignedToActor: boolean;
+  dataMatchCount: number;
+  dataAllocatedToActor: boolean;
+}):
+  | { accept: true; callTypeName: CustomerCallTypeName; desk: "lead" | "data_centre" | "ambiguous" }
+  | { accept: false } {
+  const callTypeName = acceptedCallType(input);
+  if (!callTypeName) return { accept: false };
+  if (input.leadMatchCount >= 2 || input.dataMatchCount >= 2) return { accept: false };
+  if (input.leadMatchCount === 1 && !input.leadAssignedToActor) return { accept: false };
+  const lead = input.leadMatchCount === 1 && input.leadAssignedToActor;
+  const data = input.dataMatchCount === 1 && input.dataAllocatedToActor;
+  if (lead && data) return { accept: true, callTypeName, desk: "ambiguous" };
+  if (lead) return { accept: true, callTypeName, desk: "lead" };
+  if (data) return { accept: true, callTypeName, desk: "data_centre" };
+  return { accept: false };
+}
+
 export function planCustomerDeviceCall(input: {
   phoneKey: string;
   callType: number;
   durationSeconds: number;
   matchCount: number;
   assignedToActor: boolean;
-}):
-  | { accept: true; callTypeName: "INCOMING" | "OUTGOING" | "MISSED" | "REJECTED" }
-  | { accept: false } {
-  const key = indianMobileKey(input.phoneKey);
-  const callTypeName = deviceCallTypeName(input.callType);
-  if (!key || !callTypeName) return { accept: false };
-  if (
-    !Number.isInteger(input.durationSeconds) ||
-    input.durationSeconds < 0 ||
-    input.durationSeconds > 14400
-  ) {
-    return { accept: false };
-  }
-  if (input.matchCount !== 1 || !input.assignedToActor) return { accept: false };
-  return { accept: true, callTypeName };
+}): { accept: true; callTypeName: CustomerCallTypeName } | { accept: false } {
+  const plan = planCustomerDeviceAssociation({
+    phoneKey: input.phoneKey,
+    callType: input.callType,
+    durationSeconds: input.durationSeconds,
+    leadMatchCount: input.matchCount,
+    leadAssignedToActor: input.assignedToActor,
+    dataMatchCount: 0,
+    dataAllocatedToActor: false,
+  });
+  if (!plan.accept || plan.desk !== "lead") return { accept: false };
+  return { accept: true, callTypeName: plan.callTypeName };
 }
 
 export async function listAssignedCustomerKeys(actorUserId: string): Promise<string[]> {
+  const secondaryKey = sql.raw(indianMobileKeySql("l.secondary_phone"));
+  const dataKey = sql.raw(indianMobileKeySql("ac.phone"));
   const rows = await getDb().execute(sql`
     select key
     from (
-      select l.phone_key as key
-      from leads l
-      where l.org_id = ${SINGLE_TENANT_ORG_ID}::uuid
-        and l.deleted_at is null
-        and l.assigned_to = ${actorUserId}::uuid
-        and l.phone_key is not null
-      union all
-      select right(regexp_replace(coalesce(l.secondary_phone, ''), '[^0-9]', '', 'g'), 10) as key
-      from leads l
-      where l.org_id = ${SINGLE_TENANT_ORG_ID}::uuid
-        and l.deleted_at is null
-        and l.assigned_to = ${actorUserId}::uuid
-        and length(regexp_replace(coalesce(l.secondary_phone, ''), '[^0-9]', '', 'g')) in (10, 11, 12)
-        and (
-          length(regexp_replace(coalesce(l.secondary_phone, ''), '[^0-9]', '', 'g')) = 10
-          or (
-            length(regexp_replace(coalesce(l.secondary_phone, ''), '[^0-9]', '', 'g')) = 11
-            and regexp_replace(coalesce(l.secondary_phone, ''), '[^0-9]', '', 'g') like '0%'
-          )
-          or (
-            length(regexp_replace(coalesce(l.secondary_phone, ''), '[^0-9]', '', 'g')) = 12
-            and regexp_replace(coalesce(l.secondary_phone, ''), '[^0-9]', '', 'g') like '91%'
-          )
-        )
-    ) keys
-    where key ~ '^[6-9][0-9]{9}$'
-    group by key
-    having count(*) = 1
+      select key,
+        count(distinct lead_id) as leads,
+        count(distinct record_id) as data_contacts
+      from (
+        select l.phone_key as key, l.id as lead_id, null::uuid as record_id
+        from leads l
+        where l.org_id = ${SINGLE_TENANT_ORG_ID}::uuid
+          and l.deleted_at is null
+          and l.assigned_to = ${actorUserId}::uuid
+          and l.phone_key ~ '^[6-9][0-9]{9}$'
+        union all
+        select ${secondaryKey} as key, l.id as lead_id, null::uuid as record_id
+        from leads l
+        where l.org_id = ${SINGLE_TENANT_ORG_ID}::uuid
+          and l.deleted_at is null
+          and l.assigned_to = ${actorUserId}::uuid
+          and ${secondaryKey} is not null
+        union all
+        select ${dataKey} as key, null::uuid as lead_id, ac.record_id
+        from agent_calling_data ac
+        where ac.org_id = ${SINGLE_TENANT_ORG_ID}::uuid
+          and ac.agent_id = ${actorUserId}::uuid
+          and ac.deleted_at is null
+          and ${dataKey} is not null
+      ) keyed
+      where key ~ '^[6-9][0-9]{9}$'
+      group by key
+    ) counts
+    where leads <= 1
+      and data_contacts <= 1
+      and leads + data_contacts >= 1
   `);
   const list = Array.isArray(rows) ? rows : ((rows as { rows?: unknown[] }).rows ?? []);
   return list.map((row) => String((row as { key: string }).key));
 }
 
 async function matchingLeads(phoneKey: string) {
+  const secondaryKey = sql.raw(indianMobileKeySql("secondary_phone"));
   return getDb()
     .select({ id: leads.id, phone: leads.phone, assignedTo: leads.assignedTo })
     .from(leads)
@@ -80,26 +127,28 @@ async function matchingLeads(phoneKey: string) {
       and(
         eq(leads.orgId, SINGLE_TENANT_ORG_ID),
         isNull(leads.deletedAt),
-        or(
-          eq(leads.phoneKey, phoneKey),
-          sql`(
-            right(regexp_replace(coalesce(${leads.secondaryPhone}, ''), '[^0-9]', '', 'g'), 10) = ${phoneKey}
-            and (
-              length(regexp_replace(coalesce(${leads.secondaryPhone}, ''), '[^0-9]', '', 'g')) = 10
-              or (
-                length(regexp_replace(coalesce(${leads.secondaryPhone}, ''), '[^0-9]', '', 'g')) = 11
-                and regexp_replace(coalesce(${leads.secondaryPhone}, ''), '[^0-9]', '', 'g') like '0%'
-              )
-              or (
-                length(regexp_replace(coalesce(${leads.secondaryPhone}, ''), '[^0-9]', '', 'g')) = 12
-                and regexp_replace(coalesce(${leads.secondaryPhone}, ''), '[^0-9]', '', 'g') like '91%'
-              )
-            )
-          )`,
-        ),
+        or(eq(leads.phoneKey, phoneKey), sql`${secondaryKey} = ${phoneKey}`),
       ),
     )
     .limit(2);
+}
+
+async function matchingAllocatedDataContacts(actorUserId: string, phoneKey: string) {
+  const dataKey = sql.raw(indianMobileKeySql("phone"));
+  const rows = await getDb().execute(sql`
+    select record_id, phone
+    from agent_calling_data
+    where org_id = ${SINGLE_TENANT_ORG_ID}::uuid
+      and agent_id = ${actorUserId}::uuid
+      and deleted_at is null
+      and ${dataKey} = ${phoneKey}
+    limit 2
+  `);
+  const list = Array.isArray(rows) ? rows : ((rows as { rows?: unknown[] }).rows ?? []);
+  return list.map((row) => ({
+    recordId: String((row as { record_id: string }).record_id),
+    phone: String((row as { phone: string }).phone),
+  }));
 }
 
 async function markCustomerDeviceSync(userId: string, deviceId: string): Promise<void> {
@@ -143,15 +192,23 @@ export async function recordCustomerDeviceCalls(input: {
       continue;
     }
     const matches = await matchingLeads(key);
+    const dataContacts = await matchingAllocatedDataContacts(input.actorUserId, key);
     const lead = matches[0];
-    const plan = planCustomerDeviceCall({
+    const dataContact = dataContacts[0];
+    const plan = planCustomerDeviceAssociation({
       phoneKey: key,
       callType: call.callType,
       durationSeconds: call.durationSeconds,
-      matchCount: matches.length,
-      assignedToActor: lead?.assignedTo === input.actorUserId,
+      leadMatchCount: matches.length,
+      leadAssignedToActor: lead?.assignedTo === input.actorUserId,
+      dataMatchCount: dataContacts.length,
+      dataAllocatedToActor: dataContacts.length === 1,
     });
-    if (!plan.accept || !lead?.phone) {
+    const phoneNumber =
+      plan.accept && plan.desk === "data_centre"
+        ? dataContact?.phone
+        : (lead?.phone ?? dataContact?.phone);
+    if (!plan.accept || !phoneNumber) {
       skipped += 1;
       continue;
     }
@@ -162,7 +219,7 @@ export async function recordCustomerDeviceCalls(input: {
         userId: input.actorUserId,
         deviceId: input.deviceId.slice(0, 200),
         callLogId: call.callLogId,
-        phoneNumber: lead.phone,
+        phoneNumber,
         callType: plan.callTypeName,
         callStartTime: call.startedAt,
         durationSeconds: call.durationSeconds,

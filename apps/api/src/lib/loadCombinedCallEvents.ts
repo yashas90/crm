@@ -15,6 +15,7 @@ import {
 import { SINGLE_TENANT_ORG_ID } from "./constants.js";
 import { sqlRows, uuidArray } from "./contactPool/sql.js";
 import type { Database } from "./db.js";
+import { indianMobileKeySql } from "./indianMobileKeySql.js";
 import { leadSourceLowerVariants } from "./leadSourceAliases.js";
 import { sqlTimestamptz } from "./sqlTimestamp.js";
 
@@ -63,31 +64,38 @@ export async function loadCombinedCallInputs(
 
   const leadLinkedClause = input.leadLinkedOnly ? sql`lead_id is not null` : sql`true`;
 
+  const deviceKey = sql.raw(indianMobileKeySql("agent_call_logs.phone_number"));
+  const leadMatch = sql`exists (
+    select 1
+    from leads l
+    where l.org_id = ${SINGLE_TENANT_ORG_ID}::uuid
+      and l.deleted_at is null
+      and (
+        (l.phone_key is not null and l.phone_key = ${deviceKey})
+        or ${sql.raw(indianMobileKeySql("l.secondary_phone"))} = ${deviceKey}
+      )
+  )`;
+  const allocatedDataMatch = sql`exists (
+    select 1
+    from agent_calling_data ac
+    where ac.org_id = ${SINGLE_TENANT_ORG_ID}::uuid
+      and ac.agent_id = agent_call_logs.user_id
+      and ${sql.raw(indianMobileKeySql("ac.phone"))} = ${deviceKey}
+  )`;
+
   // Drop calls to the agent's own personal number even if somehow logged.
   const notPersonalPhoneOn = (userIdExpr: string, phoneExpr: string) => sql`not exists (
     select 1
     from users u
     where u.id = ${sql.raw(userIdExpr)}
-      and u.personal_phone is not null
-      and length(regexp_replace(u.personal_phone, '[^0-9]', '', 'g')) >= 8
-      and right(regexp_replace(coalesce(${sql.raw(phoneExpr)}, ''), '[^0-9]', '', 'g'), 10)
-        = right(regexp_replace(u.personal_phone, '[^0-9]', '', 'g'), 10)
+      and ${sql.raw(indianMobileKeySql("u.personal_phone"))} is not null
+      and ${sql.raw(indianMobileKeySql("u.personal_phone"))}
+        = ${sql.raw(indianMobileKeySql(phoneExpr))}
   )`;
 
-  /** Phone-log rows that dialed a CRM lead (not personal/unknown numbers). */
-  const deviceMatchesLeadClause = input.leadLinkedOnly
-    ? sql`exists (
-        select 1
-        from leads l
-        where l.org_id = ${SINGLE_TENANT_ORG_ID}::uuid
-          and l.deleted_at is null
-          and length(regexp_replace(coalesce(agent_call_logs.phone_number, ''), '[^0-9]', '', 'g')) >= 8
-          and (
-            l.phone_key = right(regexp_replace(coalesce(agent_call_logs.phone_number, ''), '[^0-9]', '', 'g'), 10)
-            or right(regexp_replace(coalesce(l.secondary_phone, ''), '[^0-9]', '', 'g'), 10)
-              = right(regexp_replace(coalesce(agent_call_logs.phone_number, ''), '[^0-9]', '', 'g'), 10)
-          )
-      )`
+  /** Lead-matched or allocated Data Centre phone-log rows. Personal numbers stay out. */
+  const deviceMatchesCustomerClause = input.leadLinkedOnly
+    ? sql`(${leadMatch} or ${allocatedDataMatch})`
     : sql`true`;
 
   const [leadRows, dataRows, deviceRows] = await Promise.all([
@@ -139,19 +147,13 @@ export async function loadCombinedCallInputs(
             call_start_time,
             duration_seconds,
             call_log_id,
-            exists (
-              select 1
-              from contact_pool pool
-              where pool.org_id = ${SINGLE_TENANT_ORG_ID}::uuid
-                and length(regexp_replace(coalesce(pool.phone, ''), '[^0-9]', '', 'g')) >= 8
-                and right(regexp_replace(coalesce(pool.phone, ''), '[^0-9]', '', 'g'), 10)
-                  = right(regexp_replace(coalesce(agent_call_logs.phone_number, ''), '[^0-9]', '', 'g'), 10)
-            ) as matches_data_contact
+            ${leadMatch} as matches_lead,
+            ${allocatedDataMatch} as matches_data_contact
           from agent_call_logs
           where call_start_time >= ${from}
             and call_start_time <= ${to}
             and user_id = any(${userIdList})
-            and ${deviceMatchesLeadClause}
+            and ${deviceMatchesCustomerClause}
             and ${notPersonalPhoneOn("agent_call_logs.user_id", "agent_call_logs.phone_number")}
         `)
       : Promise.resolve([]),
@@ -184,6 +186,8 @@ export async function loadCombinedCallInputs(
     startedAt: asDate(row.call_start_time as Date | string),
     durationSeconds: row.duration_seconds == null ? null : asNumber(row.duration_seconds),
     callLogId: row.call_log_id == null ? null : String(row.call_log_id),
+    matchesLead:
+      row.matches_lead === true || row.matches_lead === "t" || row.matches_lead === "true",
     matchesDataContact:
       row.matches_data_contact === true ||
       row.matches_data_contact === "t" ||

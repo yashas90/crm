@@ -102,8 +102,28 @@ describe("useAutoDialerCallLog auto-record", () => {
     expect(result.current.pendingLog).toBeNull();
   });
 
+  it("logs a zero-duration outgoing row as dialled and not connected", async () => {
+    (waitForOutgoingCall as jest.Mock).mockResolvedValue({
+      kind: "outgoing",
+      durationSeconds: 0,
+      callLogId: "row-0",
+    });
+    const logCall = jest.fn().mockResolvedValue({ ok: true });
+    const { tracking } = startDial(logCall);
+    act(() => {
+      tracking.__onReturn({
+        calledAt: new Date(Date.now() - 20_000).toISOString(),
+        durationMinutes: 0,
+      });
+    });
+    await waitFor(() => {
+      expect(logCall).toHaveBeenCalledWith(
+        expect.objectContaining({ duration_seconds: 0, outcome: "no_answer" }),
+      );
+    });
+  });
+
   it.each([
-    ["zero duration", { kind: "outgoing", durationSeconds: 0 }],
     ["missing row", { kind: "no_match" }],
     ["incoming or other rejected direction", { kind: "ambiguous" }],
     ["permission denied", { kind: "permission_denied" }],
@@ -135,7 +155,11 @@ describe("useAutoDialerCallLog auto-record", () => {
     });
     const logCall = jest.fn().mockResolvedValue({ ok: true });
     const onLogged = jest.fn();
-    const submitDeviceEvidence = jest.fn().mockResolvedValue({ eligible: true, unverified: false });
+    const submitDeviceEvidence = jest.fn().mockResolvedValue({
+      eligible: true,
+      unverified: false,
+      callRecordId: "call-1",
+    });
     const { result } = renderHook(() =>
       useAutoDialerCallLog({ logCall, submitDeviceEvidence, onLogged }),
     );

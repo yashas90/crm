@@ -1,4 +1,8 @@
-import { CALL_CROSS_SOURCE_WINDOW_MS, MIN_TALK_SECONDS } from "@propninja/types/call-metrics";
+import {
+  CALL_CROSS_SOURCE_WINDOW_MS,
+  MIN_TALK_SECONDS,
+  outgoingConnectionRate,
+} from "@propninja/types/call-metrics";
 import { getIstDateKey, istDateKeyBounds, istWallClockToDate } from "@propninja/types/ist";
 import { describe, expect, it } from "vitest";
 import {
@@ -148,6 +152,7 @@ describe("combined call stats", () => {
         callType: "OUTGOING",
         startedAt: at(100),
         durationSeconds: 30,
+        matchesLead: true,
         matchesDataContact: true,
       }),
     ];
@@ -559,5 +564,158 @@ describe("combined call stats", () => {
     expect(getIstDateKey(justBefore)).toBe("2026-10-15");
     expect(getIstDateKey(justAfterMidnight)).toBe("2026-10-16");
     expect(getIstDateKey(endOfDay)).toBe("2026-10-16");
+  });
+
+  it("counts 10 connected and 10 not-connected calls in each desk, once in combined", () => {
+    const start = istWallClockToDate("2026-12-15", 10, 0);
+    const phone = (block: number, index: number) => `9${block}${String(index).padStart(8, "0")}`;
+    const events = [];
+    for (let index = 0; index < 10; index += 1) {
+      const number = phone(6, index);
+      events.push(
+        classifyLeadCall({
+          userId: agentId,
+          phone: number,
+          startedAt: new Date(start.getTime() + index * 60_000),
+          direction: "outgoing",
+          status: "completed",
+          outcome: "answered",
+          disposition: "answered",
+          durationSeconds: 30,
+          hasLead: true,
+        }),
+      );
+    }
+    for (let index = 0; index < 10; index += 1) {
+      const number = phone(7, index);
+      events.push(
+        classifyLeadCall({
+          userId: agentId,
+          phone: number,
+          startedAt: new Date(start.getTime() + (20 + index) * 60_000),
+          direction: "outgoing",
+          status: "completed",
+          outcome: "no_answer",
+          disposition: "no_answer",
+          durationSeconds: index % 3,
+          hasLead: true,
+        }),
+      );
+    }
+    for (let index = 0; index < 10; index += 1) {
+      const number = phone(8, index);
+      events.push(
+        classifyDataCall({
+          userId: agentId,
+          phone: number,
+          calledAt: new Date(start.getTime() + (40 + index) * 60_000),
+          outcome: "not_interested",
+          durationSeconds: 20,
+        }),
+      );
+    }
+    for (let index = 0; index < 10; index += 1) {
+      const number = phone(9, index);
+      events.push(
+        classifyDataCall({
+          userId: agentId,
+          phone: number,
+          calledAt: new Date(start.getTime() + (60 + index) * 60_000),
+          outcome: index % 2 === 0 ? "no_answer" : "busy",
+          durationSeconds: 0,
+        }),
+      );
+    }
+    const duplicate = classifyLeadCall({
+      userId: agentId,
+      phone: phone(6, 0),
+      startedAt: new Date(start.getTime()),
+      direction: "outgoing",
+      status: "completed",
+      outcome: "answered",
+      disposition: "answered",
+      durationSeconds: 30,
+      hasLead: true,
+    });
+    const dataOnly = classifyDeviceCall({
+      userId: agentId,
+      phone: "9876500099",
+      callType: "OUTGOING",
+      startedAt: new Date(start.getTime() + 80 * 60_000),
+      durationSeconds: 0,
+      callLogId: "dc-zero",
+      matchesDataContact: true,
+      matchesLead: false,
+    });
+    const ambiguous = classifyDeviceCall({
+      userId: agentId,
+      phone: "9876500088",
+      callType: "OUTGOING",
+      startedAt: new Date(start.getTime() + 81 * 60_000),
+      durationSeconds: 0,
+      callLogId: "both-desks",
+      matchesLead: true,
+      matchesDataContact: true,
+    });
+    const incomingAnswered = classifyLeadCall({
+      userId: agentId,
+      phone: "9876500077",
+      startedAt: new Date(start.getTime() + 82 * 60_000),
+      direction: "incoming",
+      status: "completed",
+      outcome: "answered",
+      disposition: "answered",
+      durationSeconds: 15,
+      hasLead: true,
+    });
+    const incomingMissed = classifyLeadCall({
+      userId: agentId,
+      phone: "9876500076",
+      startedAt: new Date(start.getTime() + 83 * 60_000),
+      direction: "incoming",
+      status: "missed",
+      outcome: "missed",
+      disposition: null,
+      durationSeconds: 0,
+      hasLead: true,
+    });
+
+    const core = partitionCombinedCalls([...events, duplicate]);
+    const leadOut = core.lead.filter((event) => event.direction === "outgoing");
+    const dataOut = core.data.filter((event) => event.direction === "outgoing");
+    const combinedOut = core.combined.filter((event) => event.direction === "outgoing");
+    expect(leadOut.filter((event) => event.kind === "answered")).toHaveLength(10);
+    expect(leadOut.filter((event) => event.kind === "not_connected")).toHaveLength(10);
+    expect(leadOut).toHaveLength(20);
+    expect(dataOut.filter((event) => event.kind === "answered")).toHaveLength(10);
+    expect(dataOut.filter((event) => event.kind === "not_connected")).toHaveLength(10);
+    expect(dataOut).toHaveLength(20);
+    expect(combinedOut.filter((event) => event.kind === "answered")).toHaveLength(20);
+    expect(combinedOut.filter((event) => event.kind === "not_connected")).toHaveLength(20);
+    expect(combinedOut).toHaveLength(40);
+    expect(outgoingConnectionRate(20, 40)).toBe(50);
+    expect(core.combined.filter((event) => event.direction === "outgoing")).toHaveLength(
+      core.lead.filter((event) => event.direction === "outgoing").length +
+        core.data.filter((event) => event.direction === "outgoing").length,
+    );
+
+    const withEdges = partitionCombinedCalls([
+      ...events,
+      duplicate,
+      dataOnly,
+      ambiguous,
+      incomingAnswered,
+      incomingMissed,
+    ]);
+    expect(withEdges.ambiguous).toHaveLength(1);
+    expect(withEdges.data.some((event) => event.phoneKey === "9876500099")).toBe(true);
+    expect(withEdges.lead.some((event) => event.phoneKey === "9876500088")).toBe(false);
+    expect(withEdges.data.some((event) => event.phoneKey === "9876500088")).toBe(false);
+    expect(withEdges.combined.filter((event) => event.direction === "incoming")).toHaveLength(2);
+    const edged = aggregateCombinedCalls(withEdges.combined).totals;
+    expect(edged.incomingAnswered).toBe(1);
+    expect(edged.incomingMissed).toBe(1);
+    expect(edged.totalCalls).toBe(edged.incomingTotal + edged.outgoingTotal);
+    expect(edged.outgoingTotal).toBe(edged.outgoingAnswered + edged.outgoingNotConnected);
   });
 });

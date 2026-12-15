@@ -1,4 +1,5 @@
 import { apiGet, apiPost } from "@/lib/apiClient";
+import { waitForOutgoingCall } from "@/lib/callLogNative";
 import {
   CALLING_LIST_QUERY,
   CALLING_QUEUE_QUERY,
@@ -6,6 +7,7 @@ import {
   callingListRestoreOffset,
   resolveDisplayedCallingRows,
 } from "@/lib/callingQueueList";
+import { requestCustomerCallSync } from "@/lib/customerCallSyncScheduler";
 import { FLAT_LIST_PERF } from "@/lib/flatList";
 import { dialPhoneNumber } from "@/lib/phoneActions";
 import { useTheme } from "@/providers/theme-provider";
@@ -156,6 +158,7 @@ export function CallingDataScreen(_props: object = {}) {
   const pendingDialRef = useRef(pendingDial);
   const dialerBackgroundRef = useRef(false);
   const dialStartedAtRef = useRef(0);
+  const detectedDurationRef = useRef<number | null>(null);
   searchRef.current = search;
   activeRef.current = active;
   pendingDialRef.current = pendingDial;
@@ -220,6 +223,7 @@ export function CallingDataScreen(_props: object = {}) {
         notes: notes || null,
         callback_time: outcome === "callback" ? callbackAt.toISOString() : null,
         follow_up_at: outcome === "interested" ? callbackAt.toISOString() : null,
+        durationSeconds: detectedDurationRef.current ?? undefined,
       });
     },
     onSuccess: async (data) => {
@@ -232,16 +236,14 @@ export function CallingDataScreen(_props: object = {}) {
           const next = applyOutcomeToCallingRows(current, row.recordId, data);
           return next ? [...next] : current;
         });
-        const rowsNow = queryClient.getQueryData<CallingRow[]>(queueKey);
-        if (rowsNow) {
-          queryClient.setQueryData<CallingStats>(["calling-stats"], (current) =>
-            statsFromRows(rowsNow, current),
-          );
-        }
       }
+      detectedDurationRef.current = null;
       setActive(null);
       setOutcome(null);
       setNotes("");
+      await queryClient.cancelQueries({ queryKey: ["calling-stats"] });
+      await queryClient.invalidateQueries({ queryKey: ["calling-stats"] });
+      await queryClient.invalidateQueries({ queryKey: ["leads"] });
       await queryClient.invalidateQueries({ queryKey: ["my-leads"] });
     },
     onError: (error) => setMessage(error instanceof Error ? error.message : "Could not save"),
@@ -397,12 +399,25 @@ export function CallingDataScreen(_props: object = {}) {
         return;
       }
       if (next !== "active" || !pendingDialRef.current) return;
-      // Prefer true dialer-return; also accept return after a short wait when OEM
-      // never delivers background (in-call overlay) so calling is never stuck.
       const waitedMs = Date.now() - dialStartedAtRef.current;
-      if (dialerBackgroundRef.current || waitedMs >= 2_500) {
-        openOutcomeFor(pendingDialRef.current);
-      }
+      if (!(dialerBackgroundRef.current || waitedMs >= 2_500)) return;
+      const item = pendingDialRef.current;
+      void (async () => {
+        void requestCustomerCallSync("call-finished");
+        const read = await waitForOutgoingCall(
+          item.phone,
+          dialStartedAtRef.current - 5_000,
+          [500, 2_000, 4_000],
+        );
+        if (pendingDialRef.current?.recordId !== item.recordId) return;
+        if (read.kind === "no_match") {
+          setPendingDial(null);
+          setMessage("No call was placed, so this attempt was not counted.");
+          return;
+        }
+        detectedDurationRef.current = read.kind === "outgoing" ? (read.durationSeconds ?? 0) : null;
+        openOutcomeFor(item);
+      })();
     });
     return () => sub.remove();
   }, [openOutcomeFor]);
@@ -505,23 +520,6 @@ export function CallingDataScreen(_props: object = {}) {
 
 function callingRowKey(item: CallingRow) {
   return item.recordId;
-}
-
-function statsFromRows(
-  rows: readonly CallingRow[],
-  previous: CallingStats | undefined,
-): CallingStats {
-  const pending = rows.filter((row) => row.status === "pending").length;
-  const retry = rows.filter((row) => row.status === "retry").length;
-  const callbacks = rows.filter((row) => row.status === "callback").length;
-  return {
-    ...previous,
-    remaining: rows.length,
-    pending,
-    retry,
-    callbacks,
-    badge: pending + callbacks,
-  };
 }
 
 function CallingListEmpty() {

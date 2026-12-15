@@ -14,6 +14,7 @@ import { SINGLE_TENANT_ORG_ID } from "../lib/constants.js";
 import type { Database } from "../lib/db.js";
 import { getDb } from "../lib/db.js";
 import { phoneMatchingMaskedDisplay } from "../lib/leadMasking.js";
+import { personalSimOperationalPlan } from "../lib/personalSimOperationalPlan.js";
 import {
   DEFAULT_PERSONAL_SIM_SCHEDULE,
   type PersonalSimWorkingSchedule,
@@ -413,14 +414,13 @@ async function insertPersonalSimEvidence(input: {
       }
       throw new PersonalSimCallingError("this session cannot accept evidence", 409);
     }
-    const eligible = current && input.durationSeconds > 0 && !input.technicalFailure;
-    const reason = previous
-      ? "previous_episode"
-      : input.technicalFailure
-        ? "technical_failure"
-        : input.durationSeconds === 0
-          ? "zero_duration"
-          : null;
+    const plan = personalSimOperationalPlan({
+      currentEpisode: current,
+      previousEpisode: previous,
+      durationSeconds: input.durationSeconds,
+      technicalFailure: input.technicalFailure,
+    });
+    const eligible = plan.eligible;
     const [evidence] = await tx
       .insert(deviceCallEvidence)
       .values({
@@ -438,12 +438,12 @@ async function insertPersonalSimEvidence(input: {
         observedDestinationDigits: session.destinationDigits,
         contactReceiptAt: sql`clock_timestamp()`,
         eligible,
-        ineligibilityReason: eligible ? null : reason,
+        ineligibilityReason: plan.ineligibilityReason,
       })
       .returning({ id: deviceCallEvidence.id, receipt: deviceCallEvidence.contactReceiptAt });
 
     let callRecordId: string | null = null;
-    if (eligible) {
+    if (plan.recordCall) {
       const [call] = await tx
         .insert(callRecords)
         .values({
@@ -453,6 +453,7 @@ async function insertPersonalSimEvidence(input: {
           phoneNumber: session.destinationE164,
           direction: "outgoing",
           status: "completed",
+          outcome: plan.resolveEscalation ? null : "no_answer",
           source: "mobile-auto",
           startedAt: input.normalizedCallStart,
           durationSeconds: input.durationSeconds,
@@ -464,32 +465,36 @@ async function insertPersonalSimEvidence(input: {
         .update(callAttemptSessions)
         .set({ state: "consumed", consumedAt: sql`clock_timestamp()` })
         .where(eq(callAttemptSessions.id, session.id));
-      const [escalation] = await tx
-        .select({
-          dueAt: leadAssignmentEscalations.dueAt,
-          resolvedAt: leadAssignmentEscalations.resolvedAt,
-        })
-        .from(leadAssignmentEscalations)
-        .where(eq(leadAssignmentEscalations.assignmentEpisodeId, session.assignmentEpisodeId))
-        .for("update");
-      if (escalation && !escalation.resolvedAt && evidence) {
-        await tx.execute(sql`
-          update lead_assignment_escalations as escalation
-          set contact_evidence_id = evidence.id,
-              contact_receipt_at = evidence.contact_receipt_at,
-              contact_processed_at = evidence.contact_receipt_at,
-              contact_classification = case
-                when evidence.contact_receipt_at >= escalation.due_at then 'late'
-                else 'timely'
-              end,
-              resolved_at = evidence.contact_receipt_at,
-              resolution_reason = 'contact_attempt',
-              notification_retry_at = null
-          from device_call_evidence as evidence
-          where escalation.assignment_episode_id = ${session.assignmentEpisodeId}
-            and evidence.id = ${evidence.id}
-            and escalation.resolved_at is null
-        `);
+      if (plan.resolveEscalation) {
+        const [escalation] = await tx
+          .select({
+            dueAt: leadAssignmentEscalations.dueAt,
+            resolvedAt: leadAssignmentEscalations.resolvedAt,
+          })
+          .from(leadAssignmentEscalations)
+          .where(eq(leadAssignmentEscalations.assignmentEpisodeId, session.assignmentEpisodeId))
+          .for("update");
+        if (escalation && !escalation.resolvedAt && evidence) {
+          await tx.execute(sql`
+            update lead_assignment_escalations as escalation
+            set contact_evidence_id = evidence.id,
+                contact_receipt_at = evidence.contact_receipt_at,
+                contact_processed_at = evidence.contact_receipt_at,
+                contact_classification = case
+                  when evidence.contact_receipt_at >= escalation.due_at then 'late'
+                  else 'timely'
+                end,
+                resolved_at = evidence.contact_receipt_at,
+                resolution_reason = 'contact_attempt',
+                notification_retry_at = null
+            from device_call_evidence as evidence
+            where escalation.assignment_episode_id = ${session.assignmentEpisodeId}
+              and evidence.id = ${evidence.id}
+              and evidence.eligible = true
+              and evidence.duration_seconds >= 3
+              and escalation.resolved_at is null
+          `);
+        }
       }
     }
     return {

@@ -385,7 +385,12 @@ describe.skipIf(!client || !db)("phase 4a acceptance on the isolated database", 
       technicalFailure: false,
     });
     expect(silent.eligible).toBe(false);
-    expect(silent.callRecordId).toBeNull();
+    expect(silent.callRecordId).toBeTruthy();
+    const [unresolved] = await client!<{ resolved_at: Date | null }[]>`
+      select resolved_at from lead_assignment_escalations
+      where assignment_episode_id = ${zero.episode}
+    `;
+    expect(unresolved?.resolved_at ?? null).toBeNull();
 
     const failed = await world();
     await escalation(failed.episode, failed.leadId);

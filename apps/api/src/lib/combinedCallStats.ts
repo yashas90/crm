@@ -17,6 +17,7 @@ import {
   CALL_DEDUPE_WINDOW_MS,
   type CallMetricKind,
   classifyCall,
+  indianMobileKey,
 } from "@propninja/types/call-metrics";
 
 export const COMBINED_CALL_MATCH_WINDOW_MS = CALL_CROSS_SOURCE_WINDOW_MS;
@@ -47,6 +48,8 @@ export type CombinedCallEvent = {
    * with no app log to establish which desk placed it.
    */
   deviceAmbiguous: boolean;
+  /** Desk of a handset-only row. Null when the row is not a customer match. */
+  deviceDesk: "lead" | "data_centre" | "ambiguous" | null;
 };
 
 export type LeadCallForStats = {
@@ -76,7 +79,9 @@ export type DeviceCallForStats = {
   startedAt: Date;
   durationSeconds: number | null;
   callLogId?: string | null;
-  /** Number is also on a Data Centre contact, so a handset-only row has no desk. */
+  /** Number is on a lead assigned in CRM. */
+  matchesLead?: boolean;
+  /** Number is on a Data Centre contact allocated to this employee. */
   matchesDataContact?: boolean;
 };
 
@@ -114,10 +119,7 @@ export type CallCountTotals = {
 };
 
 export function callPhoneKey(phone: string | null | undefined): string | null {
-  if (!phone) return null;
-  const digits = phone.replace(/\D/g, "");
-  if (digits.length < 7) return null;
-  return digits.length > 10 ? digits.slice(-10) : digits;
+  return indianMobileKey(phone);
 }
 
 function eventFromClassification(
@@ -132,6 +134,7 @@ function eventFromClassification(
     fromLead?: boolean;
     fromDevice?: boolean;
     deviceAmbiguous?: boolean;
+    deviceDesk?: CombinedCallEvent["deviceDesk"];
   },
   classified: ReturnType<typeof classifyCall>,
 ): CombinedCallEvent {
@@ -149,6 +152,7 @@ function eventFromClassification(
     fromLead: input.fromLead === true,
     fromDevice: input.fromDevice === true,
     deviceAmbiguous: input.deviceAmbiguous === true,
+    deviceDesk: input.deviceDesk ?? null,
   };
 }
 
@@ -189,7 +193,20 @@ export function classifyDataCall(input: DataCallForStats): CombinedCallEvent {
   );
 }
 
+export function deviceDeskForMatch(input: {
+  matchesLead?: boolean;
+  matchesDataContact?: boolean;
+}): CombinedCallEvent["deviceDesk"] {
+  const lead = input.matchesLead === true;
+  const data = input.matchesDataContact === true;
+  if (lead && data) return "ambiguous";
+  if (data) return "data_centre";
+  if (lead) return "lead";
+  return null;
+}
+
 export function classifyDeviceCall(input: DeviceCallForStats): CombinedCallEvent {
+  const deviceDesk = deviceDeskForMatch(input);
   return eventFromClassification(
     {
       userId: input.userId,
@@ -198,7 +215,8 @@ export function classifyDeviceCall(input: DeviceCallForStats): CombinedCallEvent
       sourceRank: 2,
       deviceCallLogId: input.callLogId,
       fromDevice: true,
-      deviceAmbiguous: input.matchesDataContact === true,
+      deviceAmbiguous: deviceDesk === "ambiguous",
+      deviceDesk,
     },
     classifyCall({
       durationSeconds: input.durationSeconds,
@@ -216,6 +234,14 @@ function mergeInto(target: CombinedCallEvent, extra: CombinedCallEvent) {
   target.fromLead = target.fromLead || extra.fromLead;
   target.fromDevice = target.fromDevice || extra.fromDevice;
   target.deviceAmbiguous = target.deviceAmbiguous || extra.deviceAmbiguous;
+  if (target.deviceDesk === "ambiguous" || extra.deviceDesk === "ambiguous") {
+    target.deviceDesk = "ambiguous";
+  } else if (target.deviceDesk && extra.deviceDesk && target.deviceDesk !== extra.deviceDesk) {
+    target.deviceDesk = "ambiguous";
+    target.deviceAmbiguous = true;
+  } else {
+    target.deviceDesk = target.deviceDesk ?? extra.deviceDesk;
+  }
   const talk = Math.max(target.durationSeconds, extra.durationSeconds);
   const answered = target.kind === "answered" || extra.kind === "answered";
   if (extra.sourceRank < target.sourceRank && !answered) {
@@ -373,7 +399,9 @@ export type CallReportOrigin = "data_centre" | "sales_lead" | "ambiguous";
 export function resolveCallOrigin(event: CombinedCallEvent): CallReportOrigin {
   if (event.fromData) return "data_centre";
   if (event.fromLead) return "sales_lead";
-  if (event.fromDevice && !event.deviceAmbiguous) return "sales_lead";
+  if (event.deviceDesk === "data_centre") return "data_centre";
+  if (event.deviceDesk === "ambiguous" || event.deviceAmbiguous) return "ambiguous";
+  if (event.fromDevice && event.deviceDesk !== "ambiguous") return "sales_lead";
   return "ambiguous";
 }
 

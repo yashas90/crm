@@ -18,8 +18,9 @@ describe("call log plugin contract", () => {
     expect(outgoing).not.toContain("callType == 101");
     expect(source).toContain("fun matchCustomerCalls");
     expect(source).toContain("callType == 101");
-    expect(source).toContain("phoneLast10");
-    expect(source).toContain("substring(digits.length - 10)");
+    expect(source).toContain("indianMobileKey");
+    expect(source).not.toContain("phoneLast10");
+    expect(source).not.toContain("substring(digits.length - 10)");
     expect(source).not.toContain("takeLast(10)");
     expect(source).toContain('OutgoingMatch("ambiguous")');
     expect(source).toContain('OutgoingMatch("no_match")');

@@ -416,6 +416,7 @@ export function useUpdateLead() {
         data && typeof data === "object"
           ? (data as Partial<LeadDetail>)
           : cachePatchFromPayload(variables.payload);
+      void queryClient.cancelQueries({ queryKey: ["leads", variables.leadId] });
       patchLeadInList(queryClient, variables.leadId, confirmed);
       patchLeadInInfiniteCaches(queryClient, variables.leadId, confirmed);
       queryClient.setQueryData<LeadDetail>(["leads", variables.leadId], (current) =>
@@ -454,8 +455,13 @@ export function useUpdateLead() {
         return;
       }
 
-      // Background reconcile — UI already updated optimistically.
-      void queryClient.invalidateQueries({ queryKey: ["leads"], refetchType: "active" });
+      // Lists refresh from the server. This lead stays on the PATCH body so a
+      // 15-second GET cache cannot replace the save that just succeeded.
+      void queryClient.invalidateQueries({
+        predicate: (query) =>
+          query.queryKey[0] === "leads" && query.queryKey[1] !== variables.leadId,
+        refetchType: "active",
+      });
     },
   });
 }
