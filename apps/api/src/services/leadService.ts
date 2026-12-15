@@ -176,6 +176,7 @@ export interface UpdateLeadInput {
     reason: string;
     closeReason: string;
     closeReasonNote: string;
+    subStatus: string | null;
     exceptionReason?: string | null;
     exceptionDurationHours?: number | null;
   }>;
@@ -830,6 +831,7 @@ export const leadService = {
         city: leads.city,
         state: leads.state,
         leadStatus: leads.leadStatus,
+        subStatus: leads.subStatus,
         temperature: leads.temperature,
         leadSource: leads.leadSource,
         projectName: leads.projectName,
@@ -870,6 +872,7 @@ export const leadService = {
         city: row.city,
         state: row.state,
         leadStatus: row.leadStatus,
+        subStatus: row.subStatus,
         temperature: row.temperature,
         leadSource: row.leadSource,
         projectId: row.projectId,
@@ -1488,6 +1491,11 @@ export const leadService = {
     );
 
     if (resolvedStatus !== undefined) update.leadStatus = resolvedStatus;
+    if (payload.subStatus !== undefined) {
+      update.subStatus = payload.subStatus;
+    } else if (resolvedStatus !== undefined && resolvedStatus !== existing.leadStatus) {
+      update.subStatus = null;
+    }
     if (resolvedStatus !== undefined && resolvedStatus !== existing.leadStatus) {
       if ((NA_STATUSES as string[]).includes(resolvedStatus)) {
         update.naSinceAt = new Date();

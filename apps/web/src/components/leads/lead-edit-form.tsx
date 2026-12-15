@@ -10,7 +10,7 @@ import { Button } from "@propninja/ui/button";
 import { Input } from "@propninja/ui/input";
 import { Label } from "@propninja/ui/label";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 import { parseDatetimeLocalAsIst, toDatetimeLocalIst } from "@propninja/types/ist";
 
@@ -92,26 +92,6 @@ export function LeadEditForm({ lead, onSuccess }: LeadEditFormProps) {
   const [error, setError] = useState<string | null>(null);
 
   const isTerminal = TERMINAL_STATUSES.includes(leadStatus as (typeof TERMINAL_STATUSES)[number]);
-
-  useEffect(() => {
-    setFirstName(lead.firstName);
-    setLastName(lead.lastName);
-    setPhone(lead.phone ?? "");
-    setSecondaryPhone(lead.secondaryPhone ?? "");
-    setEmail(lead.email ?? "");
-    setCity(lead.city ?? "");
-    setState(lead.state ?? "");
-    setLeadSource(normalizeLeadSourceValue(lead.leadSource ?? "") || lead.leadSource || "");
-    setLeadStatus(lead.leadStatus);
-    setTemperature(lead.temperature ?? "");
-    setNotes(lead.notes ?? "");
-    setTags((lead.tags ?? []).join(", "));
-    setNextFollowupAt(toDatetimeLocalIst(lead.nextFollowupAt));
-    setEstimatedValue(lead.estimatedValue ?? "");
-    setProjectId(lead.projectId ?? "");
-    setCloseReason("");
-    setCloseReasonNote("");
-  }, [lead]);
 
   const mutation = useMutation({
     mutationFn: () =>

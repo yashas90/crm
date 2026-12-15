@@ -39,12 +39,16 @@ function isUuid(value: string | null | undefined): value is string {
   return Boolean(value && UUID_RE.test(value));
 }
 
+const FOLLOW_UP_WITH_STATUS = new Set<LeadStatus>(["contacted", "qualified", "negotiation"]);
+
 export function buildLeadStatusPatch(
   payload: {
     leadStatus: LeadStatus;
+    statusLabel?: string;
     assignedTo?: string;
     closeReason?: string;
     closeReasonNote?: string;
+    nextFollowupAt?: string | null;
   },
   lead: {
     assignedUser?: { id: string } | null;
@@ -52,6 +56,17 @@ export function buildLeadStatusPatch(
   options: { canReassign: boolean },
 ): Record<string, unknown> {
   const patch: Record<string, unknown> = { leadStatus: payload.leadStatus };
+  const label = payload.statusLabel?.trim();
+  if (label) patch.statusLabel = label;
+  if (
+    payload.nextFollowupAt &&
+    FOLLOW_UP_WITH_STATUS.has(payload.leadStatus) &&
+    !(TERMINAL_LEAD_STATUSES_REQUIRING_CLOSE_REASON as readonly string[]).includes(
+      payload.leadStatus,
+    )
+  ) {
+    patch.nextFollowupAt = payload.nextFollowupAt;
+  }
 
   if (
     (TERMINAL_LEAD_STATUSES_REQUIRING_CLOSE_REASON as readonly string[]).includes(

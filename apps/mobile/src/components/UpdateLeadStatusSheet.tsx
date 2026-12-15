@@ -69,7 +69,9 @@ export function UpdateLeadStatusSheet({
 
   const [selectedLabel, setSelectedLabel] = useState<string | null>(null);
   const [notes, setNotes] = useState("");
-  const [assigneeId, setAssigneeId] = useState<string | null>(null);
+  const [assigneeId, setAssigneeId] = useState<string | null>(
+    currentAssigneeId ?? defaultAssigneeId ?? null,
+  );
   const [assignOpen, setAssignOpen] = useState(false);
   const [nextFollowupAt, setNextFollowupAt] = useState<string | null>(null);
   const [closeReason, setCloseReason] = useState<string | null>(null);
@@ -78,25 +80,23 @@ export function UpdateLeadStatusSheet({
   const showAssignee = assigneeOptions.length > 0;
 
   useEffect(() => {
-    if (!visible) return;
-    setSelectedLabel(null);
-    setNotes("");
+    if (selectedLabel) return;
     setAssigneeId(currentAssigneeId ?? defaultAssigneeId ?? null);
-    setAssignOpen(false);
-    setNextFollowupAt(null);
-    setCloseReason(null);
-    setCloseReasonNote("");
-  }, [visible, currentAssigneeId, defaultAssigneeId]);
+  }, [currentAssigneeId, defaultAssigneeId, selectedLabel]);
 
   const selectedOption = MOBILE_LEAD_STATUS_OPTIONS.find((o) => o.label === selectedLabel);
-  const showFollowUpPicker = selectedOption?.label === "Callback";
+  const showFollowUpPicker = selectedOption
+    ? selectedOption.value === "contacted" ||
+      selectedOption.value === "qualified" ||
+      selectedOption.value === "negotiation"
+    : false;
   const isTerminal = selectedOption ? TERMINAL_STATUSES.includes(selectedOption.value) : false;
   const assigneeName =
     assigneeOptions.find((u) => u.id === assigneeId)?.name ??
     (assigneeId ? "Selected agent" : "You");
 
   function handleSave() {
-    if (!selectedOption) return;
+    if (!selectedOption || isSaving) return;
     if (showFollowUpPicker && !nextFollowupAt) {
       Alert.alert("Callback time required", "Pick when to call this lead back.");
       return;
@@ -262,7 +262,10 @@ export function UpdateLeadStatusSheet({
                   testID="update-lead-status-save"
                 >
                   {isSaving ? (
-                    <ActivityIndicator color="#fff" />
+                    <>
+                      <ActivityIndicator color="#fff" />
+                      <Text style={styles.saveButtonText}>Saving…</Text>
+                    </>
                   ) : (
                     <Text style={styles.saveButtonText}>Save & finish</Text>
                   )}
@@ -402,10 +405,13 @@ function createStyles(colors: { [key: string]: string }) {
     cancelButtonText: { color: "#fff", fontWeight: "700", fontSize: 15 },
     saveButton: {
       flex: 1,
+      flexDirection: "row",
+      gap: 8,
       backgroundColor: colors.primary,
       borderRadius: radii.pill,
       paddingVertical: 14,
       alignItems: "center",
+      justifyContent: "center",
     },
     saveButtonDisabled: { opacity: 0.5 },
     saveButtonText: { color: "#fff", fontWeight: "700", fontSize: 15 },

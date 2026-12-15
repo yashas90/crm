@@ -186,6 +186,7 @@ describe("updateLeadBodySchema", () => {
     if (parsed.success) {
       expect(parsed.data.leadStatus).toBe("not_interested");
       expect(parsed.data.nextFollowupAt).toBeNull();
+      expect(parsed.data.subStatus).toBe("Not Interested");
     }
   });
 

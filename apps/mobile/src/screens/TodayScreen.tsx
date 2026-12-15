@@ -16,13 +16,7 @@ import {
   useTodayCallSummary,
   useTodayCalls,
 } from "@/hooks/use-calls";
-import {
-  type LeadRow,
-  useAddLeadNote,
-  useTodayQueue,
-  useUpdateLead,
-  useUpdateLeadFollowUp,
-} from "@/hooks/use-leads";
+import { type LeadRow, useAddLeadNote, useTodayQueue, useUpdateLead } from "@/hooks/use-leads";
 import { type SiteVisit, formatVisitTime, useTodaySiteVisits } from "@/hooks/use-site-visits";
 import { useAssignableUsers } from "@/hooks/use-users";
 import { useAutoDialerCallLog } from "@/hooks/useAutoDialerCallLog";
@@ -335,7 +329,6 @@ export function TodayScreen({ route, navigation }: Props) {
   });
 
   const activePostCallLeadId = postCallLeadId ?? dialerLog.autoLoggedCall?.leadId ?? "";
-  const updateFollowUp = useUpdateLeadFollowUp(activePostCallLeadId);
   const addNote = useAddLeadNote(activePostCallLeadId);
 
   const statusLead = activePostCallLeadId
@@ -407,15 +400,29 @@ export function TodayScreen({ route, navigation }: Props) {
       const patch = buildLeadStatusPatch(payload, lead, { canReassign });
 
       await updateLead.mutateAsync({ leadId: lead.id, payload: patch });
+    } catch (err) {
+      Alert.alert(
+        "Status not saved",
+        err instanceof Error ? err.message : "Could not update lead. Try Save again.",
+      );
+      return;
+    }
 
-      if (payload.nextFollowupAt) {
-        await updateFollowUp.mutateAsync({ nextFollowupAt: payload.nextFollowupAt });
-      }
-
-      if (noteText) {
+    if (noteText) {
+      try {
         await addNote.mutateAsync(noteText);
+      } catch (err) {
+        Alert.alert(
+          "Status saved",
+          err instanceof Error
+            ? `The status was saved. The note was not: ${err.message}`
+            : "The status was saved. The note was not. You can retry the note.",
+        );
+        return;
       }
+    }
 
+    try {
       if (isNaLeadStatus(payload.leadStatus)) {
         setStatusSheetOpen(false);
         setStatusSheetAfterCall(false);
@@ -640,7 +647,7 @@ export function TodayScreen({ route, navigation }: Props) {
         defaultAssigneeId={statusLead?.assignedUser?.id ?? getCurrentUserId()}
         assigneeOptions={canReassign ? (assignableUsers.data?.items ?? []) : []}
         assigneeLabel={sessionUser?.role === "agent" ? "Return to admin" : "Assign to"}
-        isSaving={updateLead.isPending || updateFollowUp.isPending || addNote.isPending}
+        isSaving={updateLead.isPending || addNote.isPending}
         onClose={() => {
           setStatusSheetOpen(false);
           setStatusSheetAfterCall(false);

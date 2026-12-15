@@ -28,7 +28,7 @@ export function LeadEditModal({ lead, open, onOpenChange }: LeadEditModalProps) 
           </DialogTitle>
           <DialogDescription>Update basic lead fields. No calling from web.</DialogDescription>
         </DialogHeader>
-        <LeadEditForm lead={lead} onSuccess={() => onOpenChange(false)} />
+        <LeadEditForm key={lead.id} lead={lead} onSuccess={() => onOpenChange(false)} />
       </DialogContent>
     </Dialog>
   );

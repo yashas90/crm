@@ -368,7 +368,7 @@ export default function LeadDetailPage() {
             <CardTitle className="text-base">Edit lead</CardTitle>
           </CardHeader>
           <CardContent>
-            <LeadEditForm lead={lead} onSuccess={() => setShowEdit(false)} />
+            <LeadEditForm key={lead.id} lead={lead} onSuccess={() => setShowEdit(false)} />
           </CardContent>
         </Card>
       ) : null}

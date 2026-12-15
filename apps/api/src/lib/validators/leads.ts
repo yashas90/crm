@@ -179,7 +179,10 @@ export function preprocessUpdateLeadBody(input: unknown): unknown {
   if (typeof input !== "object" || input === null) return input;
   const body = { ...(input as Record<string, unknown>) };
 
-  // Mobile-only UI fields — never validated server-side.
+  // The sheet sends the chip the employee tapped. Keep it as sub_status.
+  if (typeof body.statusLabel === "string" && body.statusLabel.trim() && body.subStatus == null) {
+    body.subStatus = body.statusLabel.trim();
+  }
   body.statusLabel = undefined;
 
   if (body.assignedTo === "" || body.assignedTo === null) {
@@ -236,6 +239,8 @@ const updateLeadFieldsSchema = leadWritableFieldsSchema.partial().extend({
   stage: z.string().optional(),
   closeReason: z.string().optional(),
   closeReasonNote: z.string().max(500).optional(),
+  /** Employee-facing choice (Callback, Meeting Scheduled, …). Stored separately from lead_status. */
+  subStatus: z.string().trim().min(1).max(80).optional(),
 });
 
 export const updateLeadBodySchema = z.preprocess(

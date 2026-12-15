@@ -24,6 +24,7 @@ export type LeadRow = {
   secondaryPhone?: string | null;
   city: string | null;
   leadStatus: string;
+  subStatus?: string | null;
   temperature: string | null;
   leadSource: string | null;
   projectName?: string | null;

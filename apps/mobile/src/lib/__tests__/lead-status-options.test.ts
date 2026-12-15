@@ -83,6 +83,23 @@ describe("buildLeadStatusPatch", () => {
     }
   });
 
+  it("sends the chosen label and follow-up on the same status update", () => {
+    const patch = buildLeadStatusPatch(
+      {
+        leadStatus: "qualified",
+        statusLabel: "Meeting Scheduled",
+        nextFollowupAt: "2026-07-30T15:00:00.000Z",
+      },
+      lead,
+      { canReassign: false },
+    );
+    expect(patch).toEqual({
+      leadStatus: "qualified",
+      statusLabel: "Meeting Scheduled",
+      nextFollowupAt: "2026-07-30T15:00:00.000Z",
+    });
+  });
+
   it("only sends leadStatus for active statuses", () => {
     const patch = buildLeadStatusPatch({ leadStatus: "contacted" }, lead, { canReassign: false });
     expect(patch).toEqual({ leadStatus: "contacted" });

@@ -87,6 +87,29 @@ describe("getLeadStatusDisplay", () => {
     expect(result.secondary).toBeUndefined();
   });
 
+  it("shows a saved disposition ahead of the generic callback chip", () => {
+    const result = getLeadStatusDisplay(
+      {
+        leadStatus: "negotiation",
+        subStatus: "Expression Of Interest",
+        nextFollowupAt: "2026-07-30T15:00:00.000Z",
+      },
+      now,
+    );
+    expect(result.primary).toBe("Expression Of Interest");
+  });
+
+  it("shows qualified when a follow-up exists without a saved disposition", () => {
+    const result = getLeadStatusDisplay(
+      {
+        leadStatus: "qualified",
+        nextFollowupAt: "2026-07-30T15:00:00.000Z",
+      },
+      now,
+    );
+    expect(result.primary).toBe("Qualified");
+  });
+
   it("shows site visit from follow-up type", () => {
     const result = getLeadStatusDisplay(
       {

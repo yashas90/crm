@@ -27,6 +27,7 @@ export type LeadRow = {
   lastName: string;
   phone: string | null;
   leadStatus: string;
+  subStatus?: string | null;
   temperature: string | null;
   email: string | null;
   city: string | null;
@@ -315,6 +316,33 @@ type InfiniteLeadsData = {
   pageParams: unknown[];
 };
 
+function cachePatchFromPayload(payload: Record<string, unknown>): Record<string, unknown> {
+  const { statusLabel, ...rest } = payload;
+  return {
+    ...rest,
+    ...(typeof statusLabel === "string" && statusLabel.trim()
+      ? { subStatus: statusLabel.trim() }
+      : {}),
+  };
+}
+
+function patchLeadInList(
+  queryClient: ReturnType<typeof useQueryClient>,
+  leadId: string,
+  patch: Record<string, unknown>,
+) {
+  queryClient.setQueriesData<{ items?: LeadRow[] }>({ queryKey: ["leads"] }, (old) => {
+    if (!old?.items) return old;
+    let changed = false;
+    const items = old.items.map((lead) => {
+      if (lead.id !== leadId) return lead;
+      changed = true;
+      return { ...lead, ...patch } as LeadRow;
+    });
+    return changed ? { ...old, items } : old;
+  });
+}
+
 function patchLeadInInfiniteCaches(
   queryClient: ReturnType<typeof useQueryClient>,
   leadId: string,
@@ -346,31 +374,40 @@ export function useUpdateLead() {
       apiPatch(`/api/leads/${leadId}`, payload),
     onMutate: async ({ leadId, payload }) => {
       await queryClient.cancelQueries({ queryKey: ["leads"] });
+      const previousLeads = queryClient.getQueriesData({ queryKey: ["leads"] });
       const previousInfinite = queryClient.getQueriesData<InfiniteLeadsData>({
         queryKey: ["leads", "infinite"],
       });
       const previousDetail = queryClient.getQueryData<LeadDetail>(["leads", leadId]);
 
-      patchLeadInInfiniteCaches(queryClient, leadId, payload);
+      const cachePatch = cachePatchFromPayload(payload);
+      patchLeadInList(queryClient, leadId, cachePatch);
+      patchLeadInInfiniteCaches(queryClient, leadId, cachePatch);
       if (previousDetail) {
         queryClient.setQueryData<LeadDetail>(["leads", leadId], {
           ...previousDetail,
-          ...payload,
+          ...cachePatch,
         } as LeadDetail);
       }
 
-      return { previousInfinite, previousDetail, leadId };
+      return { previousLeads, previousInfinite, previousDetail, leadId };
     },
     onError: (_err, _variables, context) => {
       if (!context) return;
-      for (const [key, data] of context.previousInfinite) {
+      for (const [key, data] of context.previousLeads) {
         queryClient.setQueryData(key, data);
       }
-      if (context.previousDetail) {
-        queryClient.setQueryData(["leads", context.leadId], context.previousDetail);
-      }
     },
-    onSuccess: (_data, variables) => {
+    onSuccess: (data, variables) => {
+      const confirmed =
+        data && typeof data === "object"
+          ? (data as Partial<LeadDetail>)
+          : cachePatchFromPayload(variables.payload);
+      patchLeadInList(queryClient, variables.leadId, confirmed);
+      patchLeadInInfiniteCaches(queryClient, variables.leadId, confirmed);
+      queryClient.setQueryData<LeadDetail>(["leads", variables.leadId], (current) =>
+        current ? ({ ...current, ...confirmed } as LeadDetail) : (confirmed as LeadDetail),
+      );
       if ("nextFollowupAt" in variables.payload) {
         const cached =
           queryClient.getQueryData<LeadRow>(["leads", variables.leadId]) ??

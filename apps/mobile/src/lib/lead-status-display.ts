@@ -1,7 +1,6 @@
-import { inferFollowupType } from "@/lib/followup-type";
-
 export type LeadStatusDisplayInput = {
   leadStatus?: string | null;
+  subStatus?: string | null;
   tags?: string[] | null;
   customFields?: Record<string, unknown> | null;
   nextFollowupAt?: string | null;
@@ -26,6 +25,17 @@ const NEW_LEAD_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
 function tagIncludes(tags: string[], needle: string) {
   return tags.some((tag) => tag.includes(needle));
+}
+
+/** Meeting and site visit only when the lead actually recorded that type. */
+function explicitFollowupKind(lead: LeadStatusDisplayInput): "meeting" | "site_visit" | null {
+  const custom = lead.customFields ?? {};
+  const explicit = custom.followup_type ?? custom.followupType ?? custom.reminder_type;
+  if (explicit === "meeting" || explicit === "site_visit") return explicit;
+  const tags = (lead.tags ?? []).map((tag) => tag.toLowerCase());
+  if (tags.some((tag) => tag.includes("site") || tag === "site_visit")) return "site_visit";
+  if (tags.some((tag) => tag.includes("meeting"))) return "meeting";
+  return null;
 }
 
 /**
@@ -63,11 +73,18 @@ export function getLeadStatusDisplay(
     if (Number.isFinite(due) && due <= now.getTime()) {
       return { primary: "Overdue", tone: "overdue" };
     }
+  }
 
-    const type = inferFollowupType(lead);
+  const savedChoice = lead.subStatus?.trim();
+  if (savedChoice) {
+    return { primary: savedChoice, tone: "callback" };
+  }
+
+  if (lead.nextFollowupAt && new Date(lead.nextFollowupAt).getTime() > now.getTime()) {
+    const type = explicitFollowupKind(lead);
     if (type === "meeting") return { primary: "Meeting", tone: "callback" };
     if (type === "site_visit") return { primary: "Site Visit", tone: "callback" };
-    return { primary: "Callback", tone: "callback" };
+    if (status === "contacted") return { primary: "Callback", tone: "callback" };
   }
 
   if (status === "contacted") {

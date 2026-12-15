@@ -54,6 +54,7 @@ export async function promoteNewLeadToContacted(
         eq(leads.orgId, SINGLE_TENANT_ORG_ID),
         eq(leads.id, leadId),
         eq(leads.leadStatus, "new"),
+        isNull(leads.subStatus),
         isNull(leads.deletedAt),
       ),
     )

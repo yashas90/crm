@@ -246,15 +246,31 @@ export function LeadDetailScreen({ route, navigation }: Props) {
       const patch = buildLeadStatusPatch(payload, lead, { canReassign });
 
       await updateLead.mutateAsync({ leadId: lead.id, payload: patch });
+    } catch (err) {
+      setIsExitingLead(false);
+      Alert.alert(
+        "Status not saved",
+        err instanceof Error ? err.message : "Could not update lead. Try Save again.",
+      );
+      return;
+    }
 
-      if (payload.nextFollowupAt) {
-        await updateFollowUp.mutateAsync({ nextFollowupAt: payload.nextFollowupAt });
-      }
-
-      if (noteText) {
+    if (noteText) {
+      try {
         await addNote.mutateAsync(noteText);
+      } catch (err) {
+        setIsExitingLead(false);
+        Alert.alert(
+          "Status saved",
+          err instanceof Error
+            ? `The status was saved. The note was not: ${err.message}`
+            : "The status was saved. The note was not. You can retry the note.",
+        );
+        return;
       }
+    }
 
+    try {
       setStatusSheetOpen(false);
       setStatusSheetAfterCall(false);
       dialerLog.clearAutoLoggedCall();
