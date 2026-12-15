@@ -10,43 +10,13 @@ import {
   classifyDataCall,
   classifyDeviceCall,
   classifyLeadCall,
+  partitionCombinedCalls,
 } from "./combinedCallStats.js";
 import { SINGLE_TENANT_ORG_ID } from "./constants.js";
 import { sqlRows, uuidArray } from "./contactPool/sql.js";
 import type { Database } from "./db.js";
 import { leadSourceLowerVariants } from "./leadSourceAliases.js";
 import { sqlTimestamptz } from "./sqlTimestamp.js";
-
-export function combinedCallSourceFlags(input: {
-  callBucket?: "data" | "lead" | "combined";
-  leadAttributeFilter: boolean;
-}): Pick<
-  LoadCombinedCallEventsInput,
-  "includeDataCalls" | "includeDeviceCalls" | "includeLeadCalls" | "leadLinkedOnly"
-> {
-  if (input.callBucket === "data") {
-    return {
-      includeDataCalls: true,
-      includeDeviceCalls: false,
-      includeLeadCalls: false,
-      leadLinkedOnly: false,
-    };
-  }
-  if (input.callBucket === "lead") {
-    return {
-      includeDataCalls: false,
-      includeDeviceCalls: true,
-      includeLeadCalls: true,
-      leadLinkedOnly: true,
-    };
-  }
-  return {
-    includeDataCalls: !input.leadAttributeFilter,
-    includeDeviceCalls: true,
-    includeLeadCalls: true,
-    leadLinkedOnly: true,
-  };
-}
 
 export type LoadCombinedCallEventsInput = {
   from: Date;
@@ -168,7 +138,15 @@ export async function loadCombinedCallInputs(
             call_type,
             call_start_time,
             duration_seconds,
-            call_log_id
+            call_log_id,
+            exists (
+              select 1
+              from contact_pool pool
+              where pool.org_id = ${SINGLE_TENANT_ORG_ID}::uuid
+                and length(regexp_replace(coalesce(pool.phone, ''), '[^0-9]', '', 'g')) >= 8
+                and right(regexp_replace(coalesce(pool.phone, ''), '[^0-9]', '', 'g'), 10)
+                  = right(regexp_replace(coalesce(agent_call_logs.phone_number, ''), '[^0-9]', '', 'g'), 10)
+            ) as matches_data_contact
           from agent_call_logs
           where call_start_time >= ${from}
             and call_start_time <= ${to}
@@ -206,6 +184,10 @@ export async function loadCombinedCallInputs(
     startedAt: asDate(row.call_start_time as Date | string),
     durationSeconds: row.duration_seconds == null ? null : asNumber(row.duration_seconds),
     callLogId: row.call_log_id == null ? null : String(row.call_log_id),
+    matchesDataContact:
+      row.matches_data_contact === true ||
+      row.matches_data_contact === "t" ||
+      row.matches_data_contact === "true",
   }));
 
   return { lead, data, device };
@@ -279,12 +261,14 @@ export async function loadAgentTalktime(
     from: input.from,
     to: input.to,
     userIds: people.map((person) => person.id),
-    includeDataCalls: !sourceFilter,
+    // Data Centre logs stay loaded so a converted contact is not counted as a lead call.
+    includeDataCalls: true,
     includeDeviceCalls: true,
     leadLinkedOnly: true,
     leadCallFilter: sourceFilter,
   });
-  const { byUser } = aggregateCombinedCalls(events);
+  const parts = partitionCombinedCalls(events);
+  const { byUser } = aggregateCombinedCalls(sourceFilter ? parts.lead : parts.combined);
 
   return people
     .map((person) => {

@@ -67,4 +67,14 @@ describe("meta graph pull pause", () => {
     expect(metaPageIsolated("page-b")).toBe(false);
     resetMetaGraphPullPause();
   });
+
+  it("ignores an expired global cooldown", () => {
+    resetMetaGraphPullPause();
+    const started = new Date(Date.now() - 20 * 60 * 1000);
+    expect(metaPauseUntilMs(started, 900)).toBe(0);
+    restoreMetaGraphPause(metaPauseUntilMs(started, 900), []);
+    expect(metaGraphPullPaused()).toBe(false);
+    expect(metaLeadReadPaused("healthy-page")).toBe(false);
+    resetMetaGraphPullPause();
+  });
 });

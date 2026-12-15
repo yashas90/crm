@@ -6,6 +6,7 @@ import {
   classifyDataCall,
   classifyDeviceCall,
   classifyLeadCall,
+  partitionCombinedCalls,
   sumCallCountTotals,
 } from "./combinedCallStats.js";
 
@@ -80,6 +81,102 @@ describe("combined call stats", () => {
     expect(stats?.outgoingAnswered).toBe(1);
     expect(stats?.totalTalkTimeSeconds).toBe(45);
     expect(stats?.connected).toBe(1);
+
+    const parts = partitionCombinedCalls([lead, data, device]);
+    expect(parts.data).toHaveLength(1);
+    expect(parts.lead).toHaveLength(0);
+    expect(parts.combined).toHaveLength(1);
+    expect(aggregateCombinedCalls(parts.data).totals.totalTalkTimeSeconds).toBe(45);
+    expect(aggregateCombinedCalls(parts.lead).totals.totalTalkTimeSeconds).toBe(0);
+  });
+
+  it("keeps a converted Data Centre call out of the Leads report", () => {
+    const start = istWallClockToDate("2026-12-15", 10, 0);
+    const at = (minutes: number) => new Date(start.getTime() + minutes * 60_000);
+    const dataAnswered = (phone: string, minutes: number, seconds: number) =>
+      classifyDataCall({
+        userId: agentId,
+        phone,
+        calledAt: at(minutes),
+        outcome: "interested",
+        durationSeconds: seconds,
+      });
+    const dataMissed = (phone: string, minutes: number) =>
+      classifyDataCall({
+        userId: agentId,
+        phone,
+        calledAt: at(minutes),
+        outcome: "no_answer",
+        durationSeconds: 0,
+      });
+    const leadCall = (
+      phone: string,
+      minutes: number,
+      seconds: number,
+      direction: "incoming" | "outgoing",
+      status: string,
+    ) =>
+      classifyLeadCall({
+        userId: agentId,
+        phone,
+        startedAt: at(minutes),
+        direction,
+        status,
+        outcome: status === "completed" ? "answered" : "no_answer",
+        disposition: status === "completed" ? "answered" : "no_answer",
+        durationSeconds: seconds,
+        hasLead: true,
+      });
+
+    const overlap = dataAnswered("9000000001", 0, 80);
+    const overlapCopy = leadCall("9000000001", 0, 80, "outgoing", "completed");
+    const events = [
+      dataAnswered("9000000002", 10, 100),
+      dataMissed("9000000003", 20),
+      overlap,
+      overlapCopy,
+      leadCall("9000000011", 30, 50, "incoming", "completed"),
+      leadCall("9000000012", 40, 0, "incoming", "missed"),
+      leadCall("9000000013", 50, 120, "outgoing", "completed"),
+      leadCall("9000000014", 60, 90, "outgoing", "completed"),
+      leadCall("9000000015", 70, 0, "outgoing", "failed"),
+      leadCall("9000000016", 80, 70, "outgoing", "completed"),
+      leadCall("9000000017", 90, 45, "outgoing", "completed"),
+      classifyDeviceCall({
+        userId: agentId,
+        phone: "9000000099",
+        callType: "OUTGOING",
+        startedAt: at(100),
+        durationSeconds: 30,
+        matchesDataContact: true,
+      }),
+    ];
+
+    const parts = partitionCombinedCalls(events);
+    const data = aggregateCombinedCalls(parts.data).totals;
+    const lead = aggregateCombinedCalls(parts.lead).totals;
+    const combined = aggregateCombinedCalls(parts.combined).totals;
+
+    expect(parts.data).toHaveLength(3);
+    expect(parts.lead).toHaveLength(7);
+    expect(parts.combined).toHaveLength(10);
+    expect(parts.ambiguous).toHaveLength(1);
+    expect(data.totalCalls + lead.totalCalls).toBe(combined.totalCalls);
+    expect(data.incomingTotal + lead.incomingTotal).toBe(combined.incomingTotal);
+    expect(data.outgoingTotal + lead.outgoingTotal).toBe(combined.outgoingTotal);
+    expect(data.incomingAnswered + lead.incomingAnswered).toBe(combined.incomingAnswered);
+    expect(data.outgoingAnswered + lead.outgoingAnswered).toBe(combined.outgoingAnswered);
+    expect(data.outgoingNotConnected + lead.outgoingNotConnected).toBe(
+      combined.outgoingNotConnected,
+    );
+    expect(data.totalTalkTimeSeconds + lead.totalTalkTimeSeconds).toBe(
+      combined.totalTalkTimeSeconds,
+    );
+    expect(combined.totalTalkTimeSeconds).toBe(555);
+    expect(combined.incomingAnswered).toBe(1);
+    expect(combined.incomingMissed).toBe(1);
+    expect(combined.outgoingAnswered).toBe(6);
+    expect(combined.outgoingNotConnected).toBe(2);
   });
 
   it("counts one dial when the app log and the phone log are a ring apart", () => {

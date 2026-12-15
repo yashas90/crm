@@ -16,10 +16,8 @@ if (
 const { sql } = await import("drizzle-orm");
 const { Hono } = await import("hono");
 const { getDb } = await import("../lib/db.js");
-const { dedupeCombinedCalls } = await import("../lib/combinedCallStats.js");
-const { combinedCallSourceFlags, loadCombinedCallEvents } = await import(
-  "../lib/loadCombinedCallEvents.js"
-);
+const { partitionCombinedCalls } = await import("../lib/combinedCallStats.js");
+const { loadCombinedCallEvents } = await import("../lib/loadCombinedCallEvents.js");
 const { callingDataWorkspaceRoutes } = await import("../routes/callingDataWorkspace.js");
 const { logOutcome } = await import("./callingDataService.js");
 const { requestCallingData, teamCallingQuota } = await import("./contactPoolService.js");
@@ -485,16 +483,155 @@ describe("calling data allocation and conversion", () => {
     `);
     const from = new Date(Date.now() - 60 * 60 * 1000);
     const to = new Date(Date.now() + 60 * 60 * 1000);
-    const load = (bucket: "data" | "lead" | "combined") =>
-      loadCombinedCallEvents(getDb(), {
-        from,
-        to,
-        userIds: [agentId],
-        ...combinedCallSourceFlags({ callBucket: bucket, leadAttributeFilter: false }),
-      });
-    expect(dedupeCombinedCalls(await load("data"))).toHaveLength(1);
-    expect(dedupeCombinedCalls(await load("lead"))).toHaveLength(1);
-    expect(dedupeCombinedCalls(await load("combined"))).toHaveLength(1);
+    const events = await loadCombinedCallEvents(getDb(), {
+      from,
+      to,
+      userIds: [agentId],
+      includeDataCalls: true,
+      includeDeviceCalls: true,
+      includeLeadCalls: true,
+      leadLinkedOnly: true,
+    });
+    const parts = partitionCombinedCalls(events);
+    expect(parts.data).toHaveLength(1);
+    expect(parts.lead).toHaveLength(0);
+    expect(parts.combined).toHaveLength(1);
+    expect(parts.ambiguous).toHaveLength(0);
+  });
+
+  it("keeps converted Data Centre calls out of the Leads totals", async () => {
+    const agentId = await insertUser("agent", "exclusive");
+    await insertContacts(4);
+    const contacts = await getDb().execute(sql`
+      SELECT contact_id, phone
+      FROM contact_pool
+      WHERE notes = ${RUN}
+      ORDER BY phone DESC
+      LIMIT 4
+    `);
+    const leadRows = await getDb().execute(sql`
+      INSERT INTO leads (
+        org_id, lead_code, assigned_to, first_name, last_name, phone, lead_status, lead_source
+      )
+      SELECT
+        ${ORG}::uuid,
+        ${`${RUN}-ex-`} || n::text,
+        ${agentId}::uuid,
+        'Exclusive',
+        'Lead',
+        (9800000000 + n)::text,
+        'new',
+        'referral'
+      FROM generate_series(1, 8) AS n
+      RETURNING id, phone
+    `);
+    expect(leadRows).toHaveLength(8);
+    const base = new Date("2026-12-15T04:30:00.000Z");
+    const stamp = (minutes: number) => new Date(base.getTime() + minutes * 60_000).toISOString();
+    const dataPlan = [
+      { phone: String(contacts[0]?.phone), seconds: 100, outcome: "interested", minute: 0 },
+      { phone: String(contacts[1]?.phone), seconds: 0, outcome: "no_answer", minute: 10 },
+      { phone: String(contacts[2]?.phone), seconds: 80, outcome: "interested", minute: 20 },
+    ];
+    for (const row of dataPlan) {
+      await getDb().execute(sql`
+        INSERT INTO contact_call_logs (org_id, contact_id, agent_id, called_at, duration_seconds, outcome)
+        SELECT ${ORG}::uuid, contact_id, ${agentId}::uuid, ${stamp(row.minute)}::timestamptz,
+               ${row.seconds}, ${row.outcome}
+        FROM contact_pool
+        WHERE phone = ${row.phone} AND notes = ${RUN}
+      `);
+    }
+    await getDb().execute(sql`
+      INSERT INTO call_records (
+        org_id, user_id, lead_id, phone_number, direction, status, source, started_at, duration_seconds, outcome
+      )
+      VALUES (
+        ${ORG}::uuid, ${agentId}::uuid, ${String(leadRows[0]?.id)}::uuid, ${dataPlan[2]?.phone},
+        'outgoing', 'completed', 'web-manual', ${stamp(20)}::timestamptz, 80, 'answered'
+      )
+    `);
+    const leadPlan = [
+      { index: 1, direction: "incoming", status: "completed", seconds: 50, minute: 30 },
+      { index: 2, direction: "incoming", status: "missed", seconds: 0, minute: 40 },
+      { index: 3, direction: "outgoing", status: "completed", seconds: 120, minute: 50 },
+      { index: 4, direction: "outgoing", status: "completed", seconds: 90, minute: 60 },
+      { index: 5, direction: "outgoing", status: "failed", seconds: 0, minute: 70 },
+      { index: 6, direction: "outgoing", status: "completed", seconds: 70, minute: 80 },
+      { index: 7, direction: "outgoing", status: "completed", seconds: 45, minute: 90 },
+    ];
+    for (const row of leadPlan) {
+      const lead = leadRows[row.index];
+      await getDb().execute(sql`
+        INSERT INTO call_records (
+          org_id, user_id, lead_id, phone_number, direction, status, source, started_at, duration_seconds, outcome
+        ) VALUES (
+          ${ORG}::uuid,
+          ${agentId}::uuid,
+          ${String(lead?.id)}::uuid,
+          ${String(lead?.phone)},
+          ${row.direction},
+          ${row.status},
+          'web-manual',
+          ${stamp(row.minute)}::timestamptz,
+          ${row.seconds},
+          ${row.status === "completed" ? "answered" : "no_answer"}
+        )
+      `);
+    }
+    await getDb().execute(sql`
+      INSERT INTO leads (
+        org_id, lead_code, assigned_to, first_name, last_name, phone, lead_status, lead_source
+      ) VALUES (
+        ${ORG}::uuid, ${`${RUN}-amb`}, ${agentId}::uuid, 'Ambiguous', 'Lead', ${String(contacts[3]?.phone)},
+        'new', 'referral'
+      )
+    `);
+    await getDb().execute(sql`
+      INSERT INTO agent_call_logs (
+        event_id, user_id, device_id, phone_number, call_type, call_start_time, duration_seconds, call_log_id
+      ) VALUES (
+        ${`${RUN}-amb`},
+        ${agentId}::uuid,
+        ${`${RUN}-device`},
+        ${String(contacts[3]?.phone)},
+        'OUTGOING',
+        ${stamp(100)}::timestamptz,
+        30,
+        ${`${RUN}-amb`}
+      )
+    `);
+
+    const events = await loadCombinedCallEvents(getDb(), {
+      from: new Date(base.getTime() - 60_000),
+      to: new Date(base.getTime() + 3 * 60 * 60 * 1000),
+      userIds: [agentId],
+      includeDataCalls: true,
+      includeDeviceCalls: true,
+      includeLeadCalls: true,
+      leadLinkedOnly: true,
+    });
+    const parts = partitionCombinedCalls(events);
+    const { aggregateCombinedCalls } = await import("../lib/combinedCallStats.js");
+    const data = aggregateCombinedCalls(parts.data).totals;
+    const lead = aggregateCombinedCalls(parts.lead).totals;
+    const combined = aggregateCombinedCalls(parts.combined).totals;
+    expect(parts.data).toHaveLength(3);
+    expect(parts.lead).toHaveLength(7);
+    expect(parts.combined).toHaveLength(10);
+    expect(parts.ambiguous).toHaveLength(1);
+    expect(data.totalCalls + lead.totalCalls).toBe(combined.totalCalls);
+    expect(data.incomingTotal + lead.incomingTotal).toBe(combined.incomingTotal);
+    expect(data.outgoingTotal + lead.outgoingTotal).toBe(combined.outgoingTotal);
+    expect(data.outgoingAnswered + lead.outgoingAnswered).toBe(combined.outgoingAnswered);
+    expect(data.outgoingNotConnected + lead.outgoingNotConnected).toBe(
+      combined.outgoingNotConnected,
+    );
+    expect(data.incomingAnswered + lead.incomingAnswered).toBe(combined.incomingAnswered);
+    expect(data.totalTalkTimeSeconds + lead.totalTalkTimeSeconds).toBe(
+      combined.totalTalkTimeSeconds,
+    );
+    expect(combined.totalTalkTimeSeconds).toBe(555);
   });
 
   it("persists each of 50 lead and calling-data status saves on the first attempt", async () => {

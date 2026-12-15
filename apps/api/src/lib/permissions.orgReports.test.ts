@@ -10,8 +10,8 @@ const baseUser = {
 };
 
 describe("canViewOrgWideReports", () => {
-  it("is true for managers with reportee report access", () => {
-    expect(canViewOrgWideReports({ ...baseUser, role: "manager" })).toBe(true);
+  it("is false for an ordinary manager with reportee report access", () => {
+    expect(canViewOrgWideReports({ ...baseUser, role: "manager" })).toBe(false);
   });
 
   it("is true for admins", () => {

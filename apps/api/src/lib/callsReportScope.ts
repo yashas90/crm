@@ -17,8 +17,8 @@ export type ResolveCallsReportUserScopeInput = CallsReportUserScope & {
 /**
  * Agents always see themselves. Managers without org-wide report access are limited
  * to themselves plus users who report to them (or list them as general manager).
- * Admins and managers with reportee/org report access keep the requested user
- * filter (or org-wide when omitted).
+ * Admins (`reports:view_all`) keep the requested user filter, or the organization
+ * when it is omitted. Ordinary managers cannot widen that filter past their team.
  */
 export function resolveCallsReportUserScope(
   input: ResolveCallsReportUserScopeInput,
@@ -58,15 +58,7 @@ function uniqueIds(ids: string[]) {
   return [...new Set(ids)];
 }
 
-/**
- * With Team adds direct reports when the reporting tree is filled in.
- * When nobody is linked to the selected users, include every associate and manager.
- */
-export function expandTeamUserIds(
-  selectedIds: string[],
-  directReportIds: string[],
-  allStaffIds: string[],
-) {
-  const extras = directReportIds.length > 0 ? directReportIds : allStaffIds;
-  return uniqueIds([...selectedIds, ...extras]);
+/** With Team adds direct reports. An empty tree does not widen the selection to the organization. */
+export function expandTeamUserIds(selectedIds: string[], directReportIds: string[]) {
+  return uniqueIds([...selectedIds, ...directReportIds]);
 }

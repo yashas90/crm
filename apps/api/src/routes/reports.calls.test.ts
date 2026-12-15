@@ -71,22 +71,35 @@ describe("GET /api/reports/calls manager scope", () => {
     });
   });
 
-  it("lets managers load every employee's per-user call report", async () => {
+  it("limits an ordinary manager to the authorized team", async () => {
+    listManagerTeamUserIds.mockResolvedValue([managerUser.id, agentId]);
     const { reportsRoutes } = await import("./reports.js");
     const app = buildApp(managerUser);
     app.route("/api/reports", reportsRoutes);
 
-    const res = await app.request("/api/reports/calls?group_by=user");
+    const res = await app.request("/api/reports/calls?group_by=user&with_team=true");
     expect(res.status).toBe(200);
-    expect(listManagerTeamUserIds).not.toHaveBeenCalled();
+    expect(listManagerTeamUserIds).toHaveBeenCalledWith(managerUser.id);
     expect(getCallsReportPerUser).toHaveBeenCalledWith(
       expect.objectContaining({
-        userIds: undefined,
+        userIds: [managerUser.id, agentId],
       }),
     );
   });
 
-  it("lets managers filter the call report by any employee", async () => {
+  it("rejects a manager filter outside the authorized team", async () => {
+    const { reportsRoutes } = await import("./reports.js");
+    const app = buildApp(managerUser);
+    app.route("/api/reports", reportsRoutes);
+
+    const outsider = "00000000-0000-4000-8000-000000000099";
+    const res = await app.request(`/api/reports/calls?group_by=user&user_ids=${outsider}`);
+    expect(res.status).toBe(403);
+    expect(getCallsReportPerUser).not.toHaveBeenCalled();
+  });
+
+  it("keeps a manager filter that belongs to the team", async () => {
+    listManagerTeamUserIds.mockResolvedValue([managerUser.id, agentId]);
     const { reportsRoutes } = await import("./reports.js");
     const app = buildApp(managerUser);
     app.route("/api/reports", reportsRoutes);

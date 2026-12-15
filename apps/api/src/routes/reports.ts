@@ -261,8 +261,9 @@ function callsReportParseFailure(
  * - `with_team=true` — include direct reports of selected user(s) via `users.reporting_to_id`
  * - `page`, `page_size` — pagination (default page 1, size 50)
  *
- * Managers see all employees' calling reports (single-tenant). Admins see the
- * full org unless a user filter is applied.
+ * Ordinary managers see their reporting team. Admins (`reports:view_all`) see the
+ * organization unless a user filter is applied. A manager cannot pass another
+ * employee's id, `with_team`, or an empty filter to widen that team.
  *
  * CSV export: GET /api/reports/calls/export?group_by=user&… (same filters, no pagination).
  */

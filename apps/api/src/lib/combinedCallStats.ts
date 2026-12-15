@@ -36,6 +36,17 @@ export type CombinedCallEvent = {
   sourceRank: number;
   deviceCallLogId: string | null;
   hasLead: boolean;
+  /** This physical call includes a Data Centre `contact_call_logs` row. */
+  fromData: boolean;
+  /** This physical call includes a Leads `call_records` row. */
+  fromLead: boolean;
+  /** This physical call includes a handset `agent_call_logs` row. */
+  fromDevice: boolean;
+  /**
+   * Handset row whose number is on both a lead and a Data Centre contact,
+   * with no app log to establish which desk placed it.
+   */
+  deviceAmbiguous: boolean;
 };
 
 export type LeadCallForStats = {
@@ -65,6 +76,8 @@ export type DeviceCallForStats = {
   startedAt: Date;
   durationSeconds: number | null;
   callLogId?: string | null;
+  /** Number is also on a Data Centre contact, so a handset-only row has no desk. */
+  matchesDataContact?: boolean;
 };
 
 export type CombinedCallStats = {
@@ -115,6 +128,10 @@ function eventFromClassification(
     sourceRank: number;
     deviceCallLogId?: string | null;
     hasLead?: boolean;
+    fromData?: boolean;
+    fromLead?: boolean;
+    fromDevice?: boolean;
+    deviceAmbiguous?: boolean;
   },
   classified: ReturnType<typeof classifyCall>,
 ): CombinedCallEvent {
@@ -128,6 +145,10 @@ function eventFromClassification(
     sourceRank: input.sourceRank,
     deviceCallLogId: input.deviceCallLogId?.trim() || null,
     hasLead: input.hasLead ?? false,
+    fromData: input.fromData === true,
+    fromLead: input.fromLead === true,
+    fromDevice: input.fromDevice === true,
+    deviceAmbiguous: input.deviceAmbiguous === true,
   };
 }
 
@@ -139,6 +160,7 @@ export function classifyLeadCall(input: LeadCallForStats): CombinedCallEvent {
       startedAt: input.startedAt,
       sourceRank: 0,
       hasLead: input.hasLead ?? false,
+      fromLead: true,
     },
     classifyCall({
       direction: input.direction,
@@ -157,6 +179,7 @@ export function classifyDataCall(input: DataCallForStats): CombinedCallEvent {
       phone: input.phone,
       startedAt: input.calledAt,
       sourceRank: 1,
+      fromData: true,
     },
     classifyCall({
       direction: "outgoing",
@@ -174,6 +197,8 @@ export function classifyDeviceCall(input: DeviceCallForStats): CombinedCallEvent
       startedAt: input.startedAt,
       sourceRank: 2,
       deviceCallLogId: input.callLogId,
+      fromDevice: true,
+      deviceAmbiguous: input.matchesDataContact === true,
     },
     classifyCall({
       durationSeconds: input.durationSeconds,
@@ -187,6 +212,10 @@ function mergeInto(target: CombinedCallEvent, extra: CombinedCallEvent) {
     target.deviceCallLogId = extra.deviceCallLogId;
   }
   target.hasLead = target.hasLead || extra.hasLead;
+  target.fromData = target.fromData || extra.fromData;
+  target.fromLead = target.fromLead || extra.fromLead;
+  target.fromDevice = target.fromDevice || extra.fromDevice;
+  target.deviceAmbiguous = target.deviceAmbiguous || extra.deviceAmbiguous;
   const talk = Math.max(target.durationSeconds, extra.durationSeconds);
   const answered = target.kind === "answered" || extra.kind === "answered";
   if (extra.sourceRank < target.sourceRank && !answered) {
@@ -331,6 +360,39 @@ export function dedupeCombinedCalls(events: CombinedCallEvent[]): CombinedCallEv
   }
 
   return [...uniqueDevices, ...unmatched];
+}
+
+export type CallReportOrigin = "data_centre" | "sales_lead" | "ambiguous";
+
+/**
+ * Original desk of one physical call.
+ * A Data Centre log keeps the call in Data Centre after the contact is converted.
+ * A Leads log with no Data Centre log stays a Leads call.
+ * A handset row that matches both desks, with no app log, is not assigned.
+ */
+export function resolveCallOrigin(event: CombinedCallEvent): CallReportOrigin {
+  if (event.fromData) return "data_centre";
+  if (event.fromLead) return "sales_lead";
+  if (event.fromDevice && !event.deviceAmbiguous) return "sales_lead";
+  return "ambiguous";
+}
+
+export function partitionCombinedCalls(events: CombinedCallEvent[]): {
+  data: CombinedCallEvent[];
+  lead: CombinedCallEvent[];
+  combined: CombinedCallEvent[];
+  ambiguous: CombinedCallEvent[];
+} {
+  const data: CombinedCallEvent[] = [];
+  const lead: CombinedCallEvent[] = [];
+  const ambiguous: CombinedCallEvent[] = [];
+  for (const event of dedupeCombinedCalls(events)) {
+    const origin = resolveCallOrigin(event);
+    if (origin === "data_centre") data.push(event);
+    else if (origin === "sales_lead") lead.push(event);
+    else ambiguous.push(event);
+  }
+  return { data, lead, combined: [...data, ...lead], ambiguous };
 }
 
 export function emptyCombinedCallStats(): CombinedCallStats {

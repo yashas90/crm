@@ -74,16 +74,14 @@ describe("resolveCallsReportUserScope", () => {
 
 describe("expandTeamUserIds", () => {
   it("unions the selection with direct reports", () => {
-    expect(
-      expandTeamUserIds(["manager-1"], ["agent-a", "agent-b"], ["agent-a", "agent-c"]),
-    ).toEqual(["manager-1", "agent-a", "agent-b"]);
-  });
-
-  it("includes every associate when the reporting tree is empty", () => {
-    expect(expandTeamUserIds(["manager-1"], [], ["agent-a", "manager-2"])).toEqual([
+    expect(expandTeamUserIds(["manager-1"], ["agent-a", "agent-b"])).toEqual([
       "manager-1",
       "agent-a",
-      "manager-2",
+      "agent-b",
     ]);
+  });
+
+  it("does not widen an empty reporting tree to the organization", () => {
+    expect(expandTeamUserIds(["manager-1"], [])).toEqual(["manager-1"]);
   });
 });

@@ -48,14 +48,13 @@ export function canViewReports(user: AuthUser): boolean {
 }
 
 /**
- * Org-wide call/report numbers. Admins have `reports:view_all`.
- * Managers only have `reports:view_reportees`, but this CRM is single-tenant and
- * `reporting_to` / `general_manager` is often unset — they still need every
- * employee's calling report (same as leads and /reports/team).
+ * Org-wide calling reports require `reports:view_all`.
+ * The admin role has every permission, including `reports:view_all`. There is no
+ * separate CEO role. An ordinary manager has `reports:view_reportees` only and
+ * sees themselves plus users linked by `reporting_to_id` or `general_manager_id`.
  */
 export function canViewOrgWideReports(user: AuthUser): boolean {
-  if (hasPermission(user, "reports:view_all")) return true;
-  return user.role === "manager" && hasPermission(user, "reports:view_reportees");
+  return hasPermission(user, "reports:view_all");
 }
 
 export function canExportReports(user: AuthUser): boolean {

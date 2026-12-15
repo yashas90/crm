@@ -32,6 +32,7 @@ import {
   aggregateCombinedCalls,
   dedupeCombinedCalls,
   emptyCombinedCallStats,
+  partitionCombinedCalls,
   sumCallCountTotals,
 } from "../lib/combinedCallStats.js";
 import { SINGLE_TENANT_ORG_ID } from "../lib/constants.js";
@@ -44,7 +45,7 @@ import {
   buildSourceGroupReport,
   formatSourceName,
 } from "../lib/leadSourceGroups.js";
-import { combinedCallSourceFlags, loadCombinedCallEvents } from "../lib/loadCombinedCallEvents.js";
+import { loadCombinedCallEvents } from "../lib/loadCombinedCallEvents.js";
 import {
   type ReportScope,
   priorPeriod,
@@ -592,7 +593,7 @@ function leadActivityFilter(range: DateRange, userId?: string, userIds?: string[
   return and(...filters);
 }
 
-/** Expand selected users to their direct reports, or every associate when none are linked. */
+/** Add direct reports of the selected users. An empty reporting tree stays on that selection. */
 async function expandCallsReportUserScope(query: CallsReportQuery): Promise<CallsReportQuery> {
   if (!query.withTeam) return query;
 
@@ -610,27 +611,12 @@ async function expandCallsReportUserScope(query: CallsReportQuery): Promise<Call
       ),
     );
 
-  let staffIds: string[] = [];
-  if (directReports.length === 0) {
-    const staff = await db
-      .select({ id: users.id })
-      .from(users)
-      .where(
-        and(
-          eq(users.orgId, SINGLE_TENANT_ORG_ID),
-          or(eq(users.role, "agent"), eq(users.role, "manager")),
-        ),
-      );
-    staffIds = staff.map((row) => row.id);
-  }
-
   return {
     ...query,
     userId: undefined,
     userIds: expandTeamUserIds(
       managerIds,
       directReports.map((row) => row.id),
-      staffIds,
     ),
   };
 }
@@ -639,7 +625,7 @@ async function resolveCallsReportQuery(query: CallsReportQuery) {
   return expandCallsReportUserScope(query);
 }
 
-/** Self + field staff (agents/managers). Reporting tree is a fallback, not a gate. */
+/** The manager plus users who report to them or list them as general manager. */
 async function listManagerTeamUserIds(managerId: string): Promise<string[]> {
   const rows = await db
     .select({ id: users.id })
@@ -649,8 +635,6 @@ async function listManagerTeamUserIds(managerId: string): Promise<string[]> {
         eq(users.orgId, SINGLE_TENANT_ORG_ID),
         or(
           eq(users.id, managerId),
-          eq(users.role, "agent"),
-          eq(users.role, "manager"),
           eq(users.reportingToId, managerId),
           eq(users.generalManagerId, managerId),
         ),
@@ -977,6 +961,35 @@ async function loadDataCallingQuota(userIds: string[], asOf: Date) {
   return quota;
 }
 
+/**
+ * Load every calling source, then keep one desk per physical call.
+ * Data Centre logs are loaded even for the Leads bucket so conversion cannot
+ * count the same dial again. A lead-attribute filter still hides Data Centre
+ * rows from the Data and Combined buckets, matching the previous filter.
+ */
+async function loadExclusiveCallEvents(query: CallsReportQuery, userIds: string[]) {
+  const leadAttributeFilter = reportUsesLeadFilter(query);
+  const bucket = query.callBucket ?? "combined";
+  if (userIds.length === 0) {
+    return { selected: [] as CombinedCallEvent[], ambiguous: [] as CombinedCallEvent[] };
+  }
+  const events = await loadCombinedCallEvents(db, {
+    from: query.dateFrom,
+    to: query.dateTo,
+    userIds,
+    includeDataCalls: true,
+    includeDeviceCalls: true,
+    includeLeadCalls: true,
+    leadLinkedOnly: true,
+    leadCallFilter: callReportLeadExistsFilter(query),
+  });
+  const parts = partitionCombinedCalls(events);
+  let selected = bucket === "data" ? parts.data : bucket === "lead" ? parts.lead : parts.combined;
+  if (leadAttributeFilter && bucket === "data") selected = [];
+  if (leadAttributeFilter && bucket === "combined") selected = parts.lead;
+  return { selected, ambiguous: parts.ambiguous };
+}
+
 async function buildCallsPerUserReport(query: CallsReportQuery) {
   const people = await db
     .select({ id: users.id, name: users.name })
@@ -984,20 +997,8 @@ async function buildCallsPerUserReport(query: CallsReportQuery) {
     .where(buildCallsPerUserUserWhere(query));
 
   const userIds = people.map((person) => person.id);
-  const leadAttributeFilter = reportUsesLeadFilter(query);
-  // Lead-linked CRM + calling-data + phone-log rows that dialed a CRM lead.
-  // Personal / non-lead dialer stays out; lead phone-log talk fills auto-log gaps.
-  const events = await loadCombinedCallEvents(db, {
-    from: query.dateFrom,
-    to: query.dateTo,
-    userIds,
-    ...combinedCallSourceFlags({
-      callBucket: query.callBucket,
-      leadAttributeFilter,
-    }),
-    leadCallFilter: callReportLeadExistsFilter(query),
-  });
-  const aggregated = aggregateCombinedCalls(events);
+  const exclusive = await loadExclusiveCallEvents(query, userIds);
+  const aggregated = aggregateCombinedCalls(exclusive.selected);
   const visits =
     userIds.length === 0
       ? { booked: new Map<string, number>(), conducted: new Map<string, number>() }
@@ -1038,10 +1039,19 @@ async function buildCallsPerUserReport(query: CallsReportQuery) {
   }
 
   const callTotals = sumCallCountTotals(rows);
-  const totals: CallsPerUserTotalsRow = {
+  const ambiguousTalkTimeSeconds = exclusive.ambiguous.reduce(
+    (sum, event) => sum + event.durationSeconds,
+    0,
+  );
+  const totals: CallsPerUserTotalsRow & {
+    ambiguousCalls: number;
+    ambiguousTalkTimeSeconds: number;
+  } = {
     ...callTotals,
     siteVisitsBooked,
     siteVisitsConducted,
+    ambiguousCalls: exclusive.ambiguous.length,
+    ambiguousTalkTimeSeconds,
   };
   if (dataQuota) {
     totals.allocatedToday = rows.reduce((sum, row) => sum + (row.allocatedToday ?? 0), 0);
@@ -1329,18 +1339,8 @@ export const reportService = {
       sql<string>`to_char(timezone('Asia/Kolkata', ${column}), 'YYYY-MM-DD')`;
 
     const userIds = await listCallsReportUserIds(scopedQuery);
-    const leadAttributeFilter = reportUsesLeadFilter(scopedQuery);
-    const [events, meetingsOverTime, notesOverTime] = await Promise.all([
-      loadCombinedCallEvents(db, {
-        from: scopedQuery.dateFrom,
-        to: scopedQuery.dateTo,
-        userIds,
-        ...combinedCallSourceFlags({
-          callBucket: scopedQuery.callBucket,
-          leadAttributeFilter,
-        }),
-        leadCallFilter: callReportLeadExistsFilter(scopedQuery),
-      }),
+    const [exclusive, meetingsOverTime, notesOverTime] = await Promise.all([
+      loadExclusiveCallEvents(scopedQuery, userIds),
       db
         .select({
           date: istDay(leadActivities.createdAt),
@@ -1361,12 +1361,17 @@ export const reportService = {
         .orderBy(istDay(leadActivities.createdAt)),
     ]);
 
-    const analytics = summarizeCallsAnalytics(events);
+    const analytics = summarizeCallsAnalytics(exclusive.selected);
 
     return {
       calls_over_time: analytics.callsOverTime,
       disposition_breakdown: analytics.dispositionBreakdown,
       direction_breakdown: analytics.directionBreakdown,
+      ambiguous_calls: exclusive.ambiguous.length,
+      ambiguous_talk_time_seconds: exclusive.ambiguous.reduce(
+        (sum, event) => sum + event.durationSeconds,
+        0,
+      ),
       activity_on_leads_over_time: buildActivityOnLeadsOverTime(
         analytics.leadCallsOverTime,
         meetingsOverTime.map((row) => ({ date: row.date, count: row.count })),
