@@ -21,6 +21,7 @@ describe("web dashboard session middleware prefixes", () => {
   it("matches calling-data exact and nested paths", () => {
     expect(isDashboardPath("/calling-data")).toBe(true);
     expect(isDashboardPath("/calling-data/extra")).toBe(true);
+    expect(isDashboardPath("/my-calling-data")).toBe(true);
   });
 
   it("does not treat unrelated paths as dashboard shells", () => {

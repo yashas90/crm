@@ -26,6 +26,7 @@ import {
   leadNotFoundResponse,
 } from "../lib/permissions.js";
 import { jsonError } from "../lib/response.js";
+import { clearCacheByRoutePrefix } from "../lib/responseCache.js";
 import { validate } from "../lib/validate.js";
 import {
   type ListLeadsQuery,
@@ -994,6 +995,7 @@ leadsRoute.patch("/:id/follow-up", leadsPatchRateLimit, async (c) => {
     return c.json({ ok: false, error: { code: "NOT_FOUND", message: "Lead not found" } }, 404);
   }
 
+  clearCacheByRoutePrefix("/api/leads");
   return c.json({ ok: true, data: updated });
 });
 
@@ -1072,6 +1074,7 @@ leadsRoute.patch("/:id", leadsPatchRateLimit, async (c) => {
       });
     }
 
+    clearCacheByRoutePrefix("/api/leads");
     return c.json({ ok: true, data: maskLeadContactFields(authUser, updated!) });
   } catch (err) {
     if (err instanceof LeadDuplicatePhoneError) {
@@ -1309,5 +1312,6 @@ leadsRoute.post("/:id/notes", async (c) => {
     text: parsed.data.text,
   });
 
+  clearCacheByRoutePrefix("/api/leads");
   return c.json({ ok: true, data: activity }, 201);
 });

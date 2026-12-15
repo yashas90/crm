@@ -86,6 +86,7 @@ export const callsReportQuerySchema = reportFilterFieldsSchema
     project_name: z.string().trim().optional(),
     project_status: z.enum(["active", "inactive"]).optional(),
     campaign_name: z.string().trim().optional(),
+    call_bucket: z.enum(["data", "lead", "combined"]).optional(),
     with_team: z
       .enum(["true", "false"])
       .optional()
@@ -106,6 +107,7 @@ export const callsReportQuerySchema = reportFilterFieldsSchema
     projectName: value.project_name,
     projectStatus: value.project_status,
     campaignName: value.campaign_name,
+    callBucket: value.call_bucket ?? "combined",
     withTeam: value.with_team ?? false,
     page: value.page ?? 1,
     pageSize: value.page_size ?? 50,

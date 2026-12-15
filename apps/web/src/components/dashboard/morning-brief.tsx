@@ -13,7 +13,7 @@ import { useSession } from "@/hooks/use-session";
 import { apiPost } from "@/lib/apiClient";
 import { useMutation } from "@tanstack/react-query";
 import Link from "next/link";
-import { memo, useEffect, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 
 function formatWhen(iso: string) {
   return new Date(iso).toLocaleString("en-IN", {
@@ -163,16 +163,19 @@ export function MorningBrief() {
   const { session } = useSession();
   const online = useBrowserOnline();
   const [requestNote, setRequestNote] = useState<string | null>(null);
+  const requestKey = useRef<string | null>(null);
   const requestData = useMutation({
-    mutationFn: () =>
-      apiPost<{ contactsAssigned: number; denialReason: string | null }>(
-        "/api/agent/request-data",
-        {},
-      ),
+    mutationFn: () => {
+      requestKey.current ??= crypto.randomUUID();
+      return apiPost<{
+        contactsAssigned: number;
+        denialReason: string | null;
+        message: string;
+      }>("/api/agent/request-data", { idempotencyKey: requestKey.current });
+    },
     onSuccess: (result) => {
-      setRequestNote(
-        result.denialReason ?? `${result.contactsAssigned} contacts assigned. Start calling.`,
-      );
+      requestKey.current = null;
+      setRequestNote(result.message || result.denialReason || "Request finished.");
     },
     onError: (error: Error) => setRequestNote(error.message),
   });
@@ -246,13 +249,23 @@ export function MorningBrief() {
           <NeuButton type="button">Leaderboard</NeuButton>
         </Link>
         {role === "agent" ? (
-          <NeuButton
-            type="button"
-            disabled={requestData.isPending}
-            onClick={() => requestData.mutate()}
-          >
-            Request more calling data
-          </NeuButton>
+          <>
+            <NeuButton
+              type="button"
+              disabled={requestData.isPending}
+              onClick={() => requestData.mutate()}
+            >
+              Request Data
+            </NeuButton>
+            <Link href="/my-calling-data">
+              <NeuButton type="button">My calling data</NeuButton>
+            </Link>
+          </>
+        ) : null}
+        {role === "manager" ? (
+          <Link href="/my-calling-data">
+            <NeuButton type="button">Team calling data</NeuButton>
+          </Link>
         ) : null}
         {role === "admin" ? (
           <Link href="/calling-data">

@@ -25,8 +25,15 @@ export const PIPELINE_STAGES = [
 export type PipelineStage = (typeof PIPELINE_STAGES)[number];
 
 export const MAX_CALL_ATTEMPTS = 3;
-/** Maximum contacts one data request can assign. Also the daily allotment ceiling. */
-export const HARD_DAILY_CONTACT_CAP = 200;
+/** Data Centre allocation ceiling per employee per Asia/Kolkata day. */
+export const HARD_DAILY_CONTACT_CAP = 100;
+
+export const EMPTY_CALLING_DATA_MESSAGE = "No eligible calling data is currently available.";
+
+export function dailyAllocationLimitMessage(cap: number): string {
+  const limit = clampDailyLimit(cap);
+  return `Daily allocation limit reached: ${limit}/${limit}`;
+}
 
 export type DeletedReason =
   | "not_interested"

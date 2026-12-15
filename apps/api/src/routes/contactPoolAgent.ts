@@ -1,10 +1,16 @@
 import { getIstDayBounds } from "@propninja/types/ist";
 import { Hono } from "hono";
 import { z } from "zod";
-import { CALL_OUTCOMES, PIPELINE_STAGES } from "../lib/contactPool/outcomeRules.js";
+import {
+  CALL_OUTCOMES,
+  EMPTY_CALLING_DATA_MESSAGE,
+  PIPELINE_STAGES,
+} from "../lib/contactPool/outcomeRules.js";
 import { getDb } from "../lib/db.js";
+import { AppError, badRequest } from "../lib/errors.js";
 import { incrementRateLimit } from "../lib/rateLimitStore.js";
 import { jsonError, jsonOk } from "../lib/response.js";
+import { clearCacheByRoutePrefix } from "../lib/responseCache.js";
 import { validate } from "../lib/validate.js";
 import type { AuthUser } from "../middleware/auth.js";
 import {
@@ -47,7 +53,17 @@ const filtersSchema = z.object({
   maxBudget: z.number().nonnegative().optional().nullable(),
   propertyType: z.enum(["apartment", "villa", "plot"]).optional().nullable(),
   bedrooms: z.string().max(10).optional().nullable(),
+  idempotencyKey: z.string().min(8).max(80).optional().nullable(),
 });
+
+function allocationErrorMessage(error: unknown): string {
+  const text = error instanceof Error ? error.message : "";
+  if (/phone already a lead/i.test(text)) return EMPTY_CALLING_DATA_MESSAGE;
+  if (text && text.length < 180 && !/select |insert |update |password|secret/i.test(text)) {
+    return text;
+  }
+  return "Calling data could not be allocated. Try again.";
+}
 
 contactPoolAgentRoutes.post("/request-data", validate("json", filtersSchema), async (c) => {
   const authUser = c.get("authUser") as AuthUser;
@@ -55,7 +71,18 @@ contactPoolAgentRoutes.post("/request-data", validate("json", filtersSchema), as
   if (hits > 5) {
     return jsonError(c, "RATE_LIMITED", "Max 5 data requests per minute", 429);
   }
-  const result = await requestCallingData({ agentId: authUser.id, filters: c.req.valid("json") });
+  const body = c.req.valid("json");
+  let result: Awaited<ReturnType<typeof requestCallingData>>;
+  try {
+    result = await requestCallingData({
+      agentId: authUser.id,
+      filters: body,
+      idempotencyKey: body.idempotencyKey,
+    });
+  } catch (error) {
+    if (error instanceof AppError) throw error;
+    throw badRequest(allocationErrorMessage(error));
+  }
   if (result.contactsAssigned > 0) {
     const notifications = createNotificationService(getDb());
     await notifications.createNotification(authUser.id, NOTIFICATION_TYPES.CONTACTS_ASSIGNED, {
@@ -101,6 +128,8 @@ const outcomeSchema = z.object({
     .nonnegative()
     .max(8 * 60 * 60)
     .optional(),
+  followUpAt: z.string().optional().nullable(),
+  follow_up_at: z.string().optional().nullable(),
 });
 
 contactPoolAgentRoutes.post("/log-outcome", validate("json", outcomeSchema), async (c) => {
@@ -114,8 +143,10 @@ contactPoolAgentRoutes.post("/log-outcome", validate("json", outcomeSchema), asy
     outcome: body.outcome,
     notes: body.notes,
     callbackTime: body.callbackTime ?? body.callback_time,
+    followUpAt: body.followUpAt ?? body.follow_up_at,
     durationSeconds: body.durationSeconds,
   });
+  clearCacheByRoutePrefix("/api/leads");
   return jsonOk(c, result);
 });
 
@@ -124,17 +155,17 @@ contactPoolAgentRoutes.post("/log-call", validate("json", outcomeSchema), async 
   const body = c.req.valid("json");
   const recordId = body.recordId ?? body.record_id;
   if (!recordId) return jsonError(c, "BAD_REQUEST", "record_id is required", 400);
-  return jsonOk(
-    c,
-    await logOutcome({
-      agentId: authUser.id,
-      recordId,
-      outcome: body.outcome,
-      notes: body.notes,
-      callbackTime: body.callbackTime ?? body.callback_time,
-      durationSeconds: body.durationSeconds,
-    }),
-  );
+  const result = await logOutcome({
+    agentId: authUser.id,
+    recordId,
+    outcome: body.outcome,
+    notes: body.notes,
+    callbackTime: body.callbackTime ?? body.callback_time,
+    followUpAt: body.followUpAt ?? body.follow_up_at,
+    durationSeconds: body.durationSeconds,
+  });
+  clearCacheByRoutePrefix("/api/leads");
+  return jsonOk(c, result);
 });
 
 contactPoolAgentRoutes.post(

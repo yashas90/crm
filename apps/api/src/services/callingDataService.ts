@@ -11,6 +11,7 @@ import {
 } from "@propninja/db";
 import { getIstDateKey, getIstDayBounds } from "@propninja/types/ist";
 import { and, desc, eq, ilike, or, sql } from "drizzle-orm";
+import { decideAssignmentEpisode } from "../lib/assignmentEpisode.js";
 import { SINGLE_TENANT_ORG_ID } from "../lib/constants.js";
 import {
   type CallOutcome,
@@ -24,7 +25,16 @@ import type { Database } from "../lib/db.js";
 import { getDb } from "../lib/db.js";
 import { badRequest, forbidden, notFound } from "../lib/errors.js";
 import { formatLeadCode, isLeadCodeUniqueViolation } from "../lib/leadCode.js";
+import { normalizeStoredPhone, phoneLast10Digits } from "../lib/leadPhone.js";
+import {
+  ACTIVE_QUALIFIED_STATUS,
+  NextActionRequiredError,
+  assertNextAction,
+  decideQualification,
+} from "../lib/nextActionRequirement.js";
 import { sqlTimestamptz } from "../lib/sqlTimestamp.js";
+import { countEligibleCallingData, getDailyStatus } from "./contactPoolService.js";
+import { openAssignmentEscalation } from "./personalSimCallingService.js";
 
 type Tx = Parameters<Parameters<Database["transaction"]>[0]>[0];
 
@@ -105,9 +115,34 @@ export async function callingStats(agentId: string) {
         COALESCE((
           SELECT count(*) FROM agent_calling_data
           WHERE agent_id = ${agentId}::uuid AND deleted_at IS NULL
-        ), 0)::int AS remaining
+        ), 0)::int AS remaining,
+        COALESCE((
+          SELECT count(*) FROM contact_call_logs
+          WHERE agent_id = ${agentId}::uuid AND called_at >= ${sqlTimestamptz(start)}
+            AND outcome IN ('interested', 'not_interested', 'callback')
+        ), 0)::int AS connected,
+        COALESCE((
+          SELECT count(*) FROM contact_call_logs
+          WHERE agent_id = ${agentId}::uuid AND called_at >= ${sqlTimestamptz(start)}
+            AND outcome IN ('no_answer', 'busy', 'invalid')
+        ), 0)::int AS not_connected,
+        COALESCE((
+          SELECT count(*) FROM contact_call_logs
+          WHERE agent_id = ${agentId}::uuid AND called_at >= ${sqlTimestamptz(start)}
+            AND outcome = 'interested'
+        ), 0)::int AS interested,
+        COALESCE((
+          SELECT count(*) FROM leads
+          WHERE org_id = ${SINGLE_TENANT_ORG_ID}::uuid
+            AND deleted_at IS NULL
+            AND source_agent_id = ${agentId}::uuid
+            AND source_contact_pool_id IS NOT NULL
+            AND qualified_at >= ${sqlTimestamptz(start)}
+        ), 0)::int AS converted_leads
     `),
   );
+  const daily = await getDailyStatus(agentId);
+  const available = await countEligibleCallingData();
   return {
     assignedToday: Number(row?.assigned_today ?? 0),
     calledToday: Number(row?.called_today ?? 0),
@@ -118,6 +153,15 @@ export async function callingStats(agentId: string) {
     convertedToday: Number(row?.converted_today ?? 0),
     remaining: Number(row?.remaining ?? 0),
     badge: Number(row?.pending ?? 0) + Number(row?.callbacks ?? 0),
+    available,
+    dailyLimit: daily.maxDailyLimit,
+    allocatedToday: daily.contactsRequestedToday,
+    remainingQuota: daily.remaining,
+    attempted: Number(row?.called_today ?? 0),
+    connected: Number(row?.connected ?? 0),
+    notConnected: Number(row?.not_connected ?? 0),
+    interested: Number(row?.interested ?? 0),
+    convertedLeads: Number(row?.converted_leads ?? 0),
   };
 }
 
@@ -127,20 +171,25 @@ export async function logOutcome(input: {
   outcome: CallOutcome;
   notes?: string | null;
   callbackTime?: string | null;
+  followUpAt?: string | null;
   durationSeconds?: number;
 }) {
   const db = getDb();
   const notes = sanitizeText(input.notes, 2000) || null;
   const callbackAt = input.callbackTime ? new Date(input.callbackTime) : null;
+  const followUpAt = input.followUpAt ? new Date(input.followUpAt) : null;
   if (input.outcome === "callback" && (!callbackAt || Number.isNaN(callbackAt.getTime()))) {
     throw badRequest("Callback time is required");
+  }
+  if (followUpAt && Number.isNaN(followUpAt.getTime())) {
+    throw badRequest("Follow-up time is not valid");
   }
 
   let lastError: unknown;
   for (let attempt = 0; attempt < 5; attempt++) {
     try {
       return await db.transaction(async (tx) =>
-        applyOutcome(tx, input, notes, callbackAt, attempt),
+        applyOutcome(tx, input, notes, callbackAt, followUpAt, attempt),
       );
     } catch (error) {
       lastError = error;
@@ -160,6 +209,7 @@ async function applyOutcome(
   },
   notes: string | null,
   callbackAt: Date | null,
+  followUpAt: Date | null,
   codeOffset: number,
 ) {
   const locked = sqlRows(
@@ -171,24 +221,69 @@ async function applyOutcome(
     `),
   );
   const row = locked[0];
-  if (!row || row.deleted_at) throw notFound("Calling contact not found");
+  if (!row) throw notFound("Calling contact not found");
   if (String(row.agent_id) !== input.agentId) {
     throw forbidden("You can only update your own calling data");
   }
+  if (row.deleted_at) {
+    if (String(row.deleted_reason) === "converted_to_lead") {
+      return replayConversion(tx, row, input.agentId);
+    }
+    throw badRequest("This contact already has a saved outcome.");
+  }
+
+  const now = new Date();
+  const recent = sqlRows(
+    await tx.execute(sql`
+      SELECT outcome, lead_id, called_at
+      FROM contact_call_logs
+      WHERE record_id = ${input.recordId}::uuid
+        AND agent_id = ${input.agentId}::uuid
+      ORDER BY called_at DESC
+      LIMIT 1
+    `),
+  );
+  const previous = recent[0];
+  if (previous && String(previous.outcome) === input.outcome) {
+    const age = now.getTime() - new Date(String(previous.called_at)).getTime();
+    if (age >= 0 && age < 120_000) {
+      return replayRecentOutcome(
+        tx,
+        row,
+        input.agentId,
+        previous.lead_id ? String(previous.lead_id) : null,
+      );
+    }
+  }
 
   const plan = decideCallOutcome(input.outcome, Number(row.call_attempts ?? 0));
-  const now = new Date();
   let leadId: string | null = null;
   let leadCode: string | null = null;
+  let createdNewLead = false;
+  let message = plan.message;
+  const phone = normalizeStoredPhone(String(row.phone));
+  let existingLead: { id: string; leadCode: string; assignedTo: string | null } | null = null;
 
   if (plan.createLead) {
-    const existing = await findOpenLead(tx, String(row.phone));
-    if (existing) {
-      throw badRequest(
-        `This number is already a lead (${existing.leadCode}). Skip or view lead?`,
-        { leadId: existing.id, leadCode: existing.leadCode },
-        "ALREADY_A_LEAD",
-      );
+    if (!phoneLast10Digits(phone)) {
+      throw badRequest("This number cannot be saved as a sales lead.");
+    }
+    existingLead = await findOpenLead(tx, phone);
+    if (!existingLead) {
+      try {
+        assertNextAction(
+          decideQualification({
+            resultingStatus: ACTIVE_QUALIFIED_STATUS,
+            followUpAt,
+            visits: [],
+            leadId: "pending",
+            now,
+          }),
+        );
+      } catch (error) {
+        if (error instanceof NextActionRequiredError) throw badRequest(error.message);
+        throw error;
+      }
     }
   }
 
@@ -221,10 +316,34 @@ async function applyOutcome(
     })
     .where(eq(contactPool.contactId, String(row.contact_pool_id)));
 
-  if (plan.createLead) {
-    const created = await insertQualifiedLead(tx, row, input.agentId, codeOffset);
+  if (plan.createLead && existingLead) {
+    await tx.insert(leadActivities).values({
+      leadId: existingLead.id,
+      orgId: SINGLE_TENANT_ORG_ID,
+      userId: input.agentId,
+      type: "status_change",
+      metadata: { kind: "re_enquiry", source: "calling_data" },
+    });
+    const ownsLead = existingLead.assignedTo === input.agentId;
+    leadId = ownsLead ? existingLead.id : null;
+    leadCode = ownsLead ? existingLead.leadCode : null;
+    message = ownsLead
+      ? `This number is already your lead ${existingLead.leadCode}.`
+      : "This customer is already in the CRM.";
+  } else if (plan.createLead) {
+    const created = await insertQualifiedLead(
+      tx,
+      row,
+      input.agentId,
+      phone,
+      followUpAt,
+      notes,
+      codeOffset,
+    );
     leadId = created.id;
     leadCode = created.leadCode;
+    createdNewLead = true;
+    message = `Lead ${created.leadCode} created`;
   }
 
   if (input.outcome === "dnc" || input.outcome === "invalid") {
@@ -261,7 +380,7 @@ async function applyOutcome(
     outcome: input.outcome,
     callbackScheduledAt: input.outcome === "callback" ? callbackAt : null,
     notes,
-    leadCreated: Boolean(leadId),
+    leadCreated: createdNewLead,
     leadId,
   });
   if (prior.length === 0) {
@@ -283,7 +402,6 @@ async function applyOutcome(
     });
   }
 
-  const message = leadCode ? `Lead ${leadCode} created` : plan.message;
   return {
     removed: plan.softDelete,
     keepVisible: plan.keepVisible,
@@ -298,26 +416,136 @@ async function applyOutcome(
 }
 
 async function findOpenLead(tx: Tx, phone: string) {
+  const key = phoneLast10Digits(phone);
+  if (!key) return null;
   const rows = sqlRows(
     await tx.execute(sql`
-      SELECT id, lead_code
+      SELECT id, lead_code, assigned_to
       FROM leads
       WHERE org_id = ${SINGLE_TENANT_ORG_ID}::uuid
         AND deleted_at IS NULL
-        AND right(regexp_replace(coalesce(phone, ''), '\\D', '', 'g'), 10)
-          = right(regexp_replace(${phone}, '\\D', '', 'g'), 10)
+        AND (
+          phone_key = ${key}
+          OR right(regexp_replace(coalesce(secondary_phone, ''), '\\D', '', 'g'), 10) = ${key}
+        )
+      ORDER BY created_at ASC, id ASC
       LIMIT 1
+      FOR UPDATE
     `),
   );
   const row = rows[0];
   if (!row) return null;
-  return { id: String(row.id), leadCode: String(row.lead_code) };
+  return {
+    id: String(row.id),
+    leadCode: String(row.lead_code),
+    assignedTo: row.assigned_to ? String(row.assigned_to) : null,
+  };
+}
+
+function visibleLead(
+  agentId: string,
+  lead: { id: string; leadCode: string; assignedTo: string | null } | null,
+) {
+  if (!lead || lead.assignedTo !== agentId) {
+    return {
+      leadId: null as string | null,
+      leadCode: null as string | null,
+      message: "This customer is already in the CRM.",
+    };
+  }
+  return {
+    leadId: lead.id,
+    leadCode: lead.leadCode,
+    message: `This number is already your lead ${lead.leadCode}.`,
+  };
+}
+
+async function replayConversion(tx: Tx, row: Record<string, unknown>, agentId: string) {
+  const phoneKey = phoneLast10Digits(normalizeStoredPhone(String(row.phone)));
+  const phoneClause = phoneKey ? sql`OR phone_key = ${phoneKey}` : sql`OR false`;
+  const linked = sqlRows(
+    await tx.execute(sql`
+      SELECT id, lead_code, assigned_to
+      FROM leads
+      WHERE org_id = ${SINGLE_TENANT_ORG_ID}::uuid
+        AND deleted_at IS NULL
+        AND (
+          source_contact_pool_id = ${String(row.contact_pool_id)}::uuid
+          ${phoneClause}
+        )
+      ORDER BY (source_contact_pool_id = ${String(row.contact_pool_id)}::uuid) DESC, created_at ASC
+      LIMIT 1
+    `),
+  );
+  const lead = linked[0]
+    ? {
+        id: String(linked[0].id),
+        leadCode: String(linked[0].lead_code),
+        assignedTo: linked[0].assigned_to ? String(linked[0].assigned_to) : null,
+      }
+    : null;
+  const visible = lead
+    ? visibleLead(agentId, lead)
+    : { leadId: null, leadCode: null, message: "This contact was already converted." };
+  return {
+    removed: true,
+    keepVisible: false,
+    callingStatus: "interested",
+    deletedReason: "converted_to_lead",
+    callAttempts: Number(row.call_attempts ?? 0),
+    leadId: visible.leadId,
+    leadCode: visible.leadCode,
+    message: visible.message,
+    bucketsAfter: { inCallingData: false, isLead: Boolean(lead) },
+  };
+}
+
+async function replayRecentOutcome(
+  tx: Tx,
+  row: Record<string, unknown>,
+  agentId: string,
+  leadId: string | null,
+) {
+  const lead = leadId
+    ? sqlRows(
+        await tx.execute(sql`
+          SELECT id, lead_code, assigned_to
+          FROM leads
+          WHERE id = ${leadId}::uuid AND deleted_at IS NULL
+          LIMIT 1
+        `),
+      )[0]
+    : null;
+  const visible = lead
+    ? visibleLead(agentId, {
+        id: String(lead.id),
+        leadCode: String(lead.lead_code),
+        assignedTo: lead.assigned_to ? String(lead.assigned_to) : null,
+      })
+    : { leadId: null, leadCode: null, message: "Outcome already saved." };
+  return {
+    removed: Boolean(row.deleted_at),
+    keepVisible: !row.deleted_at,
+    callingStatus: String(row.status),
+    deletedReason: row.deleted_reason ? String(row.deleted_reason) : null,
+    callAttempts: Number(row.call_attempts ?? 0),
+    leadId: visible.leadId,
+    leadCode: visible.leadCode,
+    message: visible.message,
+    bucketsAfter: {
+      inCallingData: !row.deleted_at,
+      isLead: Boolean(lead),
+    },
+  };
 }
 
 async function insertQualifiedLead(
   tx: Tx,
   row: Record<string, unknown>,
   agentId: string,
+  phone: string,
+  followUpAt: Date | null,
+  notes: string | null,
   codeOffset: number,
 ) {
   const codeRows = sqlRows(
@@ -342,16 +570,21 @@ async function insertQualifiedLead(
   );
   const source = pool[0] ?? {};
   const now = new Date();
+  const episode = decideAssignmentEpisode({
+    assignedTo: null,
+    assignmentEpisodeId: null,
+    nextAssignedTo: agentId,
+    mode: "explicit_assign",
+  });
   const [created] = await tx
     .insert(leads)
     .values({
       orgId: SINGLE_TENANT_ORG_ID,
       leadCode,
-      assignedTo: agentId,
       firstName,
       lastName,
       email: source.email ? String(source.email) : null,
-      phone: String(row.phone),
+      phone,
       city: row.city ? String(row.city) : null,
       locality: source.locality ? String(source.locality) : null,
       propertyType: row.property_type ? String(row.property_type) : null,
@@ -359,13 +592,15 @@ async function insertQualifiedLead(
       minBudget: source.budget != null ? String(source.budget) : null,
       maxBudget: source.budget != null ? String(source.budget) : null,
       leadSource: "calling_data",
-      notes: source.notes ? String(source.notes) : null,
-      leadStatus: "new",
-      pipelineStage: "new",
+      notes: [source.notes ? String(source.notes) : null, notes].filter(Boolean).join("\n") || null,
+      leadStatus: ACTIVE_QUALIFIED_STATUS,
       temperature: "hot",
+      nextFollowupAt: followUpAt,
       qualifiedAt: now,
       sourceContactPoolId: String(row.contact_pool_id),
       sourceAgentId: agentId,
+      assignedTo: episode.assignedTo,
+      assignmentEpisodeId: episode.assignmentEpisodeId,
       lastActivityAt: now,
     })
     .returning({ id: leads.id, leadCode: leads.leadCode });
@@ -377,12 +612,23 @@ async function insertQualifiedLead(
     type: "status_change",
     metadata: {
       from: null,
-      to: "new",
-      pipelineStage: "new",
+      to: ACTIVE_QUALIFIED_STATUS,
       source: "calling_data",
       message: "Qualified from calling data",
     },
   });
+  if (episode.assignedTo && episode.assignmentEpisodeId) {
+    await openAssignmentEscalation(
+      tx,
+      {
+        id: created.id,
+        orgId: SINGLE_TENANT_ORG_ID,
+        assignedTo: episode.assignedTo,
+        assignmentEpisodeId: episode.assignmentEpisodeId,
+      },
+      null,
+    );
+  }
   return created;
 }
 

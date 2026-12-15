@@ -17,12 +17,45 @@ import type { Database } from "./db.js";
 import { leadSourceLowerVariants } from "./leadSourceAliases.js";
 import { sqlTimestamptz } from "./sqlTimestamp.js";
 
+export function combinedCallSourceFlags(input: {
+  callBucket?: "data" | "lead" | "combined";
+  leadAttributeFilter: boolean;
+}): Pick<
+  LoadCombinedCallEventsInput,
+  "includeDataCalls" | "includeDeviceCalls" | "includeLeadCalls" | "leadLinkedOnly"
+> {
+  if (input.callBucket === "data") {
+    return {
+      includeDataCalls: true,
+      includeDeviceCalls: false,
+      includeLeadCalls: false,
+      leadLinkedOnly: false,
+    };
+  }
+  if (input.callBucket === "lead") {
+    return {
+      includeDataCalls: false,
+      includeDeviceCalls: true,
+      includeLeadCalls: true,
+      leadLinkedOnly: true,
+    };
+  }
+  return {
+    includeDataCalls: !input.leadAttributeFilter,
+    includeDeviceCalls: true,
+    includeLeadCalls: true,
+    leadLinkedOnly: true,
+  };
+}
+
 export type LoadCombinedCallEventsInput = {
   from: Date;
   to: Date;
   userIds: string[];
   includeDataCalls: boolean;
   includeDeviceCalls: boolean;
+  /** Lead `call_records`. Defaults to included so existing reports stay combined. */
+  includeLeadCalls?: boolean;
   /**
    * When true, only CRM `call_records` with a linked lead count, and (if device
    * calls are included) only phone-log rows whose number matches a CRM lead.
@@ -88,7 +121,9 @@ export async function loadCombinedCallInputs(
     : sql`true`;
 
   const [leadRows, dataRows, deviceRows] = await Promise.all([
-    database.execute(sql`
+    input.includeLeadCalls === false
+      ? Promise.resolve([])
+      : database.execute(sql`
       select
         user_id,
         phone_number,

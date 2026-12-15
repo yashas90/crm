@@ -49,6 +49,7 @@ export function buildLeadStatusPatch(
     closeReason?: string;
     closeReasonNote?: string;
     nextFollowupAt?: string | null;
+    notes?: string;
   },
   lead: {
     assignedUser?: { id: string } | null;
@@ -56,6 +57,8 @@ export function buildLeadStatusPatch(
   options: { canReassign: boolean },
 ): Record<string, unknown> {
   const patch: Record<string, unknown> = { leadStatus: payload.leadStatus };
+  const notes = payload.notes?.trim();
+  if (notes) patch.notes = notes;
   const label = payload.statusLabel?.trim();
   if (label) patch.statusLabel = label;
   if (

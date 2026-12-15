@@ -141,7 +141,7 @@ describe("CallingDataScreen", () => {
       expect(screen.getByText("Asha Rao")).toBeTruthy();
     });
     expect(screen.getByText("Contact Two")).toBeTruthy();
-    expect(screen.queryByText(/Daily limit reached/)).toBeNull();
+    expect(screen.queryByText(/Daily allocation limit reached/)).toBeNull();
 
     const list = screen.UNSAFE_getByType(FlatList);
     const data = list.props.data;
@@ -154,7 +154,7 @@ describe("CallingDataScreen", () => {
     });
 
     const after = screen.UNSAFE_getByType(FlatList);
-    expect(screen.queryByText(/Daily limit reached/)).toBeNull();
+    expect(screen.queryByText(/Daily allocation limit reached/)).toBeNull();
     expect(after.props.data).toBe(data);
     expect(after.props.extraData).toBe(extraData);
     expect(after.props.ListHeaderComponent).toBe(header);
@@ -199,10 +199,10 @@ describe("CallingDataScreen", () => {
 
     await waitFor(() => {
       expect(screen.getByText("Asha Rao")).toBeTruthy();
-      expect(screen.getByText(/Daily limit reached/)).toBeTruthy();
+      expect(screen.getByText(/Daily allocation limit reached/)).toBeTruthy();
     });
 
-    const before = screen.getByText(/Daily limit reached/).props.children;
+    const before = screen.getByText(/Daily allocation limit reached/).props.children;
     const list = screen.UNSAFE_getByType(FlatList);
     const data = list.props.data;
     const extraData = list.props.extraData;
@@ -210,7 +210,7 @@ describe("CallingDataScreen", () => {
     await act(async () => {
       jest.advanceTimersByTime(3000);
     });
-    const after = screen.getByText(/Daily limit reached/).props.children;
+    const after = screen.getByText(/Daily allocation limit reached/).props.children;
     const again = screen.UNSAFE_getByType(FlatList);
 
     expect(after).not.toEqual(before);

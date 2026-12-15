@@ -25,6 +25,7 @@ import {
   useCallsUserReport,
 } from "@/hooks/use-reports";
 import {
+  type CallReportBucket,
   type CallsReportFilterState,
   callsReportFiltersToApiRange,
   callsReportFiltersToQueryParams,
@@ -82,6 +83,7 @@ export default function CallsReportPage() {
   const [filterDrawerOpen, setFilterDrawerOpen] = useState(false);
   const [appliedFilters, setAppliedFilters] =
     useState<CallsReportFilterState>(defaultCallsReportFilters);
+  const [callBucket, setCallBucket] = useState<CallReportBucket>("combined");
   const detailsRef = useRef<HTMLDivElement>(null);
 
   const apiRange = useMemo(() => callsReportFiltersToApiRange(appliedFilters), [appliedFilters]);
@@ -96,6 +98,7 @@ export default function CallsReportPage() {
       dateFrom: apiRange.dateFrom,
       dateTo: apiRange.dateTo,
       ...callsReportFiltersToQueryParams(appliedFilters),
+      callBucket,
       userStatus,
       userName: userNameSearch,
       page: userReportPage,
@@ -105,6 +108,7 @@ export default function CallsReportPage() {
       apiRange.dateFrom,
       apiRange.dateTo,
       appliedFilters,
+      callBucket,
       userStatus,
       userNameSearch,
       userReportPage,
@@ -118,6 +122,7 @@ export default function CallsReportPage() {
       dateFrom: apiRange.dateFrom,
       dateTo: apiRange.dateTo,
       ...callsReportFiltersToQueryParams(appliedFilters),
+      callBucket,
     },
     { enabled: ready && canViewReports },
   );
@@ -169,6 +174,7 @@ export default function CallsReportPage() {
         dateTo: apiRange.dateTo,
         userIds: appliedFilters.userIds.length > 0 ? appliedFilters.userIds : undefined,
         withTeam: appliedFilters.withTeam,
+        callBucket,
       });
     } finally {
       setIsExportingAnalytics(false);
@@ -198,11 +204,15 @@ export default function CallsReportPage() {
         eyebrow={showTeamReport ? "Reports" : undefined}
         title={reportTitle}
         description={`${labelRange.from} → ${labelRange.to}${
-          showTeamReport
-            ? " · Lead and calling-data calls, including lead phone-log talk. Personal dialer calls are excluded."
-            : ready
-              ? " · Your lead and calling-data calls only. Personal dialer calls are excluded."
-              : ""
+          callBucket === "data"
+            ? " · Data calling only. One call is not also counted as a lead call."
+            : callBucket === "lead"
+              ? " · Lead calling only. Data-centre calls stay on the data report."
+              : showTeamReport
+                ? " · Combined employee report. A matched lead and data call counts once. Personal dialer calls are excluded."
+                : ready
+                  ? " · Your combined calls. A matched lead and data call counts once. Personal dialer calls are excluded."
+                  : ""
         }`}
         actions={
           showTeamReport && canViewTeamReport ? (
@@ -212,6 +222,26 @@ export default function CallsReportPage() {
           ) : null
         }
       />
+
+      <div className="flex flex-wrap gap-2">
+        {(
+          [
+            ["combined", "Combined"],
+            ["data", "Data calling"],
+            ["lead", "Lead calling"],
+          ] as const
+        ).map(([id, label]) => (
+          <Button
+            key={id}
+            type="button"
+            size="sm"
+            variant={callBucket === id ? "default" : "outline"}
+            onClick={() => setCallBucket(id)}
+          >
+            {label}
+          </Button>
+        ))}
+      </div>
 
       <CallsFilterDrawer
         open={filterDrawerOpen}
@@ -329,6 +359,7 @@ export default function CallsReportPage() {
                 description="One row per person in the selected range."
               >
                 <CallsUserReportTable
+                  showDataCentre={callBucket === "data"}
                   rows={showUserReport ? userReport.data.items : []}
                   totals={
                     showUserReport

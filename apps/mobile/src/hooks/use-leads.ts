@@ -404,6 +404,12 @@ export function useUpdateLead() {
       for (const [key, data] of context.previousLeads) {
         queryClient.setQueryData(key, data);
       }
+      for (const [key, data] of context.previousInfinite) {
+        queryClient.setQueryData(key, data);
+      }
+      if (context.previousDetail) {
+        queryClient.setQueryData(["leads", context.leadId], context.previousDetail);
+      }
     },
     onSuccess: (data, variables) => {
       const confirmed =

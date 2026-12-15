@@ -23,6 +23,7 @@ export const DASHBOARD_PREFIXES = [
   "/leaderboard",
   "/locations",
   "/calling-data",
+  "/my-calling-data",
   "/workspace",
 ] as const;
 

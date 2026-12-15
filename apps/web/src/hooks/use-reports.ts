@@ -65,6 +65,12 @@ export type CallsUserReportRow = {
   totalCalls: number;
   siteVisitsBooked: number;
   siteVisitsConducted: number;
+  allocatedToday?: number;
+  remainingQuota?: number;
+  pending?: number;
+  interested?: number;
+  convertedLeads?: number;
+  conversionPercent?: number;
 };
 
 export type CallsUserReportTotals = Omit<CallsUserReportRow, "userId" | "userName">;
@@ -193,6 +199,8 @@ function withDateRange(query?: string) {
   return query ? `?${query}` : "";
 }
 
+export type CallReportBucket = "data" | "lead" | "combined";
+
 export type DashboardReportParams = {
   dateFrom?: string;
   dateTo?: string;
@@ -200,6 +208,7 @@ export type DashboardReportParams = {
   userIds?: string[];
   withTeam?: boolean;
   status?: string;
+  callBucket?: CallReportBucket;
 };
 
 export type CallsUserStatusFilter = "all" | "active" | "inactive";
@@ -214,6 +223,7 @@ export type CallsUserReportParams = DashboardReportParams & {
   projectName?: string;
   projectStatus?: "active" | "inactive";
   campaignName?: string;
+  callBucket?: CallReportBucket;
   page?: number;
   pageSize?: number;
 };
@@ -241,6 +251,7 @@ export function buildCallsUserReportQuery(
   if (params.projectStatus) search.set("project_status", params.projectStatus);
   if (params.campaignName) search.set("campaign_name", params.campaignName);
   if (params.withTeam) search.set("with_team", "true");
+  if (params.callBucket) search.set("call_bucket", params.callBucket);
   if (options?.includePagination !== false) {
     search.set("page", String(params.page ?? 1));
     search.set("page_size", String(params.pageSize ?? 50));
@@ -280,6 +291,7 @@ function buildReportQuery(params: DashboardReportParams) {
   }
   if (params.withTeam) search.set("with_team", "true");
   if (params.status) search.set("status", params.status);
+  if (params.callBucket) search.set("call_bucket", params.callBucket);
   return search.toString();
 }
 
@@ -325,6 +337,7 @@ export function useCallsReport(params: DashboardReportParams, options?: { enable
       params.userIds,
       params.withTeam ?? false,
       params.status,
+      params.callBucket ?? "combined",
     ],
     queryFn: () => apiGet<CallsReport>(`/api/reports/calls${withDateRange(query)}`),
     enabled: options?.enabled ?? true,
@@ -354,6 +367,7 @@ export function useCallsUserReport(params: CallsUserReportParams, options?: { en
       params.projectName,
       params.projectStatus,
       params.campaignName,
+      params.callBucket ?? "combined",
       params.page,
       params.pageSize,
     ],

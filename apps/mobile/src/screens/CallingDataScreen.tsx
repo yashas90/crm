@@ -82,6 +82,15 @@ type CallingStats = {
   retry: number;
   callbacks: number;
   badge?: number;
+  available?: number;
+  dailyLimit?: number;
+  allocatedToday?: number;
+  remainingQuota?: number;
+  attempted?: number;
+  connected?: number;
+  notConnected?: number;
+  interested?: number;
+  convertedLeads?: number;
 };
 
 type HeaderModel = {
@@ -102,6 +111,13 @@ type HeaderModel = {
   onPropertyType: (value: string | null) => void;
   onRequest: () => void;
   message: string | null;
+  available: number;
+  attempted: number;
+  connected: number;
+  notConnected: number;
+  interested: number;
+  convertedLeads: number;
+  requesting: boolean;
 };
 
 const CallingHeaderContext = createContext<HeaderModel | null>(null);
@@ -129,6 +145,7 @@ export function CallingDataScreen(_props: object = {}) {
   const [callbackAt, setCallbackAt] = useState(new Date(Date.now() + 60 * 60 * 1000));
   const [showPicker, setShowPicker] = useState<"date" | "time" | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const requestKey = useRef<string | null>(null);
 
   const listRef = useRef<FlatList<CallingRow>>(null);
   const scrollOffsetRef = useRef(0);
@@ -164,22 +181,25 @@ export function CallingDataScreen(_props: object = {}) {
   });
 
   const request = useMutation({
-    mutationFn: () =>
-      apiPost<{
+    mutationFn: () => {
+      requestKey.current ??= `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+      return apiPost<{
         status: string;
         contactsAssigned: number;
         denialReason: string | null;
+        message?: string;
         alreadyLeads: { message: string }[];
       }>("/api/agent/request-data", {
         city: city || null,
         propertyType,
-      }),
+        idempotencyKey: requestKey.current,
+      });
+    },
     onSuccess: async (data) => {
+      requestKey.current = null;
       setMessage(
-        data.denialReason ??
-          `${data.contactsAssigned} contacts assigned.${data.alreadyLeads?.[0] ? ` ${data.alreadyLeads[0].message}` : ""}`,
+        data.message ?? data.denialReason ?? `Assigned ${data.contactsAssigned} contacts.`,
       );
-      // Explicit reload only. invalidateQueries is a no-op on the static list query.
       await Promise.all([list.refetch(), stats.refetch(), status.refetch()]);
     },
     onError: (error) => setMessage(error instanceof Error ? error.message : "Request failed"),
@@ -199,11 +219,13 @@ export function CallingDataScreen(_props: object = {}) {
         outcome,
         notes: notes || null,
         callback_time: outcome === "callback" ? callbackAt.toISOString() : null,
+        follow_up_at: outcome === "interested" ? callbackAt.toISOString() : null,
       });
     },
     onSuccess: async (data) => {
       const row = activeRef.current;
       const queueKey = ["calling-data", searchRef.current] as const;
+      await queryClient.cancelQueries({ queryKey: ["calling-data"] });
       setMessage(data.leadCode ? `Lead ${data.leadCode} created` : data.message);
       if (row) {
         queryClient.setQueryData<CallingRow[]>(queueKey, (current) => {
@@ -252,7 +274,14 @@ export function CallingDataScreen(_props: object = {}) {
       retry: headerCounts.retry,
       callbacks: headerCounts.callbacks,
       contactsRequestedToday: status.data?.contactsRequestedToday ?? 0,
-      maxDailyLimit: status.data?.maxDailyLimit ?? 200,
+      maxDailyLimit: status.data?.maxDailyLimit ?? stats.data?.dailyLimit ?? 100,
+      available: stats.data?.available ?? 0,
+      attempted: stats.data?.attempted ?? 0,
+      connected: stats.data?.connected ?? 0,
+      notConnected: stats.data?.notConnected ?? 0,
+      interested: stats.data?.interested ?? 0,
+      convertedLeads: stats.data?.convertedLeads ?? 0,
+      requesting: request.isPending,
       remainingToday,
       paused: Boolean(status.data?.paused),
       resetsAt: status.data?.resetsAt ?? null,
@@ -272,8 +301,16 @@ export function CallingDataScreen(_props: object = {}) {
       onRequest,
       propertyType,
       remainingToday,
+      request.isPending,
       rows.length,
       search,
+      stats.data?.attempted,
+      stats.data?.available,
+      stats.data?.connected,
+      stats.data?.convertedLeads,
+      stats.data?.dailyLimit,
+      stats.data?.interested,
+      stats.data?.notConnected,
       stats.data?.remaining,
       status.data?.contactsRequestedToday,
       status.data?.maxDailyLimit,
@@ -424,7 +461,7 @@ export function CallingDataScreen(_props: object = {}) {
                 <Text style={[styles.chipText, outcome === value && styles.selected]}>{label}</Text>
               </Pressable>
             ))}
-            {outcome === "callback" ? (
+            {outcome === "callback" || outcome === "interested" ? (
               <View style={{ gap: spacing.sm }}>
                 <Pressable onPress={() => setShowPicker("date")}>
                   <Text style={styles.sub}>Date {callbackAt.toLocaleDateString()}</Text>
@@ -511,34 +548,31 @@ function CallingListHeader({
   onPropertyType,
   onRequest,
   message,
-}: {
-  remainingLabel: number;
-  pending: number;
-  retry: number;
-  callbacks: number;
-  contactsRequestedToday: number;
-  maxDailyLimit: number;
-  remainingToday: number;
-  paused: boolean;
-  resetsAt: string | null;
-  limitReached: boolean;
-  search: string;
-  onSearch: (value: string) => void;
-  onCity: (value: string) => void;
-  propertyType: string | null;
-  onPropertyType: (value: string | null) => void;
-  onRequest: () => void;
-  message: string | null;
-}) {
+  available,
+  attempted,
+  connected,
+  notConnected,
+  interested,
+  convertedLeads,
+  requesting,
+}: HeaderModel) {
   const { colors, styles } = useScreenTheme();
 
   const requested = contactsRequestedToday;
-  const limit = maxDailyLimit || 200;
+  const limit = maxDailyLimit || 100;
   return (
     <View style={styles.header}>
       <Text style={styles.title}>Calling Data — {remainingLabel} contacts remaining</Text>
       <Text style={styles.sub}>
-        Pending {pending} · Retry {retry} · Callbacks {callbacks}
+        Available {available} · Limit {limit} · Allocated {requested} · Remaining {remainingToday}
+      </Text>
+      <Text style={styles.sub}>
+        Pending {pending} · Attempted {attempted} · Connected {connected} · Not connected{" "}
+        {notConnected}
+      </Text>
+      <Text style={styles.sub}>
+        Interested {interested} · Converted leads {convertedLeads} · Retry {retry} · Callbacks{" "}
+        {callbacks}
       </Text>
       <Text style={styles.sub}>
         You have requested {requested}/{limit} contacts today
@@ -572,13 +606,15 @@ function CallingListHeader({
           </Pressable>
         ))}
       </View>
-      {paused ? (
-        <Text style={styles.warn}>Data requests are paused.</Text>
-      ) : limitReached && resetsAt ? (
-        <DailyResetCountdown resetsAt={resetsAt} />
-      ) : (
-        <Pressable style={styles.primary} onPress={onRequest}>
-          <Text style={styles.primaryText}>Request {Math.min(limit, remainingToday)} Contacts</Text>
+      {paused ? <Text style={styles.warn}>Data requests are paused.</Text> : null}
+      {limitReached && resetsAt ? <DailyResetCountdown resetsAt={resetsAt} limit={limit} /> : null}
+      {paused ? null : (
+        <Pressable
+          style={[styles.primary, (requesting || limitReached) && styles.disabled]}
+          disabled={requesting || limitReached}
+          onPress={onRequest}
+        >
+          <Text style={styles.primaryText}>Request Data</Text>
         </Pressable>
       )}
       {message ? <Text style={styles.sub}>{message}</Text> : null}
@@ -614,7 +650,7 @@ function CallingRowCard({
   );
 }
 
-function DailyResetCountdown({ resetsAt }: { resetsAt: string }) {
+function DailyResetCountdown({ resetsAt, limit }: { resetsAt: string; limit: number }) {
   const { styles } = useScreenTheme();
 
   const [now, setNow] = useState(() => Date.now());
@@ -627,7 +663,8 @@ function DailyResetCountdown({ resetsAt }: { resetsAt: string }) {
   const resetMs = Math.max(0, new Date(resetsAt).getTime() - now);
   return (
     <Text style={styles.warn} numberOfLines={1}>
-      Daily limit reached. Resets at midnight. {formatCountdown(resetMs)}
+      Daily allocation limit reached: {limit}/{limit}. Resets at midnight.{" "}
+      {formatCountdown(resetMs)}
     </Text>
   );
 }

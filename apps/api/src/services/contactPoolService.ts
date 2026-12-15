@@ -15,7 +15,12 @@ import {
 import { getIstDateKey, getIstDayBounds } from "@propninja/types/ist";
 import { and, asc, desc, eq, gte, ilike, inArray, lte, or, sql } from "drizzle-orm";
 import { SINGLE_TENANT_ORG_ID } from "../lib/constants.js";
-import { HARD_DAILY_CONTACT_CAP, clampDailyLimit } from "../lib/contactPool/outcomeRules.js";
+import {
+  EMPTY_CALLING_DATA_MESSAGE,
+  HARD_DAILY_CONTACT_CAP,
+  clampDailyLimit,
+  dailyAllocationLimitMessage,
+} from "../lib/contactPool/outcomeRules.js";
 import { phoneHash, sanitizeText } from "../lib/contactPool/sanitize.js";
 import { sqlRows, toCsv, uuidArray } from "../lib/contactPool/sql.js";
 import type { Database } from "../lib/db.js";
@@ -62,7 +67,7 @@ export async function getDailyStatus(agentId: string) {
     .where(eq(contactPoolSettings.orgId, SINGLE_TENANT_ORG_ID))
     .limit(1);
   const requested = limit?.contactsRequestedToday ?? 0;
-  const cap = limit?.maxDailyLimit ?? maxDailyLimit;
+  const cap = clampDailyLimit(Math.min(limit?.maxDailyLimit ?? maxDailyLimit, maxDailyLimit));
   return {
     date: dateKey,
     contactsRequestedToday: requested,
@@ -74,14 +79,34 @@ export async function getDailyStatus(agentId: string) {
   };
 }
 
+const ALLOCATION_RETRY_MS = 15_000;
+
+export type AllocationContact = {
+  recordId: string;
+  contactPoolId: string;
+  name: string;
+  phone: string;
+  city: string | null;
+  budget: string | null;
+  propertyType: string | null;
+  bedrooms: string | null;
+  status: string;
+  assignedAt: string;
+  callAttempts: number;
+};
+
 export async function requestCallingData(input: {
   agentId: string;
   filters: PoolFilters;
+  idempotencyKey?: string | null;
+  now?: Date;
 }) {
   const db = getDb();
-  const dateKey = getIstDateKey();
-  const maxDailyLimit = await agentMaxLimit(db, input.agentId);
+  const now = input.now ?? new Date();
+  const dateKey = getIstDateKey(now);
+  const configuredCap = await agentMaxLimit(db, input.agentId);
   const filters = cleanFilters(input.filters);
+  const idempotencyKey = sanitizeText(input.idempotencyKey, 80) || null;
 
   const result = await db.transaction(async (tx) => {
     const [settings] = await tx
@@ -90,14 +115,22 @@ export async function requestCallingData(input: {
       .where(eq(contactPoolSettings.orgId, SINGLE_TENANT_ORG_ID))
       .limit(1);
     if (settings?.requestsPaused) {
-      return finishDenied(tx, input.agentId, filters, "Data requests are paused", 0, maxDailyLimit);
+      return finishDenied(
+        tx,
+        input.agentId,
+        filters,
+        idempotencyKey,
+        "Data requests are paused",
+        0,
+        configuredCap,
+      );
     }
 
     await tx.execute(sql`
       INSERT INTO agent_daily_limits (
         org_id, agent_id, date, contacts_requested_today, contacts_called_today, max_daily_limit
       ) VALUES (
-        ${SINGLE_TENANT_ORG_ID}::uuid, ${input.agentId}::uuid, ${dateKey}::date, 0, 0, ${maxDailyLimit}
+        ${SINGLE_TENANT_ORG_ID}::uuid, ${input.agentId}::uuid, ${dateKey}::date, 0, 0, ${configuredCap}
       )
       ON CONFLICT (agent_id, date) DO NOTHING
     `);
@@ -111,10 +144,31 @@ export async function requestCallingData(input: {
       `),
     );
     const requestedToday = Number(locked[0]?.contacts_requested_today ?? 0);
-    const cap = clampDailyLimit(Number(locked[0]?.max_daily_limit ?? maxDailyLimit));
+    const storedCap = Number(locked[0]?.max_daily_limit ?? configuredCap);
+    const cap = clampDailyLimit(Math.min(storedCap, configuredCap));
     const allowed = cap - requestedToday;
+
+    const replay = await findAllocationReplay(
+      tx,
+      input.agentId,
+      filters,
+      idempotencyKey,
+      now,
+      cap,
+      requestedToday,
+    );
+    if (replay) return replay;
+
     if (allowed <= 0) {
-      return finishDenied(tx, input.agentId, filters, "Daily limit reached", 0, 0);
+      return finishDenied(
+        tx,
+        input.agentId,
+        filters,
+        idempotencyKey,
+        dailyAllocationLimitMessage(cap),
+        requestedToday,
+        0,
+      );
     }
 
     const ids = await selectFifo(tx, allowed, filters);
@@ -123,62 +177,42 @@ export async function requestCallingData(input: {
         tx,
         input.agentId,
         filters,
-        "No unassigned contacts available",
+        idempotencyKey,
+        EMPTY_CALLING_DATA_MESSAGE,
         allowed,
         allowed,
       );
     }
 
-    const updated = sqlRows(
-      await tx.execute(sql`
-        UPDATE contact_pool SET
-          status = 'assigned',
-          assigned_to_agent_id = ${input.agentId}::uuid,
-          assigned_at = now()
-        WHERE contact_id = ANY(${uuidArray(ids)})
-        RETURNING contact_id, name, phone, city, budget_label, budget, property_type, bedrooms
-      `),
-    );
+    const calling: AllocationContact[] = [];
+    for (const contactId of ids) {
+      const assigned = await assignOneContact(tx, input.agentId, contactId);
+      if (assigned) calling.push(assigned);
+      if (calling.length >= allowed) break;
+    }
 
-    const callingValues = updated.map((row) => ({
-      orgId: SINGLE_TENANT_ORG_ID,
-      contactPoolId: String(row.contact_id),
-      agentId: input.agentId,
-      name: String(row.name),
-      phone: String(row.phone),
-      city: row.city ? String(row.city) : null,
-      budget: row.budget_label
-        ? String(row.budget_label)
-        : row.budget != null
-          ? String(row.budget)
-          : null,
-      propertyType: row.property_type ? String(row.property_type) : null,
-      bedrooms: row.bedrooms ? String(row.bedrooms) : null,
-      status: "pending" as const,
-    }));
-
-    const calling = await tx.insert(agentCallingData).values(callingValues).returning({
-      recordId: agentCallingData.recordId,
-      contactPoolId: agentCallingData.contactPoolId,
-      name: agentCallingData.name,
-      phone: agentCallingData.phone,
-      city: agentCallingData.city,
-      budget: agentCallingData.budget,
-      propertyType: agentCallingData.propertyType,
-      bedrooms: agentCallingData.bedrooms,
-      status: agentCallingData.status,
-      assignedAt: agentCallingData.assignedAt,
-      callAttempts: agentCallingData.callAttempts,
-    });
+    if (calling.length === 0) {
+      return finishDenied(
+        tx,
+        input.agentId,
+        filters,
+        idempotencyKey,
+        EMPTY_CALLING_DATA_MESSAGE,
+        allowed,
+        allowed,
+      );
+    }
 
     await tx.execute(sql`
       UPDATE agent_daily_limits SET
         contacts_requested_today = contacts_requested_today + ${calling.length},
+        max_daily_limit = ${cap},
         last_request_at = now()
       WHERE agent_id = ${input.agentId}::uuid AND date = ${dateKey}::date
     `);
 
     const status = calling.length < allowed ? "partial" : "fulfilled";
+    const remainingToday = cap - requestedToday - calling.length;
     const [request] = await tx
       .insert(agentDataRequests)
       .values({
@@ -187,7 +221,11 @@ export async function requestCallingData(input: {
         contactsRequested: allowed,
         contactsAssigned: calling.length,
         status,
-        filtersApplied: filters,
+        filtersApplied: {
+          ...filters,
+          idempotencyKey,
+          assignedRecordIds: calling.map((row) => row.recordId),
+        },
       })
       .returning({ requestId: agentDataRequests.requestId });
 
@@ -197,19 +235,26 @@ export async function requestCallingData(input: {
       contactsRequested: allowed,
       contactsAssigned: calling.length,
       denialReason: null as string | null,
-      remainingToday: cap - requestedToday - calling.length,
+      remainingToday,
+      dailyLimit: cap,
+      allocatedToday: requestedToday + calling.length,
+      message: `Assigned ${calling.length} contacts. Remaining daily quota: ${remainingToday}.`,
       contacts: calling,
     };
   });
 
-  const alreadyLeads = await listAlreadyLeadWarnings(db, filters);
-  return { ...result, resetsAt: resetsAt(), alreadyLeads };
+  return {
+    ...result,
+    resetsAt: resetsAt(now),
+    alreadyLeads: [] as { message: string }[],
+  };
 }
 
 async function finishDenied(
   tx: Tx,
   agentId: string,
   filters: PoolFilters,
+  idempotencyKey: string | null,
   reason: string,
   requested: number,
   remainingToday: number,
@@ -223,7 +268,7 @@ async function finishDenied(
       contactsAssigned: 0,
       status: "denied",
       denialReason: reason,
-      filtersApplied: filters,
+      filtersApplied: { ...filters, idempotencyKey, assignedRecordIds: [] },
     })
     .returning({ requestId: agentDataRequests.requestId });
   return {
@@ -233,8 +278,181 @@ async function finishDenied(
     contactsAssigned: 0,
     denialReason: reason,
     remainingToday,
-    contacts: [],
+    dailyLimit: null as number | null,
+    allocatedToday: null as number | null,
+    message: reason,
+    contacts: [] as AllocationContact[],
   };
+}
+
+function sameAllocationFilters(
+  stored: Record<string, unknown> | null | undefined,
+  filters: PoolFilters,
+): boolean {
+  if (!stored) return false;
+  return (
+    (stored.city ?? null) === (filters.city ?? null) &&
+    (stored.propertyType ?? null) === (filters.propertyType ?? null) &&
+    (stored.bedrooms ?? null) === (filters.bedrooms ?? null) &&
+    (stored.minBudget ?? null) === (filters.minBudget ?? null) &&
+    (stored.maxBudget ?? null) === (filters.maxBudget ?? null)
+  );
+}
+
+async function findAllocationReplay(
+  tx: Tx,
+  agentId: string,
+  filters: PoolFilters,
+  idempotencyKey: string | null,
+  now: Date,
+  cap: number,
+  requestedToday: number,
+) {
+  const rows = idempotencyKey
+    ? sqlRows(
+        await tx.execute(sql`
+          SELECT request_id, contacts_requested, contacts_assigned, status, denial_reason, filters_applied
+          FROM agent_data_requests
+          WHERE agent_id = ${agentId}::uuid
+            AND filters_applied->>'idempotencyKey' = ${idempotencyKey}
+          ORDER BY requested_at DESC
+          LIMIT 1
+        `),
+      )
+    : sqlRows(
+        await tx.execute(sql`
+          SELECT request_id, contacts_requested, contacts_assigned, status, denial_reason, filters_applied
+          FROM agent_data_requests
+          WHERE agent_id = ${agentId}::uuid
+            AND requested_at >= ${sqlTimestamptz(new Date(now.getTime() - ALLOCATION_RETRY_MS))}
+          ORDER BY requested_at DESC
+          LIMIT 1
+        `),
+      );
+  const prior = rows[0];
+  if (!prior) return null;
+  const applied = (prior.filters_applied ?? {}) as Record<string, unknown>;
+  if (!idempotencyKey && !sameAllocationFilters(applied, filters)) return null;
+  const recordIds = Array.isArray(applied.assignedRecordIds)
+    ? applied.assignedRecordIds.map((id) => String(id))
+    : [];
+  const contacts = recordIds.length > 0 ? await loadAssignedContacts(tx, agentId, recordIds) : [];
+  const assigned = Number(prior.contacts_assigned ?? 0);
+  const denial = prior.denial_reason ? String(prior.denial_reason) : null;
+  return {
+    requestId: prior.request_id ? String(prior.request_id) : null,
+    status: String(prior.status ?? "denied"),
+    contactsRequested: Number(prior.contacts_requested ?? 0),
+    contactsAssigned: assigned,
+    denialReason: denial,
+    remainingToday: Math.max(0, cap - requestedToday),
+    dailyLimit: cap,
+    allocatedToday: requestedToday,
+    message:
+      denial ??
+      `Assigned ${assigned} contacts. Remaining daily quota: ${Math.max(0, cap - requestedToday)}.`,
+    contacts,
+    replayed: true,
+  };
+}
+
+async function loadAssignedContacts(
+  tx: Tx,
+  agentId: string,
+  recordIds: string[],
+): Promise<AllocationContact[]> {
+  const rows = sqlRows(
+    await tx.execute(sql`
+      SELECT record_id, contact_pool_id, name, phone, city, budget, property_type, bedrooms,
+        status, assigned_at, call_attempts
+      FROM agent_calling_data
+      WHERE agent_id = ${agentId}::uuid
+        AND record_id = ANY(${uuidArray(recordIds)})
+    `),
+  );
+  return rows.map(mapAllocationContact);
+}
+
+function mapAllocationContact(row: Record<string, unknown>): AllocationContact {
+  return {
+    recordId: String(row.record_id),
+    contactPoolId: String(row.contact_pool_id),
+    name: String(row.name),
+    phone: String(row.phone),
+    city: row.city ? String(row.city) : null,
+    budget: row.budget ? String(row.budget) : null,
+    propertyType: row.property_type ? String(row.property_type) : null,
+    bedrooms: row.bedrooms ? String(row.bedrooms) : null,
+    status: String(row.status ?? "pending"),
+    assignedAt: row.assigned_at
+      ? new Date(String(row.assigned_at)).toISOString()
+      : new Date().toISOString(),
+    callAttempts: Number(row.call_attempts ?? 0),
+  };
+}
+
+async function assignOneContact(
+  tx: Tx,
+  agentId: string,
+  contactId: string,
+): Promise<AllocationContact | null> {
+  await tx.execute(sql`SAVEPOINT calling_alloc`);
+  try {
+    const updated = sqlRows(
+      await tx.execute(sql`
+        UPDATE contact_pool SET
+          status = 'assigned',
+          assigned_to_agent_id = ${agentId}::uuid,
+          assigned_at = now()
+        WHERE contact_id = ${contactId}::uuid
+          AND org_id = ${SINGLE_TENANT_ORG_ID}::uuid
+          AND status = 'unassigned'
+        RETURNING contact_id, name, phone, city, budget_label, budget, property_type, bedrooms
+      `),
+    );
+    const row = updated[0];
+    if (!row) {
+      await tx.execute(sql`RELEASE SAVEPOINT calling_alloc`);
+      return null;
+    }
+    const budget = row.budget_label
+      ? String(row.budget_label)
+      : row.budget != null
+        ? String(row.budget)
+        : null;
+    const inserted = sqlRows(
+      await tx.execute(sql`
+        INSERT INTO agent_calling_data (
+          org_id, contact_pool_id, agent_id, name, phone, city, budget, property_type, bedrooms, status
+        ) VALUES (
+          ${SINGLE_TENANT_ORG_ID}::uuid,
+          ${String(row.contact_id)}::uuid,
+          ${agentId}::uuid,
+          ${String(row.name)},
+          ${String(row.phone)},
+          ${row.city ? String(row.city) : null},
+          ${budget},
+          ${row.property_type ? String(row.property_type) : null},
+          ${row.bedrooms ? String(row.bedrooms) : null},
+          'pending'
+        )
+        RETURNING record_id, contact_pool_id, name, phone, city, budget, property_type, bedrooms,
+          status, assigned_at, call_attempts
+      `),
+    );
+    const created = inserted[0];
+    if (!created) {
+      await tx.execute(sql`ROLLBACK TO SAVEPOINT calling_alloc`);
+      await tx.execute(sql`RELEASE SAVEPOINT calling_alloc`);
+      return null;
+    }
+    await tx.execute(sql`RELEASE SAVEPOINT calling_alloc`);
+    return mapAllocationContact(created);
+  } catch {
+    await tx.execute(sql`ROLLBACK TO SAVEPOINT calling_alloc`);
+    await tx.execute(sql`RELEASE SAVEPOINT calling_alloc`);
+    return null;
+  }
 }
 
 async function selectFifo(tx: Tx, allowed: number, filters: PoolFilters): Promise<string[]> {
@@ -267,18 +485,35 @@ async function lockIds(
     sql`cp.org_id = ${SINGLE_TENANT_ORG_ID}::uuid`,
     sql`cp.status = 'unassigned'`,
     sql`NOT EXISTS (
-      SELECT 1 FROM dnc_phones d WHERE d.org_id = cp.org_id AND d.phone = cp.phone
+      SELECT 1 FROM dnc_phones d
+      WHERE d.org_id = cp.org_id
+        AND length(right(regexp_replace(cp.phone, '\\D', '', 'g'), 10)) = 10
+        AND right(regexp_replace(d.phone, '\\D', '', 'g'), 10)
+          = right(regexp_replace(cp.phone, '\\D', '', 'g'), 10)
     )`,
     sql`NOT EXISTS (
       SELECT 1 FROM agent_calling_data ac
-      WHERE ac.contact_pool_id = cp.contact_id AND ac.deleted_at IS NULL
+      WHERE ac.org_id = cp.org_id
+        AND ac.deleted_at IS NULL
+        AND (
+          ac.contact_pool_id = cp.contact_id
+          OR (
+            length(right(regexp_replace(cp.phone, '\\D', '', 'g'), 10)) = 10
+            AND right(regexp_replace(ac.phone, '\\D', '', 'g'), 10)
+              = right(regexp_replace(cp.phone, '\\D', '', 'g'), 10)
+          )
+        )
     )`,
     sql`NOT EXISTS (
       SELECT 1 FROM leads l
       WHERE l.org_id = cp.org_id AND l.deleted_at IS NULL
-        AND right(regexp_replace(coalesce(l.phone, ''), '\\D', '', 'g'), 10)
-          = right(regexp_replace(cp.phone, '\\D', '', 'g'), 10)
         AND length(right(regexp_replace(cp.phone, '\\D', '', 'g'), 10)) = 10
+        AND (
+          right(regexp_replace(coalesce(l.phone, ''), '\\D', '', 'g'), 10)
+            = right(regexp_replace(cp.phone, '\\D', '', 'g'), 10)
+          OR right(regexp_replace(coalesce(l.secondary_phone, ''), '\\D', '', 'g'), 10)
+            = right(regexp_replace(cp.phone, '\\D', '', 'g'), 10)
+        )
     )`,
   ];
   if (exclude.length > 0) {
@@ -303,27 +538,158 @@ async function lockIds(
   return sqlRows(result).map((row) => String(row.contact_id));
 }
 
-async function listAlreadyLeadWarnings(db: Database, filters: PoolFilters) {
-  const clauses = [sql`cp.org_id = ${SINGLE_TENANT_ORG_ID}::uuid`, sql`cp.status = 'unassigned'`];
-  if (filters.city) clauses.push(sql`lower(cp.city) = lower(${filters.city})`);
-  const result = await db.execute(sql`
-    SELECT cp.phone, cp.name, l.lead_code, l.id AS lead_id
-    FROM contact_pool cp
-    JOIN leads l
-      ON l.org_id = cp.org_id
-     AND l.deleted_at IS NULL
-     AND right(regexp_replace(coalesce(l.phone, ''), '\\D', '', 'g'), 10)
-       = right(regexp_replace(cp.phone, '\\D', '', 'g'), 10)
-    WHERE ${sql.join(clauses, sql` AND `)}
-    LIMIT 15
-  `);
-  return sqlRows(result).map((row) => ({
-    phone: String(row.phone),
-    name: String(row.name),
-    leadCode: String(row.lead_code),
-    leadId: String(row.lead_id),
-    message: `This number is already a lead (${String(row.lead_code)}). Skip or view lead?`,
-  }));
+export async function countEligibleCallingData(): Promise<number> {
+  const db = getDb();
+  const [row] = sqlRows(
+    await db.execute(sql`
+      SELECT count(*)::int AS n
+      FROM contact_pool cp
+      WHERE cp.org_id = ${SINGLE_TENANT_ORG_ID}::uuid
+        AND cp.status = 'unassigned'
+        AND NOT EXISTS (
+          SELECT 1 FROM dnc_phones d
+          WHERE d.org_id = cp.org_id
+            AND length(right(regexp_replace(cp.phone, '\\D', '', 'g'), 10)) = 10
+            AND right(regexp_replace(d.phone, '\\D', '', 'g'), 10)
+              = right(regexp_replace(cp.phone, '\\D', '', 'g'), 10)
+        )
+        AND NOT EXISTS (
+          SELECT 1 FROM agent_calling_data ac
+          WHERE ac.org_id = cp.org_id
+            AND ac.deleted_at IS NULL
+            AND (
+              ac.contact_pool_id = cp.contact_id
+              OR (
+                length(right(regexp_replace(cp.phone, '\\D', '', 'g'), 10)) = 10
+                AND right(regexp_replace(ac.phone, '\\D', '', 'g'), 10)
+                  = right(regexp_replace(cp.phone, '\\D', '', 'g'), 10)
+              )
+            )
+        )
+        AND NOT EXISTS (
+          SELECT 1 FROM leads l
+          WHERE l.org_id = cp.org_id AND l.deleted_at IS NULL
+            AND length(right(regexp_replace(cp.phone, '\\D', '', 'g'), 10)) = 10
+            AND (
+              right(regexp_replace(coalesce(l.phone, ''), '\\D', '', 'g'), 10)
+                = right(regexp_replace(cp.phone, '\\D', '', 'g'), 10)
+              OR right(regexp_replace(coalesce(l.secondary_phone, ''), '\\D', '', 'g'), 10)
+                = right(regexp_replace(cp.phone, '\\D', '', 'g'), 10)
+            )
+        )
+    `),
+  );
+  return Number(row?.n ?? 0);
+}
+
+const TEAM_QUOTA_FIELDS = [
+  "agentId",
+  "agentName",
+  "dailyLimit",
+  "allocatedToday",
+  "remaining",
+  "pending",
+  "attempted",
+  "connected",
+  "notConnected",
+  "interested",
+  "convertedLeads",
+] as const;
+
+export type TeamCallingQuotaRow = {
+  agentId: string;
+  agentName: string;
+  dailyLimit: number;
+  allocatedToday: number;
+  remaining: number;
+  pending: number;
+  attempted: number;
+  connected: number;
+  notConnected: number;
+  interested: number;
+  convertedLeads: number;
+};
+
+/** Manager/admin counts only. Contact fields are not selected. */
+export function toTeamCallingQuota(row: Record<string, unknown>): TeamCallingQuotaRow {
+  const dailyLimit = clampDailyLimit(
+    Number(row.daily_limit ?? row.dailyLimit ?? HARD_DAILY_CONTACT_CAP),
+  );
+  const allocatedToday = Number(row.allocated_today ?? row.allocatedToday ?? 0);
+  return {
+    agentId: String(row.agent_id ?? row.agentId ?? ""),
+    agentName: String(row.agent_name ?? row.agentName ?? "Agent"),
+    dailyLimit,
+    allocatedToday,
+    remaining: Math.max(0, dailyLimit - allocatedToday),
+    pending: Number(row.pending ?? 0),
+    attempted: Number(row.attempted ?? 0),
+    connected: Number(row.connected ?? 0),
+    notConnected: Number(row.not_connected ?? row.notConnected ?? 0),
+    interested: Number(row.interested ?? 0),
+    convertedLeads: Number(row.converted_leads ?? row.convertedLeads ?? 0),
+  };
+}
+
+export async function teamCallingQuota(now = new Date()) {
+  const db = getDb();
+  const dateKey = getIstDateKey(now);
+  const { start } = getIstDayBounds(0, now);
+  const rows = sqlRows(
+    await db.execute(sql`
+      SELECT
+        u.id AS agent_id,
+        u.name AS agent_name,
+        LEAST(COALESCE(d.max_daily_limit, ${HARD_DAILY_CONTACT_CAP}), ${HARD_DAILY_CONTACT_CAP})::int AS daily_limit,
+        COALESCE(d.contacts_requested_today, 0)::int AS allocated_today,
+        COALESCE(active.pending, 0)::int AS pending,
+        COALESCE(calls.attempted, 0)::int AS attempted,
+        COALESCE(calls.connected, 0)::int AS connected,
+        COALESCE(calls.not_connected, 0)::int AS not_connected,
+        COALESCE(calls.interested, 0)::int AS interested,
+        COALESCE(converted.n, 0)::int AS converted_leads
+      FROM users u
+      LEFT JOIN agent_daily_limits d
+        ON d.agent_id = u.id AND d.date = ${dateKey}::date
+      LEFT JOIN LATERAL (
+        SELECT count(*) FILTER (WHERE status = 'pending')::int AS pending
+        FROM agent_calling_data
+        WHERE agent_id = u.id AND deleted_at IS NULL
+      ) active ON true
+      LEFT JOIN LATERAL (
+        SELECT
+          count(*)::int AS attempted,
+          count(*) FILTER (WHERE outcome IN ('interested', 'not_interested', 'callback'))::int AS connected,
+          count(*) FILTER (WHERE outcome IN ('no_answer', 'busy', 'invalid'))::int AS not_connected,
+          count(*) FILTER (WHERE outcome = 'interested')::int AS interested
+        FROM contact_call_logs
+        WHERE agent_id = u.id AND called_at >= ${sqlTimestamptz(start)}
+      ) calls ON true
+      LEFT JOIN LATERAL (
+        SELECT count(*)::int AS n
+        FROM leads
+        WHERE org_id = u.org_id
+          AND deleted_at IS NULL
+          AND source_agent_id = u.id
+          AND source_contact_pool_id IS NOT NULL
+          AND qualified_at >= ${sqlTimestamptz(start)}
+      ) converted ON true
+      WHERE u.org_id = ${SINGLE_TENANT_ORG_ID}::uuid
+        AND u.role = 'agent'
+        AND u.is_active = true
+      ORDER BY u.name
+    `),
+  );
+  const agents = rows.map((row) => toTeamCallingQuota(row));
+  for (const agent of agents) {
+    const extra = Object.keys(agent).filter(
+      (key) => !TEAM_QUOTA_FIELDS.includes(key as (typeof TEAM_QUOTA_FIELDS)[number]),
+    );
+    if (extra.length > 0) {
+      throw new Error("team quota included a field outside the public set");
+    }
+  }
+  return { availableEligible: await countEligibleCallingData(), agents };
 }
 
 function cleanFilters(filters: PoolFilters): PoolFilters {

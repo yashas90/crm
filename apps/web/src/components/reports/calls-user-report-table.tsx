@@ -32,6 +32,7 @@ type CallsUserReportTableProps = {
   onPageChange: (page: number) => void;
   isLoading?: boolean;
   className?: string;
+  showDataCentre?: boolean;
 };
 
 function formatCount(value: number, hasActivity: boolean) {
@@ -85,7 +86,7 @@ function ConnectionCell({ answered, outgoing }: { answered: number; outgoing: nu
   return <TableCell className={DATA_CELL}>{rate == null ? EMPTY : `${rate}%`}</TableCell>;
 }
 
-function ReportTableHeader() {
+function ReportTableHeader({ showDataCentre = false }: { showDataCentre?: boolean }) {
   return (
     <TableHeader className="sticky top-0 z-10">
       <TableRow className="border-0 bg-slate-900 hover:bg-slate-900">
@@ -122,6 +123,28 @@ function ReportTableHeader() {
         <TableHead rowSpan={2} className={cn(HEADER_CELL, "align-middle")}>
           Site Visits Conducted
         </TableHead>
+        {showDataCentre ? (
+          <>
+            <TableHead rowSpan={2} className={cn(HEADER_CELL, GROUP_BORDER, "align-middle")}>
+              Allocated
+            </TableHead>
+            <TableHead rowSpan={2} className={cn(HEADER_CELL, "align-middle")}>
+              Remaining
+            </TableHead>
+            <TableHead rowSpan={2} className={cn(HEADER_CELL, "align-middle")}>
+              Pending
+            </TableHead>
+            <TableHead rowSpan={2} className={cn(HEADER_CELL, "align-middle")}>
+              Interested
+            </TableHead>
+            <TableHead rowSpan={2} className={cn(HEADER_CELL, "align-middle")}>
+              Converted
+            </TableHead>
+            <TableHead rowSpan={2} className={cn(HEADER_CELL, "align-middle")}>
+              Conversion %
+            </TableHead>
+          </>
+        ) : null}
       </TableRow>
       <TableRow className="border-0 bg-slate-900 hover:bg-slate-900">
         <TableHead className={cn(HEADER_CELL, "font-medium")}>Answered</TableHead>
@@ -255,6 +278,7 @@ export function CallsUserReportTable({
   onPageChange,
   isLoading = false,
   className,
+  showDataCentre = false,
 }: CallsUserReportTableProps) {
   if (isLoading) {
     return <CallsUserReportTableSkeleton rowCount={pageSize} />;
@@ -270,7 +294,7 @@ export function CallsUserReportTable({
     <div className={cn("space-y-3", className)}>
       <div className="max-h-[min(70vh,42rem)] overflow-auto rounded-md border border-border">
         <Table>
-          <ReportTableHeader />
+          <ReportTableHeader showDataCentre={showDataCentre} />
           <TableBody>
             {rows.map((row) => {
               const hasCallActivity = row.totalCalls > 0;
@@ -303,6 +327,20 @@ export function CallsUserReportTable({
                   />
                   <NumericCell value={row.siteVisitsBooked} hasActivity className={GROUP_BORDER} />
                   <NumericCell value={row.siteVisitsConducted} hasActivity />
+                  {showDataCentre ? (
+                    <>
+                      <NumericCell
+                        value={row.allocatedToday ?? 0}
+                        hasActivity
+                        className={GROUP_BORDER}
+                      />
+                      <NumericCell value={row.remainingQuota ?? 0} hasActivity />
+                      <NumericCell value={row.pending ?? 0} hasActivity />
+                      <NumericCell value={row.interested ?? 0} hasActivity />
+                      <NumericCell value={row.convertedLeads ?? 0} hasActivity />
+                      <NumericCell value={row.conversionPercent ?? 0} hasActivity />
+                    </>
+                  ) : null}
                 </TableRow>
               );
             })}
@@ -334,6 +372,20 @@ export function CallsUserReportTable({
               />
               <NumericCell value={totals.siteVisitsBooked} hasActivity className={GROUP_BORDER} />
               <NumericCell value={totals.siteVisitsConducted} hasActivity />
+              {showDataCentre ? (
+                <>
+                  <NumericCell
+                    value={totals.allocatedToday ?? 0}
+                    hasActivity
+                    className={GROUP_BORDER}
+                  />
+                  <NumericCell value={totals.remainingQuota ?? 0} hasActivity />
+                  <NumericCell value={totals.pending ?? 0} hasActivity />
+                  <NumericCell value={totals.interested ?? 0} hasActivity />
+                  <NumericCell value={totals.convertedLeads ?? 0} hasActivity />
+                  <NumericCell value={totals.conversionPercent ?? 0} hasActivity />
+                </>
+              ) : null}
             </TableRow>
           </TableBody>
         </Table>

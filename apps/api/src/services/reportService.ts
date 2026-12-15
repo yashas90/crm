@@ -35,6 +35,8 @@ import {
   sumCallCountTotals,
 } from "../lib/combinedCallStats.js";
 import { SINGLE_TENANT_ORG_ID } from "../lib/constants.js";
+import { HARD_DAILY_CONTACT_CAP } from "../lib/contactPool/outcomeRules.js";
+import { sqlRows, uuidArray } from "../lib/contactPool/sql.js";
 import { db } from "../lib/db.js";
 import { expandLeadSourceFilter } from "../lib/leadSourceAliases.js";
 import {
@@ -42,7 +44,7 @@ import {
   buildSourceGroupReport,
   formatSourceName,
 } from "../lib/leadSourceGroups.js";
-import { loadCombinedCallEvents } from "../lib/loadCombinedCallEvents.js";
+import { combinedCallSourceFlags, loadCombinedCallEvents } from "../lib/loadCombinedCallEvents.js";
 import {
   type ReportScope,
   priorPeriod,
@@ -702,6 +704,12 @@ type CallsPerUserMetricsRow = {
   totalCalls: number;
   siteVisitsBooked: number;
   siteVisitsConducted: number;
+  allocatedToday?: number;
+  remainingQuota?: number;
+  pending?: number;
+  interested?: number;
+  convertedLeads?: number;
+  conversionPercent?: number;
 };
 
 type CallsPerUserTotalsRow = Omit<CallsPerUserMetricsRow, "userId" | "userName">;
@@ -772,6 +780,17 @@ function buildCallsUserReportCsv(items: CallsPerUserMetricsRow[], totals: CallsP
     "Site Visits Booked",
     "Site Visits Conducted",
   ];
+  const includeDataCentre = items.some((row) => row.allocatedToday !== undefined);
+  if (includeDataCentre) {
+    headers.push(
+      "Allocated Today",
+      "Remaining Quota",
+      "Pending",
+      "Interested",
+      "Converted",
+      "Conversion Percent",
+    );
+  }
 
   const lines = [headers.join(",")];
 
@@ -792,6 +811,16 @@ function buildCallsUserReportCsv(items: CallsPerUserMetricsRow[], totals: CallsP
         row.totalCalls,
         row.siteVisitsBooked,
         row.siteVisitsConducted,
+        ...(includeDataCentre
+          ? [
+              row.allocatedToday ?? 0,
+              row.remainingQuota ?? 0,
+              row.pending ?? 0,
+              row.interested ?? 0,
+              row.convertedLeads ?? 0,
+              row.conversionPercent ?? 0,
+            ]
+          : []),
       ].join(","),
     );
   }
@@ -812,6 +841,16 @@ function buildCallsUserReportCsv(items: CallsPerUserMetricsRow[], totals: CallsP
       totals.totalCalls,
       totals.siteVisitsBooked,
       totals.siteVisitsConducted,
+      ...(includeDataCentre
+        ? [
+            totals.allocatedToday ?? 0,
+            totals.remainingQuota ?? 0,
+            totals.pending ?? 0,
+            totals.interested ?? 0,
+            totals.convertedLeads ?? 0,
+            totals.conversionPercent ?? 0,
+          ]
+        : []),
     ].join(","),
   );
 
@@ -868,6 +907,76 @@ async function fetchSiteVisitCountsByUser(query: CallsReportQuery) {
   };
 }
 
+async function loadDataCallingQuota(userIds: string[], asOf: Date) {
+  const quota = new Map<
+    string,
+    {
+      allocatedToday: number;
+      remainingQuota: number;
+      pending: number;
+      interested: number;
+      convertedLeads: number;
+      conversionPercent: number;
+    }
+  >();
+  if (userIds.length === 0) return quota;
+  const dateKey = getIstDateKey(asOf);
+  const { start, end } = getIstDayBounds(0, asOf);
+  const ids = uuidArray(userIds);
+  const rows = sqlRows(
+    await db.execute(sql`
+      SELECT
+        u.id AS agent_id,
+        LEAST(COALESCE(d.max_daily_limit, ${HARD_DAILY_CONTACT_CAP}), ${HARD_DAILY_CONTACT_CAP})::int AS daily_limit,
+        COALESCE(d.contacts_requested_today, 0)::int AS allocated_today,
+        COALESCE(active.pending, 0)::int AS pending,
+        COALESCE(calls.interested, 0)::int AS interested,
+        COALESCE(converted.n, 0)::int AS converted_leads
+      FROM users u
+      LEFT JOIN agent_daily_limits d
+        ON d.agent_id = u.id AND d.date = ${dateKey}::date
+      LEFT JOIN LATERAL (
+        SELECT count(*) FILTER (WHERE status = 'pending')::int AS pending
+        FROM agent_calling_data
+        WHERE agent_id = u.id AND deleted_at IS NULL
+      ) active ON true
+      LEFT JOIN LATERAL (
+        SELECT count(*) FILTER (WHERE outcome = 'interested')::int AS interested
+        FROM contact_call_logs
+        WHERE agent_id = u.id
+          AND called_at >= ${start.toISOString()}::timestamptz
+          AND called_at <= ${end.toISOString()}::timestamptz
+      ) calls ON true
+      LEFT JOIN LATERAL (
+        SELECT count(*)::int AS n
+        FROM leads
+        WHERE org_id = u.org_id
+          AND deleted_at IS NULL
+          AND source_agent_id = u.id
+          AND source_contact_pool_id IS NOT NULL
+          AND qualified_at >= ${start.toISOString()}::timestamptz
+          AND qualified_at <= ${end.toISOString()}::timestamptz
+      ) converted ON true
+      WHERE u.id = ANY(${ids})
+    `),
+  );
+  for (const row of rows) {
+    const allocatedToday = Number(row.allocated_today ?? 0);
+    const convertedLeads = Number(row.converted_leads ?? 0);
+    const dailyLimit = Number(row.daily_limit ?? HARD_DAILY_CONTACT_CAP);
+    quota.set(String(row.agent_id), {
+      allocatedToday,
+      remainingQuota: Math.max(0, dailyLimit - allocatedToday),
+      pending: Number(row.pending ?? 0),
+      interested: Number(row.interested ?? 0),
+      convertedLeads,
+      conversionPercent:
+        allocatedToday > 0 ? Math.round((convertedLeads / allocatedToday) * 1000) / 10 : 0,
+    });
+  }
+  return quota;
+}
+
 async function buildCallsPerUserReport(query: CallsReportQuery) {
   const people = await db
     .select({ id: users.id, name: users.name })
@@ -882,9 +991,10 @@ async function buildCallsPerUserReport(query: CallsReportQuery) {
     from: query.dateFrom,
     to: query.dateTo,
     userIds,
-    includeDataCalls: !leadAttributeFilter,
-    includeDeviceCalls: true,
-    leadLinkedOnly: true,
+    ...combinedCallSourceFlags({
+      callBucket: query.callBucket,
+      leadAttributeFilter,
+    }),
     leadCallFilter: callReportLeadExistsFilter(query),
   });
   const aggregated = aggregateCombinedCalls(events);
@@ -893,11 +1003,15 @@ async function buildCallsPerUserReport(query: CallsReportQuery) {
       ? { booked: new Map<string, number>(), conducted: new Map<string, number>() }
       : await fetchSiteVisitCountsByUser(query);
 
+  const dataQuota =
+    query.callBucket === "data" ? await loadDataCallingQuota(userIds, query.dateTo) : null;
   const rows: CallsPerUserMetricsRow[] = people.map((person) => {
     const stats = aggregated.byUser.get(person.id) ?? emptyCombinedCallStats();
+    const quota = dataQuota?.get(person.id);
     return {
       userId: person.id,
       userName: person.name,
+      ...(quota ?? {}),
       incomingAnswered: stats.incomingAnswered,
       incomingMissed: stats.incomingMissed,
       incomingTotal: stats.incomingTotal,
@@ -929,6 +1043,17 @@ async function buildCallsPerUserReport(query: CallsReportQuery) {
     siteVisitsBooked,
     siteVisitsConducted,
   };
+  if (dataQuota) {
+    totals.allocatedToday = rows.reduce((sum, row) => sum + (row.allocatedToday ?? 0), 0);
+    totals.remainingQuota = rows.reduce((sum, row) => sum + (row.remainingQuota ?? 0), 0);
+    totals.pending = rows.reduce((sum, row) => sum + (row.pending ?? 0), 0);
+    totals.interested = rows.reduce((sum, row) => sum + (row.interested ?? 0), 0);
+    totals.convertedLeads = rows.reduce((sum, row) => sum + (row.convertedLeads ?? 0), 0);
+    totals.conversionPercent =
+      totals.allocatedToday > 0
+        ? Math.round(((totals.convertedLeads ?? 0) / totals.allocatedToday) * 1000) / 10
+        : 0;
+  }
 
   return { rows, totals };
 }
@@ -1108,6 +1233,17 @@ export const reportService = {
       "Site Visits Booked",
       "Site Visits Conducted",
     ];
+    const includeDataCentre = built.rows.some((row) => row.allocatedToday !== undefined);
+    if (includeDataCentre) {
+      headers.push(
+        "Allocated Today",
+        "Remaining Quota",
+        "Pending",
+        "Interested",
+        "Converted",
+        "Conversion Percent",
+      );
+    }
 
     const pageSize = 200;
     async function* lines() {
@@ -1132,6 +1268,16 @@ export const reportService = {
             row.totalCalls,
             row.siteVisitsBooked,
             row.siteVisitsConducted,
+            ...(includeDataCentre
+              ? [
+                  row.allocatedToday ?? 0,
+                  row.remainingQuota ?? 0,
+                  row.pending ?? 0,
+                  row.interested ?? 0,
+                  row.convertedLeads ?? 0,
+                  row.conversionPercent ?? 0,
+                ]
+              : []),
           ]
             .map((cell) => escapeCsvCell(cell as unknown as string | number))
             .join(",");
@@ -1153,6 +1299,16 @@ export const reportService = {
         totals.totalCalls,
         totals.siteVisitsBooked,
         totals.siteVisitsConducted,
+        ...(includeDataCentre
+          ? [
+              totals.allocatedToday ?? 0,
+              totals.remainingQuota ?? 0,
+              totals.pending ?? 0,
+              totals.interested ?? 0,
+              totals.convertedLeads ?? 0,
+              totals.conversionPercent ?? 0,
+            ]
+          : []),
       ]
         .map((cell) => escapeCsvCell(cell as unknown as string | number))
         .join(",");
@@ -1179,9 +1335,10 @@ export const reportService = {
         from: scopedQuery.dateFrom,
         to: scopedQuery.dateTo,
         userIds,
-        includeDataCalls: !leadAttributeFilter,
-        includeDeviceCalls: true,
-        leadLinkedOnly: true,
+        ...combinedCallSourceFlags({
+          callBucket: scopedQuery.callBucket,
+          leadAttributeFilter,
+        }),
         leadCallFilter: callReportLeadExistsFilter(scopedQuery),
       }),
       db

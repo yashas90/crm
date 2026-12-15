@@ -100,13 +100,13 @@ describe("decideCallOutcome", () => {
 });
 
 describe("clampDailyLimit", () => {
-  it("caps one data request at 200 contacts", () => {
-    expect(HARD_DAILY_CONTACT_CAP).toBe(200);
-    expect(clampDailyLimit(200)).toBe(200);
-    expect(clampDailyLimit(201)).toBe(200);
+  it("caps Data Centre allocation at 100 contacts", () => {
+    expect(HARD_DAILY_CONTACT_CAP).toBe(100);
     expect(clampDailyLimit(100)).toBe(100);
+    expect(clampDailyLimit(200)).toBe(100);
+    expect(clampDailyLimit(40)).toBe(40);
     expect(clampDailyLimit(0)).toBe(1);
-    expect(clampDailyLimit(Number.NaN)).toBe(200);
+    expect(clampDailyLimit(Number.NaN)).toBe(100);
   });
 });
 

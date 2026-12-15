@@ -33,6 +33,7 @@ Synced with Phase 0.1 errata. Prefer this list for active engineering; full risk
 
 ## Pending management decisions
 
+- Personal-SIM call sessions cannot be opened for a raw Data Centre contact without a schema change. `call_attempt_sessions.lead_id` and `assignment_episode_id` are NOT NULL, and the guard trigger requires an assigned lead. Employees keep using the existing system dialer plus outcome save. Do not create a temporary lead. Proposed additive change, not applied: allow a nullable `contact_pool_id` with a check that exactly one of `lead_id` or `contact_pool_id` is set, drop the two NOT NULL constraints, and replace `call_attempt_sessions_guard` so it authorizes either an assigned lead or an active `agent_calling_data` row owned by the actor. Replacing that guard is a behavior change to an applied security trigger, so it stays unapplied.
 - Approve Phase 1C acceptance / authorize push for `Engineering Verification` CI
 - Approve durable outbox schema (see `phase-1c/06_DURABLE_OUTBOX_DECISION.md`)
 - Optional Docker Desktop for compose staging parity
