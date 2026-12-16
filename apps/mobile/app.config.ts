@@ -7,7 +7,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
   name: "PropNinja CRM",
   slug: "propninja-crm",
-  version: "1.0.49",
+  version: "1.0.50",
   description:
     "PropNinja CRM for real estate agents — manage leads, follow-ups, and log SIM calls from your phone.",
   orientation: "portrait",
@@ -42,8 +42,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   },
   android: {
     package: BUNDLE_ID,
-    /** In-place update over 1.0.48. Must stay above versionCode 49. */
-    versionCode: 50,
+    /** In-place update over 1.0.49. Must stay above versionCode 50. */
+    versionCode: 51,
     adaptiveIcon: {
       foregroundImage: "./assets/adaptive-icon.png",
       backgroundColor: "#8CAFBF",

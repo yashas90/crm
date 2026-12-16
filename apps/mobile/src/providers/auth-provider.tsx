@@ -132,7 +132,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const logout = useCallback(async () => {
     const refreshToken = (await import("@/lib/auth")).getRefreshToken();
     try {
-      await apiPost("/api/auth/logout", refreshToken ? { refreshToken } : {});
+      await apiPost("/api/auth/logout", refreshToken ? { refreshToken } : {}, {
+        skipSessionLogout: true,
+      });
     } catch {
       // Token revocation best-effort — proceed with local logout regardless
     }

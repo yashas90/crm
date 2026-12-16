@@ -275,6 +275,7 @@ export async function apiFetch<T>(
         error.status === 401 &&
         path !== "/api/auth/login" &&
         path !== "/api/auth/refresh" &&
+        path !== "/api/auth/logout" &&
         !options.skipSessionLogout
       ) {
         try {

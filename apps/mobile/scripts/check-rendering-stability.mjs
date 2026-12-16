@@ -86,6 +86,27 @@ function walk(dir) {
   }
 }
 
+const rulePath = path.resolve(
+  root,
+  "..",
+  "..",
+  "..",
+  ".cursor",
+  "rules",
+  "11-mobile-rendering-stability.mdc",
+);
+const ruleText = fs.readFileSync(rulePath, "utf8");
+for (const phrase of [
+  "Jest PASS is not native acceptance",
+  "A built APK is not functional acceptance",
+  "An emulator on the login screen is not authenticated acceptance",
+  "Do not mark unexecuted tests passed",
+]) {
+  if (!ruleText.includes(phrase)) {
+    failures.push(`stability rule is missing: ${phrase}`);
+  }
+}
+
 walk(root);
 if (failures.length > 0) {
   console.error(failures.join("\n"));

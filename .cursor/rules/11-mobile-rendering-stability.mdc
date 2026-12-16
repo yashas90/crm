@@ -56,3 +56,5 @@ No indefinite loading. A screen that has not received data must reach records, a
 ## RULE 10 — Proof
 
 Do not mark a screen stable from service-level database tests alone. Mounted component tests are required. When no device or emulator ran, native runtime verification is BLOCKED, not passed.
+
+Jest PASS is not native acceptance. A built APK is not functional acceptance. An emulator on the login screen is not authenticated acceptance. Do not mark unexecuted tests passed. Rendering, scrolling, auth, and calling changes stay unaccepted until an authenticated native session observes them.

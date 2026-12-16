@@ -2,6 +2,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useSyncExternalStore } from "react";
 import { NativeModules, Platform } from "react-native";
 import { apiGet, apiPost } from "./apiClient";
+import { getToken } from "./auth";
 import { hasCallLogPermission } from "./callLogNative";
 import {
   customerCallScanSinceMs,
@@ -113,6 +114,18 @@ function toQueuedCall(row: MatchedCall): QueuedCall | null {
 export async function syncCustomerCalls(): Promise<CustomerCallSyncResult> {
   const queued = await readQueue();
   const confirmedAt = await readConfirmedIso();
+
+  if (!getToken()) {
+    const next: CustomerCallSyncResult = {
+      status: "unavailable",
+      pending: queued.length,
+      confirmedAt,
+      failure: null,
+      uploaded: 0,
+    };
+    publish(next);
+    return next;
+  }
 
   if (Platform.OS !== "android" || !NativeModules.CallLogModule?.matchCustomerCalls) {
     const next: CustomerCallSyncResult = {

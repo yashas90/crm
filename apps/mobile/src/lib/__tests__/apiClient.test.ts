@@ -14,6 +14,7 @@ import {
   apiPost,
   clearInflightGets,
   isQueuedOfflineError,
+  setUnauthorizedHandler,
 } from "@/lib/apiClient";
 import { getCurrentUserId, getToken } from "@/lib/auth";
 
@@ -199,6 +200,25 @@ describe("in-flight GET dedup", () => {
     resolveFetch(makeResponse({ ok: true, data: { items: ["old"] } }));
     await expect(stale).resolves.toEqual({ items: ["old"] });
     expect(fetchSpy).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("unauthorized logout", () => {
+  afterEach(() => {
+    setUnauthorizedHandler(null);
+    jest.restoreAllMocks();
+  });
+
+  it("does not call the session handler when logout itself returns 401", async () => {
+    const handler = jest.fn();
+    setUnauthorizedHandler(handler);
+    jest
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        makeResponse({ ok: false, error: { code: "UNAUTHORIZED", message: "Signed out" } }, 401),
+      );
+    await expect(apiPost("/api/auth/logout", {})).rejects.toThrow(ApiRequestError);
+    expect(handler).not.toHaveBeenCalled();
   });
 });
 
