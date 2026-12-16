@@ -1,5 +1,5 @@
 import { ErrorBoundary } from "@/components/ui/ErrorBoundary";
-import { colors } from "@/theme";
+import { useTheme } from "@/providers/theme-provider";
 import { type ComponentType, type ReactNode, Suspense, lazy } from "react";
 import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 
@@ -45,10 +45,14 @@ export function ScreenSuspense({ children }: { children: ReactNode }) {
 }
 
 function ScreenFallback() {
+  const { colors } = useTheme();
   return (
-    <View style={styles.fallback} testID="screen-fallback">
+    <View
+      style={[styles.fallback, { backgroundColor: colors.background }]}
+      testID="screen-fallback"
+    >
       <ActivityIndicator color={colors.primary} />
-      <Text style={styles.fallbackText}>Loading</Text>
+      <Text style={[styles.fallbackText, { color: colors.text }]}>Loading</Text>
     </View>
   );
 }
@@ -58,11 +62,9 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: colors.background,
     gap: 8,
   },
   fallbackText: {
-    color: colors.textMuted,
     fontSize: 14,
   },
 });

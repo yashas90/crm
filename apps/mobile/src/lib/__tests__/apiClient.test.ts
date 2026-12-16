@@ -1,16 +1,24 @@
 jest.mock("@/lib/apiBaseUrl", () => ({ getApiBaseUrl: () => "https://api.test" }));
-jest.mock("@/lib/auth", () => ({ getToken: jest.fn().mockReturnValue(null) }));
+jest.mock("@/lib/auth", () => ({
+  getToken: jest.fn().mockReturnValue(null),
+  getCurrentUserId: jest.fn(() => "user-1"),
+  getRefreshToken: jest.fn(),
+  updateTokens: jest.fn(),
+  clearAuth: jest.fn(),
+}));
 
 import {
   ApiRequestError,
   QueuedOfflineError,
   apiGet,
   apiPost,
+  clearInflightGets,
   isQueuedOfflineError,
 } from "@/lib/apiClient";
-import { getToken } from "@/lib/auth";
+import { getCurrentUserId, getToken } from "@/lib/auth";
 
 const mockGetToken = getToken as jest.MockedFunction<typeof getToken>;
+const mockUserId = getCurrentUserId as jest.MockedFunction<typeof getCurrentUserId>;
 
 function makeResponse(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -109,6 +117,88 @@ describe("apiGet / apiPost success path", () => {
     const [, init] = fetchSpy.mock.calls[0];
     expect(init?.method).toBe("POST");
     expect(init?.body).toBe(JSON.stringify({ name: "Test" }));
+  });
+});
+
+describe("in-flight GET dedup", () => {
+  beforeEach(() => {
+    clearInflightGets();
+    mockGetToken.mockReturnValue("test-token");
+    mockUserId.mockReturnValue("user-1");
+  });
+
+  afterEach(() => {
+    clearInflightGets();
+    jest.restoreAllMocks();
+  });
+
+  it("shares one request and allows another after it settles", async () => {
+    let resolveFetch: (value: Response) => void = () => undefined;
+    const fetchSpy = jest.spyOn(globalThis, "fetch").mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveFetch = resolve;
+        }),
+    );
+    const first = apiGet<{ items: number[] }>("/api/leads?page=1");
+    const second = apiGet<{ items: number[] }>("/api/leads?page=1");
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    resolveFetch(makeResponse({ ok: true, data: { items: [] } }));
+    await expect(first).resolves.toEqual({ items: [] });
+    await expect(second).resolves.toEqual({ items: [] });
+    fetchSpy.mockResolvedValueOnce(makeResponse({ ok: true, data: { items: [1] } }));
+    await expect(apiGet("/api/leads?page=1")).resolves.toEqual({ items: [1] });
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it("starts a new request after a timeout and does not share accounts", async () => {
+    const aborted = new Error("Aborted");
+    aborted.name = "AbortError";
+    const fetchSpy = jest.spyOn(globalThis, "fetch").mockRejectedValueOnce(aborted);
+    await expect(apiGet("/api/leads?page=1")).rejects.toMatchObject({ code: "TIMEOUT" });
+    fetchSpy.mockResolvedValueOnce(makeResponse({ ok: true, data: { items: ["fresh"] } }));
+    await expect(apiGet("/api/leads?page=1")).resolves.toEqual({ items: ["fresh"] });
+
+    let resolveFirst: (value: Response) => void = () => undefined;
+    fetchSpy.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveFirst = resolve;
+        }),
+    );
+    const firstAccount = apiGet<{ items: string[] }>("/api/leads?page=2");
+    mockUserId.mockReturnValue("user-2");
+    fetchSpy.mockResolvedValueOnce(makeResponse({ ok: true, data: { items: ["other"] } }));
+    await expect(apiGet("/api/leads?page=2")).resolves.toEqual({ items: ["other"] });
+    expect(fetchSpy).toHaveBeenCalledTimes(4);
+    resolveFirst(makeResponse({ ok: true, data: { items: ["first"] } }));
+    await expect(firstAccount).resolves.toEqual({ items: ["first"] });
+  });
+
+  it("does not retry a timed-out read", async () => {
+    const aborted = new Error("Aborted");
+    aborted.name = "AbortError";
+    const fetchSpy = jest.spyOn(globalThis, "fetch").mockRejectedValue(aborted);
+    const err = await apiGet("/api/leads").catch((error) => error);
+    expect((err as ApiRequestError).code).toBe("TIMEOUT");
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("drops a shared request when the session changes", async () => {
+    let resolveFetch: (value: Response) => void = () => undefined;
+    const fetchSpy = jest.spyOn(globalThis, "fetch").mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveFetch = resolve;
+        }),
+    );
+    const stale = apiGet("/api/leads?page=1");
+    clearInflightGets();
+    fetchSpy.mockResolvedValueOnce(makeResponse({ ok: true, data: { items: ["next"] } }));
+    await expect(apiGet("/api/leads?page=1")).resolves.toEqual({ items: ["next"] });
+    resolveFetch(makeResponse({ ok: true, data: { items: ["old"] } }));
+    await expect(stale).resolves.toEqual({ items: ["old"] });
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
   });
 });
 

@@ -8,6 +8,7 @@ import { QueryErrorBanner } from "@/components/ui/QueryErrorBanner";
 import { ListSkeleton } from "@/components/ui/Skeleton";
 import { type LeadRow, type LeadsQuery, useInfiniteLeads, useLeads } from "@/hooks/use-leads";
 import { useIsAgent } from "@/hooks/use-role";
+import { useBoundedWait } from "@/hooks/useBoundedWait";
 import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import { useRefreshOnFocus } from "@/hooks/useRefreshOnFocus";
 import { getCurrentUserId } from "@/lib/auth";
@@ -27,6 +28,7 @@ import {
   defaultMobileLeadsStage,
   stageForFilterStatus,
 } from "@/lib/leads-stage";
+import { leadsListPhase } from "@/lib/leadsListPhase";
 import { queryErrorMessage } from "@/lib/query-errors";
 import type { LeadsStackParamList } from "@/navigation/types";
 import { useTheme } from "@/providers/theme-provider";
@@ -121,8 +123,8 @@ export function LeadsScreen({ navigation }: Props) {
 
   const {
     data,
-    isLoading,
     isPending,
+    isFetching,
     isError,
     refetch,
     isRefetching,
@@ -168,7 +170,17 @@ export function LeadsScreen({ navigation }: Props) {
   const visibleLeads = useMemo(() => flattenLeadPages(data?.pages), [data?.pages]);
 
   const total = data?.pages[0]?.total ?? visibleLeads.length;
-  const showInitialLoading = (isPending || isLoading) && !data;
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  const waitingForFirstPage = !data && (isPending || isFetching);
+  const stalled = useBoundedWait(waitingForFirstPage, 15_000, loadAttempt);
+  const phase = leadsListPhase({
+    hasData: Boolean(data),
+    isError,
+    isFetching,
+    isPending,
+    stalled,
+  });
+  const showInitialLoading = phase === "loading";
 
   const onPressLead = useCallback(
     (leadId: string) => {
@@ -245,13 +257,20 @@ export function LeadsScreen({ navigation }: Props) {
       ? `${total} assigned to you`
       : `${total} total`;
 
-  if (isError && !data && !showInitialLoading) {
+  if (phase === "error") {
     return (
       <ScreenScaffold title="Leads">
         <ErrorState
           title="Could not load leads"
-          message={queryErrorMessage(error)}
-          onRetry={() => void refetch()}
+          message={
+            stalled && !isError
+              ? "Leads took too long to load. Pull to try again."
+              : queryErrorMessage(error)
+          }
+          onRetry={() => {
+            setLoadAttempt((current) => current + 1);
+            void refetch();
+          }}
         />
       </ScreenScaffold>
     );

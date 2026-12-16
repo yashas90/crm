@@ -1,6 +1,5 @@
 import { useTheme } from "@/providers/theme-provider";
-import { colors, radii, shadows, spacing } from "@/theme";
-import { neuCard } from "@/theme/neubrutal";
+import { radii, spacing } from "@/theme";
 import { useEffect, useMemo, useRef } from "react";
 import { Animated, StyleSheet, View, type ViewStyle } from "react-native";
 
@@ -57,7 +56,7 @@ export function ListSkeleton({ rows = 6 }: { rows?: number }) {
 function createStyles(colors: { [key: string]: string }) {
   return StyleSheet.create({
     box: {
-      backgroundColor: "#e5e5e5",
+      backgroundColor: colors.cardElevated,
       borderWidth: 1,
       borderColor: colors.border,
     },
@@ -70,7 +69,10 @@ function createStyles(colors: { [key: string]: string }) {
       alignItems: "center",
       gap: spacing.sm,
       padding: spacing.md,
-      ...neuCard,
+      backgroundColor: colors.card,
+      borderRadius: radii.md,
+      borderWidth: 1,
+      borderColor: colors.border,
     },
     rowBody: {
       flex: 1,

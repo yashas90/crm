@@ -21,6 +21,7 @@ const backgroundSpinner = /refreshing=\{[^}\n]*\bis(?:Refetching|Fetching)\b/;
 const indefiniteRefreshing = /is(?:Refetching|Fetching)\s*\?\s*["']Refreshing/;
 const zeroFocusInterval = /minIntervalMs:\s*0\b/;
 const invalidateAll = /invalidateQueries\(\s*(?:\{\s*refetchType:\s*["']active["']\s*\}|\s*)\s*\)/;
+const indefinitePending = /isPending\s*\|\|\s*isLoading/;
 
 const failures = [];
 
@@ -71,6 +72,9 @@ function walk(dir) {
       }
       if (zeroFocusInterval.test(line)) {
         failures.push(`${relative}:${index + 1} focus refresh has no interval`);
+      }
+      if (entry.name.endsWith("Screen.tsx") && indefinitePending.test(line)) {
+        failures.push(`${relative}:${index + 1} pending state is used as indefinite loading`);
       }
       if (invalidateAll.test(line) && !previous.includes("stability-allow-invalidate:")) {
         failures.push(`${relative}:${index + 1} invalidates every active query`);

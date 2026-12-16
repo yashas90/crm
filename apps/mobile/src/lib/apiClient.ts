@@ -1,6 +1,6 @@
 import { getApiBaseUrl } from "@/lib/apiBaseUrl";
 import { getMobileClientHeaders } from "@/lib/appVersion";
-import { clearAuth, getRefreshToken, getToken, updateTokens } from "@/lib/auth";
+import { clearAuth, getCurrentUserId, getRefreshToken, getToken, updateTokens } from "@/lib/auth";
 import { resolveApiErrorFields } from "@propninja/types/api";
 
 export type ApiSuccess<T> = { ok: true; data: T };
@@ -82,6 +82,7 @@ const RETRY_BASE_DELAY_MS = 800;
 const RATE_LIMIT_RETRY_DELAY_MS = 1500;
 const MAX_TRANSIENT_RETRIES = 1;
 const REQUEST_TIMEOUT_MS = 45_000;
+const INTERACTIVE_GET_TIMEOUT_MS = 15_000;
 const JSON_READ_TIMEOUT_MS = 15_000;
 
 const NETWORK_ERROR_MESSAGE = "Connection issue. Check your mobile data or Wi‑Fi and try again.";
@@ -91,6 +92,15 @@ const TIMEOUT_ERROR_MESSAGE =
 
 function isTransientFailure(error: unknown): boolean {
   if (!(error instanceof ApiRequestError)) return false;
+  if (error.code === "TIMEOUT") return false;
+  if (
+    error.status === 400 ||
+    error.status === 401 ||
+    error.status === 403 ||
+    error.status === 404
+  ) {
+    return false;
+  }
   if (error.code === "NETWORK_ERROR" || error.code === "INVALID_RESPONSE") return true;
   if (error.code === "RATE_LIMITED" || error.code === "IP_BLOCKED" || error.status === 429) {
     return true;
@@ -129,7 +139,7 @@ function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
 function toNetworkError(err: unknown): ApiRequestError {
   const timedOut = err instanceof Error && err.name === "AbortError";
   return new ApiRequestError(
-    "NETWORK_ERROR",
+    timedOut ? "TIMEOUT" : "NETWORK_ERROR",
     timedOut ? TIMEOUT_ERROR_MESSAGE : NETWORK_ERROR_MESSAGE,
   );
 }
@@ -179,6 +189,10 @@ export async function refreshAccessToken(): Promise<boolean> {
   return refreshPromise;
 }
 
+function requestTimeoutMs(method: string): number {
+  return method === "GET" || method === "HEAD" ? INTERACTIVE_GET_TIMEOUT_MS : REQUEST_TIMEOUT_MS;
+}
+
 async function apiFetchOnce<T>(path: string, init: RequestInit & ApiRequestOptions): Promise<T> {
   const { skipSessionLogout, ...requestInit } = init;
   const token = getToken();
@@ -200,7 +214,7 @@ async function apiFetchOnce<T>(path: string, init: RequestInit & ApiRequestOptio
   let response: Response;
 
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  const timeoutId = setTimeout(() => controller.abort(), requestTimeoutMs(method));
 
   try {
     response = await fetch(url, { ...requestInit, headers, signal: controller.signal });
@@ -299,14 +313,24 @@ export async function apiFetch<T>(
 
 const inflightGets = new Map<string, Promise<unknown>>();
 
+function inflightKey(path: string) {
+  return `${getCurrentUserId() ?? ""}\0${path}`;
+}
+
+/** Drop shared GET promises so the next account cannot receive the previous response. */
+export function clearInflightGets() {
+  inflightGets.clear();
+}
+
 export function apiGet<T>(path: string, options?: ApiRequestOptions) {
   if (options) return apiFetch<T>(path, { method: "GET", ...options });
-  const existing = inflightGets.get(path);
+  const key = inflightKey(path);
+  const existing = inflightGets.get(key);
   if (existing) return existing as Promise<T>;
   const pending = apiFetch<T>(path, { method: "GET" }).finally(() => {
-    if (inflightGets.get(path) === pending) inflightGets.delete(path);
+    if (inflightGets.get(key) === pending) inflightGets.delete(key);
   });
-  inflightGets.set(path, pending);
+  inflightGets.set(key, pending);
   return pending;
 }
 

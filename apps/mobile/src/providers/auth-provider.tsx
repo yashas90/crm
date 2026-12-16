@@ -1,4 +1,9 @@
-import { apiPost, refreshAccessToken, setUnauthorizedHandler } from "@/lib/apiClient";
+import {
+  apiPost,
+  clearInflightGets,
+  refreshAccessToken,
+  setUnauthorizedHandler,
+} from "@/lib/apiClient";
 import {
   type SessionUser,
   clearAuth,
@@ -108,6 +113,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const login = useCallback(
     async (token: string, sessionUser: SessionUser, refreshToken?: string) => {
       queryClient.clear();
+      clearInflightGets();
       await clearDataCentreRecovery();
       await persistAuth(token, sessionUser, refreshToken);
       setUser(sessionUser);
@@ -136,6 +142,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     traceStability("auth-signed-out");
     setUser(null);
     setStatus("unauthenticated");
+    clearInflightGets();
     queryClient.clear();
   }, []);
 

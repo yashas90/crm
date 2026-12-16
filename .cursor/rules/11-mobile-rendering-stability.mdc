@@ -49,6 +49,10 @@ Never bind background fetching to RefreshControl. Never use a global fetching fl
 
 The pull-to-refresh spinner is only for the employee's gesture and it stops when that gesture settles. A report poll, focus event, reconnect, or call-evidence sync uses the shared refresh cycle and does not turn the large spinner on.
 
-## RULE 9 — Proof
+## RULE 9 — Loading and retries
+
+No indefinite loading. A screen that has not received data must reach records, a clear empty state, retained data plus retry, or a recoverable timeout. Ordinary interactive reads time out in about 15 seconds. Do not retry a timeout, a 401, or a validation error forever. No unexplained blank screens. No unauthorized automatic scrolling. No background fetching on RefreshControl. No unstable navigator keys. No automatic app reload. No duplicate AppState listeners. No recursive invalidation. No unbounded retries. No stale response overwriting a confirmed mutation. Do not accept a release from service-level tests alone.
+
+## RULE 10 — Proof
 
 Do not mark a screen stable from service-level database tests alone. Mounted component tests are required. When no device or emulator ran, native runtime verification is BLOCKED, not passed.

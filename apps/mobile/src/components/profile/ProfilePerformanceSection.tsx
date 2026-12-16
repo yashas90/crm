@@ -100,6 +100,9 @@ function PerformanceBody({
 
   if (tab === "today") {
     const t = stats.today;
+    if (!t) {
+      return <Text style={styles.chartToggleText}>Performance figures are not available yet.</Text>;
+    }
     return (
       <View style={styles.panel}>
         <StatRow
@@ -132,6 +135,9 @@ function PerformanceBody({
   }
 
   const m = stats.thisMonth;
+  if (!m) {
+    return <Text style={styles.chartToggleText}>Performance figures are not available yet.</Text>;
+  }
   const bestDayLabel = m.bestDay
     ? `${new Date(m.bestDay.date).toLocaleDateString(undefined, { month: "short", day: "numeric" })} (${m.bestDay.calls} calls)`
     : "—";
@@ -153,8 +159,8 @@ function PerformanceBody({
         <View style={styles.leaderboard}>
           <Ionicons name="trophy-outline" size={18} color={colors.warning} />
           <Text style={styles.leaderboardText}>
-            Your rank: #{stats.leaderboard.rank} of {stats.leaderboard.totalAgents} agents this
-            month (calls made)
+            Your rank: #{stats.leaderboard?.rank ?? "—"} of {stats.leaderboard?.totalAgents ?? "—"}{" "}
+            agents this month (calls made)
           </Text>
         </View>
       ) : null}
