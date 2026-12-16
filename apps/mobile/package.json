@@ -10,6 +10,7 @@
     "ios": "expo run:ios",
     "lint": "biome check .",
     "test": "jest --ci",
+    "test:stability": "node scripts/check-rendering-stability.mjs && jest --ci --watchman=false --forceExit src/lib/__tests__/callingRenderState.test.ts src/lib/__tests__/stabilityDiagnostics.test.ts src/lib/__tests__/pendingDataCentreOutcome.test.ts src/navigation/__tests__/stableScreen.test.tsx src/screens/__tests__/CallingDataScreen.test.tsx src/screens/__tests__/screenStabilityMatrix.test.tsx",
     "test:maestro": "maestro test .maestro",
     "eas:login": "pnpm dlx eas-cli login",
     "eas:init": "pnpm dlx eas-cli init",

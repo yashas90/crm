@@ -1,4 +1,4 @@
-import { ScreenSuspense, lazyNamed } from "@/navigation/lazyScreen";
+import { lazyNamed } from "@/navigation/lazyScreen";
 import type { TeamStackParamList } from "@/navigation/types";
 import { navigationTheme } from "@/theme";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
@@ -22,25 +22,23 @@ const detailScreenOptions = {
 
 export function TeamStack() {
   return (
-    <ScreenSuspense>
-      <Stack.Navigator
-        screenOptions={{
-          ...navigationTheme,
-          gestureEnabled: true,
-          fullScreenGestureEnabled: Platform.OS === "ios",
-        }}
-      >
-        <Stack.Screen
-          name="TeamHomeScreen"
-          component={ManagerHomeScreen}
-          options={{ headerShown: false }}
-        />
-        <Stack.Screen
-          name="TeamCallLogsScreen"
-          component={TeamCallLogsScreen}
-          options={{ title: "Team call logs", ...detailScreenOptions }}
-        />
-      </Stack.Navigator>
-    </ScreenSuspense>
+    <Stack.Navigator
+      screenOptions={{
+        ...navigationTheme,
+        gestureEnabled: true,
+        fullScreenGestureEnabled: Platform.OS === "ios",
+      }}
+    >
+      <Stack.Screen
+        name="TeamHomeScreen"
+        component={ManagerHomeScreen}
+        options={{ headerShown: false }}
+      />
+      <Stack.Screen
+        name="TeamCallLogsScreen"
+        component={TeamCallLogsScreen}
+        options={{ title: "Team call logs", ...detailScreenOptions }}
+      />
+    </Stack.Navigator>
   );
 }

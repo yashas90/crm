@@ -61,6 +61,7 @@ export function ScrollableTabBar({ state, descriptors, navigation, insets }: Bot
     const viewport = viewportWidth.current;
     if (!layout || viewport <= 0) return;
     const x = Math.max(0, layout.x + layout.width / 2 - viewport / 2);
+    // stability-allow-scroll: user selected a tab
     scrollRef.current?.scrollTo({ x, animated: animated && hasScrolled.current });
     hasScrolled.current = true;
     placedIndex.current = index;

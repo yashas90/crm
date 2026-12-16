@@ -278,6 +278,7 @@ export function LeadsScreen({ navigation }: Props) {
             onPress={() => {
               setNewLeadsAvailable(false);
               atTopRef.current = true;
+              // stability-allow-scroll: user tapped the new-leads banner
               listRef.current?.scrollToOffset({ offset: 0, animated: true });
               void refetch();
             }}

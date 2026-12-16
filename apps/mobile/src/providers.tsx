@@ -94,6 +94,7 @@ function AppUpdateGate({ children }: { children: ReactNode }) {
   }, [evaluate]);
 
   useEffect(() => {
+    // stability-allow-app-state: update gate only
     const sub = AppState.addEventListener("change", (state) => {
       if (state === "active") void evaluate();
     });
@@ -134,6 +135,7 @@ function AppEffects() {
     traceStability("startup");
     traceStability("js-runtime-init");
     installUnhandledErrorTrace();
+    // stability-allow-app-state: diagnostic transitions
     const sub = AppState.addEventListener("change", (state) => {
       traceStability("app-state", { state });
     });

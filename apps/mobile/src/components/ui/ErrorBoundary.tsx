@@ -51,7 +51,12 @@ export class ErrorBoundary extends Component<Props, State> {
 function ErrorFallback({ message, onRetry }: { message: string | null; onRetry: () => void }) {
   const { colors, styles } = useScreenTheme();
   return (
-    <Pressable style={styles.wrap} onPress={onRetry} accessibilityRole="button">
+    <Pressable
+      style={styles.wrap}
+      onPress={onRetry}
+      accessibilityRole="button"
+      testID="screen-error"
+    >
       <Ionicons name="warning-outline" size={48} color={colors.danger} />
       <Text style={styles.title}>Something went wrong</Text>
       {message ? <Text style={styles.message}>{message}</Text> : null}

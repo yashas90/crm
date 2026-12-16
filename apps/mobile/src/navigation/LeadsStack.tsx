@@ -1,5 +1,5 @@
 import { ErrorBoundary } from "@/components/ui/ErrorBoundary";
-import { ScreenSuspense, lazyNamed } from "@/navigation/lazyScreen";
+import { lazyNamed } from "@/navigation/lazyScreen";
 import type { LeadsStackParamList } from "@/navigation/types";
 import { LeadsScreen } from "@/screens/LeadsScreen";
 import { navigationTheme } from "@/theme";
@@ -14,26 +14,20 @@ const LeadDetailScreen = lazyNamed(() => import("@/screens/LeadDetailScreen"), "
 export function LeadsStack() {
   return (
     <ErrorBoundary screenName="LeadsStack">
-      <ScreenSuspense>
-        <Stack.Navigator screenOptions={navigationTheme}>
-          <Stack.Screen
-            name="LeadsScreen"
-            component={LeadsScreen}
-            options={{ headerShown: false }}
-          />
-          <Stack.Screen
-            name="LeadCreateScreen"
-            component={LeadCreateScreen}
-            options={{ title: "New lead" }}
-          />
-          <Stack.Screen
-            name="LeadDetailScreen"
-            component={LeadDetailScreen}
-            getId={({ params }) => params.leadId}
-            options={{ title: "Lead detail" }}
-          />
-        </Stack.Navigator>
-      </ScreenSuspense>
+      <Stack.Navigator screenOptions={navigationTheme}>
+        <Stack.Screen name="LeadsScreen" component={LeadsScreen} options={{ headerShown: false }} />
+        <Stack.Screen
+          name="LeadCreateScreen"
+          component={LeadCreateScreen}
+          options={{ title: "New lead" }}
+        />
+        <Stack.Screen
+          name="LeadDetailScreen"
+          component={LeadDetailScreen}
+          getId={({ params }) => params.leadId}
+          options={{ title: "Lead detail" }}
+        />
+      </Stack.Navigator>
     </ErrorBoundary>
   );
 }

@@ -9,7 +9,7 @@ import { CALLING_QUEUE_QUERY } from "@/lib/callingQueueList";
 import { peekDataCentreRecovery, rememberDataCentreScreen } from "@/lib/dataCentreRecovery";
 import { LeadsStack } from "@/navigation/LeadsStack";
 import { PrimaryTabBar } from "@/navigation/PrimaryTabBar";
-import { ScreenSuspense, lazyNamed } from "@/navigation/lazyScreen";
+import { lazyNamed, stableLazyScreen } from "@/navigation/lazyScreen";
 import type { MainTabParamList } from "@/navigation/types";
 import { HomeScreen } from "@/screens/HomeScreen";
 import { colors, navigationTheme } from "@/theme";
@@ -17,7 +17,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { isOverdueCheckIn } from "@propninja/types/site-visit-tracking";
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import { useQuery } from "@tanstack/react-query";
-import type { ComponentProps } from "react";
+import type { ComponentProps, ComponentType } from "react";
 
 const Tab = createBottomTabNavigator<MainTabParamList>();
 
@@ -103,180 +103,178 @@ export function MainTabs({ onLogout }: MainTabsProps) {
     isAgent && peekDataCentreRecovery(getCurrentUserId())?.screen === "CallingTab";
 
   return (
-    <ScreenSuspense>
-      <Tab.Navigator
-        initialRouteName={restoreCalling ? "CallingTab" : "HomeTab"}
-        screenListeners={{
-          state: (event) => {
-            const state = event.data.state;
-            const name = state?.routes[state.index]?.name;
-            void rememberDataCentreScreen(getCurrentUserId(), name === "CallingTab");
-          },
+    <Tab.Navigator
+      initialRouteName={restoreCalling ? "CallingTab" : "HomeTab"}
+      screenListeners={{
+        state: (event) => {
+          const state = event.data.state;
+          const name = state?.routes[state.index]?.name;
+          void rememberDataCentreScreen(getCurrentUserId(), name === "CallingTab");
+        },
+      }}
+      // React Navigation calls `tabBar` inside SafeAreaInsetsContext.Consumer.
+      // Passing the component function directly runs its hooks outside a component.
+      tabBar={(props) => <PrimaryTabBar {...props} />}
+      screenOptions={{
+        headerShown: false,
+        lazy: true,
+        tabBarHideOnKeyboard: true,
+      }}
+    >
+      <Tab.Screen
+        name="HomeTab"
+        component={stableLazyScreen(HomeScreen as unknown as ComponentType<object>, "Home")}
+        options={{
+          title: "Home",
+          lazy: false,
+          tabBarIcon: tabIcon("sunny-outline"),
         }}
-        // React Navigation calls `tabBar` inside SafeAreaInsetsContext.Consumer.
-        // Passing the component function directly runs its hooks outside a component.
-        tabBar={(props) => <PrimaryTabBar {...props} />}
-        screenOptions={{
-          headerShown: false,
-          lazy: true,
-          tabBarHideOnKeyboard: true,
+      />
+      <Tab.Screen
+        name="LeadsTab"
+        component={LeadsStack}
+        options={{
+          title: "Leads",
+          tabBarIcon: tabIcon("people-outline"),
         }}
-      >
+      />
+      <Tab.Screen
+        name="PipelineTab"
+        component={PipelineScreen}
+        options={{
+          title: "Pipeline",
+          tabBarIcon: tabIcon("git-network-outline"),
+          headerShown: true,
+          ...navigationTheme,
+        }}
+      />
+      {isManager ? (
         <Tab.Screen
-          name="HomeTab"
-          component={HomeScreen}
+          name="TeamTab"
+          component={TeamStack}
           options={{
-            title: "Home",
-            lazy: false,
-            tabBarIcon: tabIcon("sunny-outline"),
+            title: "Team",
+            tabBarIcon: tabIcon("people-circle-outline"),
+            headerShown: false,
           }}
         />
+      ) : (
         <Tab.Screen
-          name="LeadsTab"
-          component={LeadsStack}
+          name="TodayTab"
+          component={TodayScreen}
           options={{
-            title: "Leads",
-            tabBarIcon: tabIcon("people-outline"),
-          }}
-        />
-        <Tab.Screen
-          name="PipelineTab"
-          component={PipelineScreen}
-          options={{
-            title: "Pipeline",
-            tabBarIcon: tabIcon("git-network-outline"),
+            title: "Today",
+            tabBarIcon: tabIcon("today-outline"),
             headerShown: true,
             ...navigationTheme,
           }}
         />
-        {isManager ? (
-          <Tab.Screen
-            name="TeamTab"
-            component={TeamStack}
-            options={{
-              title: "Team",
-              tabBarIcon: tabIcon("people-circle-outline"),
-              headerShown: false,
-            }}
-          />
-        ) : (
-          <Tab.Screen
-            name="TodayTab"
-            component={TodayScreen}
-            options={{
-              title: "Today",
-              tabBarIcon: tabIcon("today-outline"),
-              headerShown: true,
-              ...navigationTheme,
-            }}
-          />
-        )}
+      )}
+      <Tab.Screen
+        name="DialPadTab"
+        component={DialPadScreen}
+        options={{
+          title: "Dial",
+          tabBarIcon: tabIcon("call-outline"),
+          headerShown: false,
+        }}
+      />
+      {isAgent ? (
         <Tab.Screen
-          name="DialPadTab"
-          component={DialPadScreen}
+          name="CallingTab"
+          component={CallingDataScreen}
           options={{
-            title: "Dial",
+            title: "Calling",
             tabBarIcon: tabIcon("call-outline"),
+            tabBarBadge: callingBadge,
             headerShown: false,
           }}
         />
-        {isAgent ? (
-          <Tab.Screen
-            name="CallingTab"
-            component={CallingDataScreen}
-            options={{
-              title: "Calling",
-              tabBarIcon: tabIcon("call-outline"),
-              tabBarBadge: callingBadge,
-              headerShown: false,
-            }}
-          />
-        ) : null}
-        {isAgent ? (
-          <Tab.Screen
-            name="MyLeadsTab"
-            component={MyLeadsStack}
-            options={{
-              title: "My Leads",
-              tabBarIcon: tabIcon("ribbon-outline"),
-              tabBarBadge: hotBadge,
-              headerShown: false,
-            }}
-          />
-        ) : null}
+      ) : null}
+      {isAgent ? (
         <Tab.Screen
-          name="VisitsTab"
-          component={VisitsStack}
+          name="MyLeadsTab"
+          component={MyLeadsStack}
           options={{
-            title: "Visits",
-            tabBarIcon: tabIcon("location-outline"),
-            tabBarBadge: visitsBadge,
-            tabBarBadgeStyle: {
-              backgroundColor: visitsOverdue ? colors.hot : colors.primary,
-              color: "#ffffff",
-              fontSize: 10,
-              minWidth: 18,
-              lineHeight: 14,
-            },
+            title: "My Leads",
+            tabBarIcon: tabIcon("ribbon-outline"),
+            tabBarBadge: hotBadge,
             headerShown: false,
           }}
         />
-        <Tab.Screen
-          name="TasksTab"
-          component={TasksScreen}
-          options={{
-            title: "Tasks",
-            tabBarIcon: tabIcon("checkbox-outline"),
-            tabBarBadge: tasksBadge,
-            tabBarBadgeStyle: {
-              backgroundColor: colors.hot,
-              color: "#ffffff",
-              fontSize: 10,
-              minWidth: 18,
-              lineHeight: 14,
-              borderWidth: 1,
-              borderColor: colors.border,
-            },
-            headerShown: false,
-          }}
-        />
-        <Tab.Screen
-          name="NotificationsTab"
-          component={NotificationsScreen}
-          options={{
-            title: "Alerts",
-            tabBarIcon: tabIcon("notifications-outline"),
-            tabBarBadge: notificationBadge,
-            tabBarBadgeStyle: {
-              backgroundColor: colors.danger,
-              color: colors.text,
-              fontSize: 10,
-              minWidth: 18,
-              lineHeight: 14,
-            },
-            headerShown: false,
-          }}
-        />
-        <Tab.Screen
-          name="LeaderboardTab"
-          component={LeaderboardScreen}
-          options={{
-            title: "Ranks",
-            tabBarIcon: tabIcon("trophy-outline"),
-            headerShown: false,
-          }}
-        />
-        <Tab.Screen
-          name="ProfileTab"
-          options={{
-            title: "Profile",
-            tabBarIcon: tabIcon("person-circle-outline"),
-            headerShown: false,
-          }}
-        >
-          {() => <ProfileStack onLogout={onLogout} />}
-        </Tab.Screen>
-      </Tab.Navigator>
-    </ScreenSuspense>
+      ) : null}
+      <Tab.Screen
+        name="VisitsTab"
+        component={VisitsStack}
+        options={{
+          title: "Visits",
+          tabBarIcon: tabIcon("location-outline"),
+          tabBarBadge: visitsBadge,
+          tabBarBadgeStyle: {
+            backgroundColor: visitsOverdue ? colors.hot : colors.primary,
+            color: "#ffffff",
+            fontSize: 10,
+            minWidth: 18,
+            lineHeight: 14,
+          },
+          headerShown: false,
+        }}
+      />
+      <Tab.Screen
+        name="TasksTab"
+        component={TasksScreen}
+        options={{
+          title: "Tasks",
+          tabBarIcon: tabIcon("checkbox-outline"),
+          tabBarBadge: tasksBadge,
+          tabBarBadgeStyle: {
+            backgroundColor: colors.hot,
+            color: "#ffffff",
+            fontSize: 10,
+            minWidth: 18,
+            lineHeight: 14,
+            borderWidth: 1,
+            borderColor: colors.border,
+          },
+          headerShown: false,
+        }}
+      />
+      <Tab.Screen
+        name="NotificationsTab"
+        component={NotificationsScreen}
+        options={{
+          title: "Alerts",
+          tabBarIcon: tabIcon("notifications-outline"),
+          tabBarBadge: notificationBadge,
+          tabBarBadgeStyle: {
+            backgroundColor: colors.danger,
+            color: colors.text,
+            fontSize: 10,
+            minWidth: 18,
+            lineHeight: 14,
+          },
+          headerShown: false,
+        }}
+      />
+      <Tab.Screen
+        name="LeaderboardTab"
+        component={LeaderboardScreen}
+        options={{
+          title: "Ranks",
+          tabBarIcon: tabIcon("trophy-outline"),
+          headerShown: false,
+        }}
+      />
+      <Tab.Screen
+        name="ProfileTab"
+        options={{
+          title: "Profile",
+          tabBarIcon: tabIcon("person-circle-outline"),
+          headerShown: false,
+        }}
+      >
+        {() => <ProfileStack onLogout={onLogout} />}
+      </Tab.Screen>
+    </Tab.Navigator>
   );
 }

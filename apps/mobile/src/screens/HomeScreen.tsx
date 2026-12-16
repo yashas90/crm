@@ -560,6 +560,7 @@ function CallbackGroup({
 }) {
   const { styles } = useScreenTheme();
 
+  // stability-allow-null: empty subsection, the home screen still renders
   if (items.length === 0) return null;
   return (
     <View style={styles.group}>

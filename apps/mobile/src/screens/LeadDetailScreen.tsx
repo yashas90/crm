@@ -1109,6 +1109,7 @@ function LeadSourceBadge({
   const sourceLabel = formatLeadSourceDisplay(leadSource);
   const isMeta = isMetaLeadSource(leadSource) || hasAttribution;
 
+  // stability-allow-null: optional attribution row, the lead screen still renders
   if (!sourceLabel && !hasAttribution) return null;
 
   if (isMeta) {

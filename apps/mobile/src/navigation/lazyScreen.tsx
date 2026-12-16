@@ -1,13 +1,35 @@
+import { ErrorBoundary } from "@/components/ui/ErrorBoundary";
 import { colors } from "@/theme";
 import { type ComponentType, type ReactNode, Suspense, lazy } from "react";
-import { ActivityIndicator, StyleSheet, View } from "react-native";
+import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
+
+/**
+ * Keeps a navigator mounted when one screen is loading or has thrown.
+ * Suspense and the error boundary sit inside the screen slot, not around the navigator.
+ */
+export function stableLazyScreen<P extends object>(
+  Screen: ComponentType<P>,
+  screenName: string,
+): ComponentType<P> {
+  function StableScreen(props: P) {
+    return (
+      <ErrorBoundary screenName={screenName}>
+        <ScreenSuspense>
+          <Screen {...props} />
+        </ScreenSuspense>
+      </ErrorBoundary>
+    );
+  }
+  StableScreen.displayName = `Stable(${screenName})`;
+  return StableScreen;
+}
 
 /** Lazy-load a named screen export (Metro code-splits the module). */
 export function lazyNamed<P extends object>(
   factory: () => Promise<Record<string, ComponentType<P>>>,
   exportName: string,
 ): ComponentType<P> {
-  return lazy(async () => {
+  const Lazy = lazy(async () => {
     const mod = await factory();
     const Comp = mod[exportName];
     if (!Comp) {
@@ -15,6 +37,7 @@ export function lazyNamed<P extends object>(
     }
     return { default: Comp };
   }) as ComponentType<P>;
+  return stableLazyScreen(Lazy, exportName);
 }
 
 export function ScreenSuspense({ children }: { children: ReactNode }) {
@@ -23,8 +46,9 @@ export function ScreenSuspense({ children }: { children: ReactNode }) {
 
 function ScreenFallback() {
   return (
-    <View style={styles.fallback}>
+    <View style={styles.fallback} testID="screen-fallback">
       <ActivityIndicator color={colors.primary} />
+      <Text style={styles.fallbackText}>Loading</Text>
     </View>
   );
 }
@@ -35,5 +59,10 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     backgroundColor: colors.background,
+    gap: 8,
+  },
+  fallbackText: {
+    color: colors.textMuted,
+    fontSize: 14,
   },
 });

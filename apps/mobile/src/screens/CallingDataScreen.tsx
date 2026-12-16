@@ -1,3 +1,4 @@
+import { ListSkeleton } from "@/components/ui/Skeleton";
 import { isCancelledQueryError } from "@/hooks/useStaleQueryBanner";
 import { ApiRequestError, apiGet, apiPost } from "@/lib/apiClient";
 import { getCurrentUserId } from "@/lib/auth";
@@ -11,6 +12,7 @@ import {
   confirmCallingOutcome,
   resolveDisplayedCallingRows,
 } from "@/lib/callingQueueList";
+import { callingRenderState, showsCallingList } from "@/lib/callingRenderState";
 import { requestCustomerCallSync } from "@/lib/customerCallSyncScheduler";
 import {
   cachedHandsetSims,
@@ -18,11 +20,7 @@ import {
   openDataCentreCallSession,
 } from "@/lib/dataCentreDial";
 import { retainDataCentreScreen } from "@/lib/dataCentreForegroundGuard";
-import {
-  persistDataCentreSnapshot,
-  planDataCentreRecovery,
-  recoveryScrollOffset,
-} from "@/lib/dataCentreRecovery";
+import { persistDataCentreSnapshot, planDataCentreRecovery } from "@/lib/dataCentreRecovery";
 import { FLAT_LIST_PERF } from "@/lib/flatList";
 import {
   onDataCentreOutcomeSynced,
@@ -33,6 +31,7 @@ import { queuePendingPersonalSimEvidence } from "@/lib/pendingPersonalSimEvidenc
 import { dialPhoneNumber } from "@/lib/phoneActions";
 import { queryRetryCount, queryRetryDelay } from "@/lib/queryRetry";
 import { traceStability } from "@/lib/stabilityTrace";
+import { useNetwork } from "@/providers/network-provider";
 import { useTheme } from "@/providers/theme-provider";
 import { colors, radii, spacing, typography } from "@/theme";
 import { TAB_BAR_SCROLL_PADDING } from "@/theme/layout";
@@ -159,13 +158,14 @@ const CallingHeaderContext = createContext<HeaderModel | null>(null);
 /** Stable type so a stats tick cannot swap the FlatList header element (Android jumps to top). */
 function CallingDataListHeader() {
   const model = useContext(CallingHeaderContext);
-  if (!model) return null;
+  if (!model) return <View style={{ minHeight: 8 }} />;
   return <CallingListHeader {...model} />;
 }
 
 /** Navigation props are unused; accept object so React Navigation and unit tests both type-check. */
 export function CallingDataScreen(_props: object = {}) {
   const { colors, styles } = useScreenTheme();
+  const { isOnline } = useNetwork();
 
   const insets = useSafeAreaInsets();
   const queryClient = useQueryClient();
@@ -192,7 +192,6 @@ export function CallingDataScreen(_props: object = {}) {
 
   const listRef = useRef<FlatList<CallingRow>>(null);
   const scrollOffsetRef = useRef(0);
-  const initialScrollY = useRef(recoveryScrollOffset(getCurrentUserId()));
   const recoveryAppliedRef = useRef(false);
   const displayedRef = useRef<readonly CallingRow[]>(EMPTY_CALLING_ROWS);
   const searchRef = useRef(search);
@@ -393,12 +392,7 @@ export function CallingDataScreen(_props: object = {}) {
       setActive(null);
       setOutcome(null);
       setNotes("");
-      void queryClient.cancelQueries({ queryKey: ["calling-data"] });
-      void Promise.all([
-        queryClient.refetchQueries({ queryKey: ["calling-data"], type: "active" }),
-        queryClient.refetchQueries({ queryKey: ["calling-stats"], type: "active" }),
-        queryClient.refetchQueries({ queryKey: ["calling-daily-status"], type: "active" }),
-      ]);
+      void queryClient.refetchQueries({ queryKey: ["calling-data"], type: "active" });
       if (data.leadCode) {
         void queryClient.invalidateQueries({ queryKey: ["leads"] });
         void queryClient.invalidateQueries({ queryKey: ["my-leads"] });
@@ -524,6 +518,16 @@ export function CallingDataScreen(_props: object = {}) {
   const incoming = list.data ?? EMPTY_CALLING_ROWS;
   const rows = resolveDisplayedCallingRows(displayedRef.current, incoming, dialing);
   displayedRef.current = rows;
+  const httpStatus = list.error instanceof ApiRequestError ? list.error.status : undefined;
+  const renderState = callingRenderState({
+    fetchStatus: list.status,
+    hasData: list.data !== undefined,
+    rowCount: list.data?.length ?? 0,
+    isFetching: list.isFetching,
+    isOnline,
+    cancelled: isCancelledQueryError(list.error),
+    httpStatus,
+  });
 
   const remainingToday = status.data?.remaining ?? 0;
   const limitReached = remainingToday <= 0 || Boolean(status.data?.paused);
@@ -749,12 +753,6 @@ export function CallingDataScreen(_props: object = {}) {
   }, []);
 
   useEffect(() => {
-    if (!dialing) return;
-    void queryClient.cancelQueries({ queryKey: ["calling-data"] });
-    void queryClient.cancelQueries({ queryKey: ["calling-daily-status"] });
-  }, [dialing, queryClient]);
-
-  useEffect(() => {
     const sub = AppState.addEventListener("change", (next) => {
       if (next === "background" || next === "inactive") {
         Keyboard.dismiss();
@@ -834,28 +832,53 @@ export function CallingDataScreen(_props: object = {}) {
           </Text>
         </Pressable>
       ) : null}
-      <CallingHeaderContext.Provider value={headerModel}>
-        <FlatList
-          ref={listRef}
-          testID="calling-data-list"
-          data={rows}
-          keyExtractor={callingRowKey}
-          contentContainerStyle={contentContainerStyle}
-          ListHeaderComponent={CallingDataListHeader}
-          renderItem={renderItem}
-          refreshControl={refreshControl}
-          ListEmptyComponent={CallingListEmpty}
-          onScroll={onListScroll}
-          scrollEventThrottle={16}
-          contentOffset={
-            initialScrollY.current > 0 ? { x: 0, y: initialScrollY.current } : undefined
-          }
-          maintainVisibleContentPosition={{ minIndexForVisible: 1 }}
-          keyboardShouldPersistTaps="handled"
-          {...FLAT_LIST_PERF}
-          removeClippedSubviews={false}
-        />
-      </CallingHeaderContext.Provider>
+      <View testID={`calling-state-${renderState}`} style={{ flex: 1 }}>
+        {renderState === "INITIAL_LOADING" ? <ListSkeleton rows={6} /> : null}
+        {renderState === "RECOVERABLE_ERROR" ? (
+          <View>
+            <Text style={styles.sub}>Calling list could not load.</Text>
+            <Pressable
+              testID="calling-retry"
+              onPress={() => void list.refetch()}
+              accessibilityRole="button"
+            >
+              <Text style={styles.chipText}>Retry</Text>
+            </Pressable>
+          </View>
+        ) : null}
+        {renderState === "PERMISSION_REQUIRED" ? (
+          <Text style={styles.sub}>
+            These contacts are not available for this sign-in. The list is not shown.
+          </Text>
+        ) : null}
+        {renderState === "EMPTY" ? (
+          <View>
+            <Text style={styles.sub}>No calling contacts yet.</Text>
+            <Pressable onPress={onRequest} accessibilityRole="button">
+              <Text style={styles.chipText}>Request data</Text>
+            </Pressable>
+          </View>
+        ) : null}
+        {showsCallingList(renderState) ? (
+          <CallingHeaderContext.Provider value={headerModel}>
+            <FlatList
+              ref={listRef}
+              testID="calling-data-list"
+              data={rows}
+              keyExtractor={callingRowKey}
+              contentContainerStyle={contentContainerStyle}
+              ListHeaderComponent={CallingDataListHeader}
+              renderItem={renderItem}
+              refreshControl={refreshControl}
+              onScroll={onListScroll}
+              scrollEventThrottle={16}
+              keyboardShouldPersistTaps="handled"
+              {...FLAT_LIST_PERF}
+              removeClippedSubviews={false}
+            />
+          </CallingHeaderContext.Provider>
+        ) : null}
+      </View>
 
       {/* Unmount when hidden — keeping DialogHost alive across dials crashes OEMs. */}
       {active ? (
@@ -1022,12 +1045,6 @@ export function CallingDataScreen(_props: object = {}) {
 
 function callingRowKey(item: CallingRow) {
   return item.recordId;
-}
-
-function CallingListEmpty() {
-  const { styles } = useScreenTheme();
-
-  return <Text style={styles.sub}>No calling contacts yet. Request data above.</Text>;
 }
 
 function CallingListHeader({

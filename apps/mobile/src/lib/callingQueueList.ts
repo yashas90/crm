@@ -71,8 +71,8 @@ export function resolveDisplayedCallingRows<T extends RowIdentity>(
 }
 
 /**
- * The list must not call scrollToOffset or scrollToIndex on its own.
- * Visible position is kept by the list's maintainVisibleContentPosition.
+ * The list must not call scrollToOffset, scrollToIndex, or maintainVisibleContentPosition.
+ * Those calls move the employee after a refresh. The list keeps its own offset.
  */
 export function callingListRestoreOffset(
   _callInProgress: boolean,

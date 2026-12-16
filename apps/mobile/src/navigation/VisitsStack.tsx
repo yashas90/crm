@@ -1,4 +1,4 @@
-import { ScreenSuspense, lazyNamed } from "@/navigation/lazyScreen";
+import { lazyNamed } from "@/navigation/lazyScreen";
 import type { VisitsStackParamList } from "@/navigation/types";
 import { navigationTheme } from "@/theme";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
@@ -22,25 +22,23 @@ const detailScreenOptions = {
 
 export function VisitsStack() {
   return (
-    <ScreenSuspense>
-      <Stack.Navigator
-        screenOptions={{
-          ...navigationTheme,
-          gestureEnabled: true,
-          fullScreenGestureEnabled: Platform.OS === "ios",
-        }}
-      >
-        <Stack.Screen
-          name="SiteVisitsHomeScreen"
-          component={SiteVisitsHomeScreen}
-          options={{ headerShown: false }}
-        />
-        <Stack.Screen
-          name="SiteVisitsCalendarScreen"
-          component={SiteVisitsCalendarScreen}
-          options={{ title: "Calendar", ...detailScreenOptions }}
-        />
-      </Stack.Navigator>
-    </ScreenSuspense>
+    <Stack.Navigator
+      screenOptions={{
+        ...navigationTheme,
+        gestureEnabled: true,
+        fullScreenGestureEnabled: Platform.OS === "ios",
+      }}
+    >
+      <Stack.Screen
+        name="SiteVisitsHomeScreen"
+        component={SiteVisitsHomeScreen}
+        options={{ headerShown: false }}
+      />
+      <Stack.Screen
+        name="SiteVisitsCalendarScreen"
+        component={SiteVisitsCalendarScreen}
+        options={{ title: "Calendar", ...detailScreenOptions }}
+      />
+    </Stack.Navigator>
   );
 }

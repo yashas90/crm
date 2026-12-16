@@ -1,0 +1,48 @@
+---
+description: Mobile rendering stability for every current and future screen
+alwaysApply: true
+---
+
+# Mobile rendering stability
+
+These rules apply to every current and future screen in `apps/mobile`. A Data Centre-only workaround is not an acceptable fix. `pnpm --filter @propninja/mobile test:stability` must pass before an Android release.
+
+## RULE 1 — No unauthorized automatic scrolling
+
+Do not add `scrollTo`, `scrollToOffset`, `scrollToIndex`, `scrollToEnd`, `initialScrollIndex`, `maintainVisibleContentPosition`, auto-focused inputs, keyboard-driven list jumps, focus or navigation scroll restoration, or dynamic content offsets unless the previous line contains `stability-allow-scroll:` and the reason is one of:
+
+- an explicit user action
+- keyboard or accessibility
+- one-time restoration after a genuine process recreation
+
+Background refresh, API responses, AppState, polling, mutations, call completion, and report sync must not move scroll.
+
+## RULE 2 — No blank white screens
+
+Every screen renders one of: initial loading, authorized cached content, loaded content, empty, offline, recoverable error, or permission-required. Do not `return null` or an empty full-screen container for ordinary loading, refresh, auth transition, or network failure. A screen that must return null marks the previous line `stability-allow-null:`.
+
+The app and each screen have an error boundary. A Data Centre failure must not crash or reset the app. Show Retry, keep the shell and navigation when security allows, and do not show another employee's cache after auth is lost.
+
+## RULE 3 — No unnecessary remounting
+
+Do not key screens, navigators, or providers with timestamps, random values, refresh counters, query results, or AppState. Put Suspense and error boundaries inside the screen slot, not around a navigator. Auth refresh must not unmount authenticated navigation.
+
+## RULE 4 — Stable lists
+
+Use stable ids, not array indexes, for mutable customer lists. Do not replace the whole list after one record update. Preserve the visible anchor when rows change. Do not restore an old numeric offset after header height changes. Do not disable virtualization as a blanket workaround.
+
+## RULE 5 — Background refresh
+
+A background refresh must not replace the screen with a spinner, clear authorized data, close an active form, reset the selected customer, reset navigation, move scroll, or interrupt an active call. Use a small nonblocking indicator.
+
+## RULE 6 — Server confirmation
+
+The server response is authoritative. An older GET must not overwrite a newer confirmed mutation. Never mark an outcome confirmed before the server confirms it. Keep idempotency so a retry does not create a second lead or operational call.
+
+## RULE 7 — AppState and the dialler
+
+Returning from the native dialler must not recreate the app, reload it, or drop the current screen, selected customer, scroll position, active call session, entered outcome, or authenticated session. Register each AppState listener once per file unless the previous line says `stability-allow-app-state:`.
+
+## RULE 8 — Proof
+
+Do not mark a screen stable from service-level database tests alone. Mounted component tests are required. When no device or emulator ran, native runtime verification is BLOCKED, not passed.

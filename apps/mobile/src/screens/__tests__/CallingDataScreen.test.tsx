@@ -542,8 +542,8 @@ describe("CallingDataScreen", () => {
     expect(screen.queryByText(/created/i)).toBeNull();
   });
 
-  it("runs 20 call-return outcome cycles without a scroll or a navigation reset", async () => {
-    const roster = Array.from({ length: 20 }, (_, index) => ({
+  it("runs 50 call-return outcome cycles without a scroll or a navigation reset", async () => {
+    const roster = Array.from({ length: 50 }, (_, index) => ({
       recordId: `rec-${index + 1}`,
       name: `Contact ${index + 1}`,
       phone: `+919800000${String(index).padStart(3, "0")}`,
@@ -560,9 +560,9 @@ describe("CallingDataScreen", () => {
     mockApiGet.mockImplementation(async (path: string) => {
       if (path.includes("/api/agent/daily-status")) {
         return {
-          contactsRequestedToday: 20,
+          contactsRequestedToday: 50,
           maxDailyLimit: 100,
-          remaining: 80,
+          remaining: 50,
           paused: false,
           resetsAt: "2026-10-16T00:00:00.000Z",
         };
@@ -602,12 +602,14 @@ describe("CallingDataScreen", () => {
     renderCallingData();
     await waitFor(() => expect(screen.getByText("Contact 1")).toBeTruthy());
     const list = () => screen.UNSAFE_getByType(FlatList);
-    expect(list().props.maintainVisibleContentPosition).toEqual({ minIndexForVisible: 1 });
+    expect(list().props.maintainVisibleContentPosition).toBeUndefined();
+    expect(list().props.contentOffset).toBeUndefined();
+    expect(list().props.initialScrollIndex).toBeUndefined();
     act(() => {
       list().props.onScroll({ nativeEvent: { contentOffset: { y: 640 } } });
     });
 
-    for (let index = 0; index < 20; index += 1) {
+    for (let index = 0; index < 50; index += 1) {
       const item = list().props.data[index];
       act(() => {
         list().props.renderItem({ item }).props.onCall(item);
@@ -626,14 +628,20 @@ describe("CallingDataScreen", () => {
       expect(screen.queryByText("Sign in")).toBeNull();
     }
 
-    expect(list().props.data).toHaveLength(20);
+    expect(list().props.data).toHaveLength(50);
     expect(list().props.data[0].recordId).toBe("rec-1");
     expect(list().props.data.every((row: { status: string }) => row.status === "retry")).toBe(true);
     expect(scrollToOffset).not.toHaveBeenCalled();
     expect(scrollToIndex).not.toHaveBeenCalled();
     expect(
       mockApiPost.mock.calls.filter(([path]) => String(path).includes("log-outcome")),
-    ).toHaveLength(20);
+    ).toHaveLength(50);
+    expect(
+      screen.queryByTestId("calling-state-READY") ??
+        screen.queryByTestId("calling-state-REFRESHING"),
+    ).toBeTruthy();
+    expect(screen.queryByTestId("calling-state-INITIAL_LOADING")).toBeNull();
+    expect(screen.queryByTestId("screen-error")).toBeNull();
     scrollToOffset.mockRestore();
     scrollToIndex.mockRestore();
   });
