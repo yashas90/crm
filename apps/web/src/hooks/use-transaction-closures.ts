@@ -1,7 +1,7 @@
 "use client";
 
-import { apiDelete, apiGet, apiPatch, apiPost } from "@/lib/apiClient";
-import type { TcfForm } from "@/lib/tcf-form";
+import { apiDelete, apiGet, apiPatch, apiPost, apiUpload } from "@/lib/apiClient";
+import { TCF_REFRESH_QUERY_KEYS, type TcfForm } from "@/lib/tcf-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 export type TcfListItem = {
@@ -49,7 +49,11 @@ export function useTransactionClosure(id: string | undefined) {
 export function useTcfMutations() {
   const client = useQueryClient();
   const refresh = async (id?: string) => {
-    await client.invalidateQueries({ queryKey: ["transaction-closures"] });
+    await Promise.all(
+      TCF_REFRESH_QUERY_KEYS.map((queryKey) =>
+        client.invalidateQueries({ queryKey: [...queryKey] }),
+      ),
+    );
     if (id) await client.invalidateQueries({ queryKey: ["transaction-closure", id] });
   };
   return {
@@ -97,6 +101,26 @@ export function useTcfMutations() {
     invoice: useMutation({
       mutationFn: ({ id, invoiceStatus }: { id: string; invoiceStatus: string }) =>
         apiPatch<TcfDetail>(`/api/transaction-closures/${id}/invoice`, { invoiceStatus }),
+      onSuccess: (_data, vars) => refresh(vars.id),
+    }),
+    upload: useMutation({
+      mutationFn: ({
+        id,
+        file,
+        category,
+        documentType,
+      }: {
+        id: string;
+        file: File;
+        category: string;
+        documentType: string;
+      }) => {
+        const body = new FormData();
+        body.set("file", file);
+        body.set("category", category);
+        body.set("documentType", documentType);
+        return apiUpload<TcfDetail>(`/api/transaction-closures/${id}/documents`, body);
+      },
       onSuccess: (_data, vars) => refresh(vars.id),
     }),
     duplicate: useMutation({

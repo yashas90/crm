@@ -10,14 +10,34 @@ const addressSchema = z.object({
   zip: z.string().default(""),
 });
 
+const optionalText = z.preprocess(
+  (value) => (value == null ? undefined : value),
+  z.string().default(""),
+);
+
+const shareUserId = z.preprocess((value) => {
+  if (value == null || value === "") return null;
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(trimmed)
+    ? trimmed
+    : null;
+}, z.string().nullable());
+
 export const tcfFormSchema = z.object({
-  segment: z.string().default(""),
-  channel: z.string().default(""),
-  currency: z.string().default("INR"),
-  coolOffEndDate: z.string().default(""),
-  productName: z.string().default(""),
-  projectId: z.string().default(""),
-  dealClosureDate: z.string().default(""),
+  submissionKey: optionalText,
+  segment: optionalText,
+  channel: optionalText,
+  currency: optionalText,
+  coolOffEndDate: optionalText,
+  productName: optionalText,
+  projectId: optionalText,
+  bookingId: optionalText,
+  bookingDate: optionalText,
+  bookingOwnerUserId: optionalText,
+  bookingOwnerName: optionalText,
+  developerName: optionalText,
+  dealClosureDate: optionalText,
   clientAccess: z.boolean().default(false),
   initialPaymentVerified: z.boolean().default(false),
   property: z
@@ -96,20 +116,25 @@ export const tcfFormSchema = z.object({
       miscNotes: z.string().default(""),
       miscAdjustment: z.string().default(""),
       specialRemarks: z.string().default(""),
-      netRevenue: z.string().default(""),
-      taxPercent: z.string().default(""),
-      managementShare: z.string().default(""),
+      netRevenue: optionalText,
+      taxPercent: optionalText,
+      developerCommissionPercent: optionalText,
+      managementShare: optionalText,
       developerCollected: z.boolean().default(false),
       developerDisbursed: z.boolean().default(false),
       convertible: z.boolean().default(false),
-      invoiceStatus: invoiceStatusSchema.default("not_raised"),
+      invoiceStatus: z.preprocess(
+        (value) =>
+          value === "raised" || value === "collected" || value === "not_raised" ? value : undefined,
+        invoiceStatusSchema.default("not_raised"),
+      ),
     })
     .default({}),
   shares: z
     .array(
       z.object({
-        userId: z.string().uuid().nullable().optional(),
-        employeeName: z.string().default(""),
+        userId: shareUserId.optional(),
+        employeeName: optionalText,
         sharePercent: z.union([z.string(), z.number()]).default(""),
       }),
     )
@@ -117,9 +142,11 @@ export const tcfFormSchema = z.object({
   documents: z
     .array(
       z.object({
-        category: z.string().default("booking"),
-        documentType: z.string().default(""),
-        fileName: z.string().default(""),
+        category: optionalText,
+        documentType: optionalText,
+        fileName: optionalText,
+        storageKey: optionalText,
+        contentType: optionalText,
       }),
     )
     .default([]),
@@ -128,10 +155,40 @@ export const tcfFormSchema = z.object({
 
 export type TcfFormInput = z.infer<typeof tcfFormSchema>;
 
+function stripNulls(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(stripNulls);
+  if (!value || typeof value !== "object") return value;
+  const out: Record<string, unknown> = {};
+  for (const [key, child] of Object.entries(value as Record<string, unknown>)) {
+    if (child === null) continue;
+    out[key] = stripNulls(child);
+  }
+  return out;
+}
+
+/** Empty text is unset. Grouping commas are ignored. Anything else must be a nonnegative amount. */
+export function parseOptionalMoney(value: string): string | null {
+  const trimmed = value.trim().replace(/,/g, "");
+  if (!trimmed) return null;
+  if (!/^\d+(\.\d{1,2})?$/.test(trimmed)) return "invalid";
+  return Number(trimmed).toFixed(2);
+}
+
+/** Empty is unset. A commission percent is from 0 through 100. */
+export function parseOptionalPercent(value: string): string | null {
+  const trimmed = value.trim().replace(/,/g, "").replace(/%$/, "");
+  if (!trimmed) return null;
+  if (!/^\d+(\.\d{1,2})?$/.test(trimmed)) return "invalid";
+  const amount = Number(trimmed);
+  if (amount > 100) return "invalid";
+  return amount.toFixed(2);
+}
+
 export function readTcfForm(value: unknown): TcfFormInput {
+  const stripped = stripNulls(value);
   const raw =
-    value && typeof value === "object"
-      ? (value as Record<string, unknown>)
+    stripped && typeof stripped === "object"
+      ? (stripped as Record<string, unknown>)
       : ({} as Record<string, unknown>);
   const client =
     raw.client && typeof raw.client === "object"
@@ -243,9 +300,20 @@ export function submitErrors(form: TcfFormInput): string[] {
   for (const [value, label] of required) {
     if (!value.trim()) errors.push(`${label} is required`);
   }
-  const net = Number(form.payment.netRevenue);
-  if (form.payment.netRevenue.trim() && (!Number.isFinite(net) || net < 0)) {
+  const net = parseOptionalMoney(form.payment.netRevenue);
+  if (form.payment.netRevenue.trim() && net === "invalid") {
     errors.push("Net revenue must be a zero or positive number");
+  }
+  const commission = parseOptionalMoney(form.payment.baseCommission);
+  if (form.payment.baseCommission.trim() && commission === "invalid") {
+    errors.push("Developer commission must be a zero or positive number");
+  }
+  const percent = parseOptionalPercent(form.payment.developerCommissionPercent);
+  if (form.payment.developerCommissionPercent.trim() && percent === "invalid") {
+    errors.push("Developer commission percent must be from 0 to 100");
+  }
+  if (form.documents.some((document) => document.fileName.trim() && !document.storageKey.trim())) {
+    errors.push("Upload each document before submitting");
   }
   const shares = form.shares.filter((share) => share.employeeName.trim());
   const total = shares.reduce((sum, share) => sum + Number(share.sharePercent || 0), 0);

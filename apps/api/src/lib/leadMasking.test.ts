@@ -80,7 +80,14 @@ describe("leadMasking", () => {
       clientMobile: "9876543210",
       customerEmail: "rahul@gmail.com",
       notes: "Call 9876543210 tomorrow",
-      form: { client: { mobile: "9123456789", name: "Kept" } },
+      form: {
+        client: {
+          mobile: "9123456789",
+          alternateMobile: "9988776655",
+          alternateEmail: "a@b.com",
+          name: "Kept",
+        },
+      },
       lead: { phone: "9876543210", email: "rahul@gmail.com" },
       metadata: { customerWhatsappUrl: "https://wa.me/919876543210?text=hi" },
       agent: { phone: "9800000000" },
@@ -89,6 +96,8 @@ describe("leadMasking", () => {
     expect(hidden.customerEmail).toBeNull();
     expect(hidden.notes).toBe("Call [contact hidden] tomorrow");
     expect(hidden.form.client.mobile).toBeNull();
+    expect(hidden.form.client.alternateMobile).toBeNull();
+    expect(hidden.form.client.alternateEmail).toBeNull();
     expect(hidden.form.client.name).toBe("Kept");
     expect(hidden.lead.phone).toBeNull();
     expect(hidden.lead.email).toBeNull();

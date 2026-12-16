@@ -111,6 +111,10 @@ const CUSTOMER_CONTACT_KEYS = new Set([
   "destination",
   "destinationdigits",
   "phonekey",
+  "alternatemobile",
+  "alternateemail",
+  "secondarymobile",
+  "secondaryemail",
 ]);
 
 const NOTE_KEYS = new Set([

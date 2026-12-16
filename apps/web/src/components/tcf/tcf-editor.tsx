@@ -1,6 +1,8 @@
 "use client";
 
 import { PageHeader, PagePanel } from "@/components/layout/page-header";
+import { useSalesBookings } from "@/hooks/use-bookings";
+import { useLeads } from "@/hooks/use-leads";
 import { useProjects } from "@/hooks/use-projects";
 import { useSession } from "@/hooks/use-session";
 import { type TcfDetail, useTcfMutations } from "@/hooks/use-transaction-closures";
@@ -15,7 +17,9 @@ import {
   type TcfForm,
   UNMATCHED_PRODUCT_VALUE,
   asTcfForm,
+  closureSubmitErrors,
   emptyTcfForm,
+  grossDeveloperCommission,
   resolveTcfProduct,
   tcfProductSelectValue,
 } from "@/lib/tcf-form";
@@ -23,7 +27,7 @@ import { toast } from "@/lib/toast";
 import { Button } from "@propninja/ui/button";
 import { Input } from "@propninja/ui/input";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 function Field({
   label,
@@ -60,7 +64,7 @@ const selectClass = "h-10 rounded-md border bg-transparent px-3 text-sm";
 
 export function TcfEditor({ record }: { record?: TcfDetail }) {
   const router = useRouter();
-  const { isAdmin } = useSession();
+  const { isAdmin, isManager } = useSession();
   const users = useUsers(undefined, { enabled: true });
   const projectsQuery = useProjects({ all: true });
   const projects = useMemo(
@@ -70,17 +74,33 @@ export function TcfEditor({ record }: { record?: TcfDetail }) {
   );
   const projectsReady = projectsQuery.isSuccess || projectsQuery.isError;
   const mutations = useTcfMutations();
+  const leads = useLeads(
+    { page: "1", pageSize: "25" },
+    { enabled: !record || record.status === "draft" || record.status === "rejected" },
+  );
+  const bookings = useSalesBookings({
+    page: 1,
+    pageSize: 25,
+    scope: isAdmin ? "all" : isManager ? "team" : "mine",
+  });
+  const submissionKey = useRef(record?.form.submissionKey || crypto.randomUUID());
+  const dirty = useRef(false);
   const [form, setForm] = useState<TcfForm>(() =>
-    record ? asTcfForm(record.form) : emptyTcfForm(),
+    record ? asTcfForm(record.form) : { ...emptyTcfForm(), submissionKey: submissionKey.current },
   );
   const [reason, setReason] = useState("");
   const [duplicateReason, setDuplicateReason] = useState("");
   const [collectionAmount, setCollectionAmount] = useState("");
   const [collectionDate, setCollectionDate] = useState("");
+  const [errors, setErrors] = useState<string[]>([]);
   const locked = record?.status === "pending_approval" || record?.status === "approved";
+  const saving =
+    mutations.create.isPending || mutations.update.isPending || mutations.submit.isPending;
 
   useEffect(() => {
-    if (record) setForm(asTcfForm(record.form));
+    if (!record || dirty.current) return;
+    setForm(asTcfForm(record.form));
+    if (record.form.submissionKey) submissionKey.current = record.form.submissionKey;
   }, [record]);
 
   useEffect(() => {
@@ -99,30 +119,67 @@ export function TcfEditor({ record }: { record?: TcfDetail }) {
 
   const shareTotal = form.shares.reduce((sum, share) => sum + Number(share.sharePercent || 0), 0);
 
+  function edit(recipe: (current: TcfForm) => TcfForm) {
+    dirty.current = true;
+    setForm(recipe);
+  }
+
   function patch(next: Partial<TcfForm>) {
-    setForm((current) => ({ ...current, ...next }));
+    dirty.current = true;
+    edit((current) => ({ ...current, ...next }));
   }
 
   function formPayload(): TcfForm {
-    if (!projectsQuery.isSuccess) return form;
-    return { ...form, ...resolveTcfProduct(form, projects) };
+    const withKey = { ...form, submissionKey: form.submissionKey || submissionKey.current };
+    if (!projectsQuery.isSuccess) return withKey;
+    return { ...withKey, ...resolveTcfProduct(withKey, projects) };
   }
 
   const productSelectValue = tcfProductSelectValue(form, projects, projectsReady);
 
-  async function save() {
+  async function save(submitAfter: boolean) {
     const payload = formPayload();
+    if (submitAfter) {
+      const nextErrors = closureSubmitErrors(payload);
+      if (nextErrors.length > 0) {
+        setErrors(nextErrors);
+        toast.error(nextErrors[0] ?? "Complete the required fields");
+        return;
+      }
+    }
+    setErrors([]);
     try {
       if (!record) {
         const created = await mutations.create.mutateAsync(payload);
-        toast.success("Draft saved");
-        router.push(`/tcf/${created.id}`);
+        dirty.current = false;
+        if (!submitAfter) {
+          toast.success("Draft saved");
+          router.push(`/tcf/${created.id}`);
+          return;
+        }
+        try {
+          await mutations.submit.mutateAsync(created.id);
+          toast.success("Submitted for admin approval");
+          router.push(`/tcf/${created.id}`);
+        } catch (error) {
+          setErrors([getErrorMessage(error)]);
+          toast.error(getErrorMessage(error));
+          router.push(`/tcf/${created.id}`);
+        }
         return;
       }
       await mutations.update.mutateAsync({ id: record.id, form: payload });
-      toast.success("TCF saved");
+      dirty.current = false;
+      if (!submitAfter) {
+        toast.success("TCF saved");
+        return;
+      }
+      await mutations.submit.mutateAsync(record.id);
+      toast.success("Submitted for admin approval");
     } catch (error) {
-      toast.error(getErrorMessage(error));
+      const message = getErrorMessage(error);
+      setErrors([message]);
+      toast.error(message);
     }
   }
 
@@ -134,20 +191,16 @@ export function TcfEditor({ record }: { record?: TcfDetail }) {
         description={`${record?.status.replaceAll("_", " ") ?? "Draft"}${record?.rejectionReason ? ` — ${record.rejectionReason}` : ""}`}
         actions={
           <div className="flex flex-wrap gap-2">
-            <Button type="button" variant="outline" disabled={locked} onClick={() => void save()}>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={locked || saving}
+              onClick={() => void save(false)}
+            >
               Save
             </Button>
-            {record && (record.status === "draft" || record.status === "rejected") ? (
-              <Button
-                type="button"
-                onClick={() => {
-                  void mutations.update
-                    .mutateAsync({ id: record.id, form: formPayload() })
-                    .then(() => mutations.submit.mutateAsync(record.id))
-                    .then(() => toast.success("Submitted for admin approval"))
-                    .catch((error: unknown) => toast.error(getErrorMessage(error)));
-                }}
-              >
+            {!record || record.status === "draft" || record.status === "rejected" ? (
+              <Button type="button" disabled={locked || saving} onClick={() => void save(true)}>
                 Save & submit
               </Button>
             ) : null}
@@ -157,7 +210,503 @@ export function TcfEditor({ record }: { record?: TcfDetail }) {
 
       <PagePanel title="Closure form">
         <div className="space-y-4">
-          <section className="grid gap-3 md:grid-cols-4">
+          <Section title="Customer and property">
+            {(
+              [
+                ["property", "Property *"],
+                ["projectAreaNumber", "Project area number"],
+                ["sizeSqm", "Size (SQM) *"],
+                ["actualSize", "Actual size"],
+                ["towerUnit", "Tower / unit *"],
+                ["paymentPlan", "Payment plan"],
+                ["parkings", "Parkings"],
+                ["floorNo", "Floor number *"],
+                ["bspPerSft", "BSP / SFT"],
+                ["espPerSft", "ESP / SFT"],
+                ["purpose", "Purpose of purchase *"],
+                ["grossValue", "Gross monetary value"],
+                ["totalConsideration", "Total consideration"],
+              ] as const
+            ).map(([key, label]) => (
+              <Field key={key} label={label}>
+                <Input
+                  disabled={locked}
+                  value={form.property[key]}
+                  onChange={(event) =>
+                    edit((current) => ({
+                      ...current,
+                      property: { ...current.property, [key]: event.target.value },
+                    }))
+                  }
+                />
+              </Field>
+            ))}
+            <div className="md:col-span-2 space-y-2">
+              <p className="text-sm font-medium">Additional charges</p>
+              {form.charges.map((charge, index) => (
+                <div key={index} className="grid gap-2 md:grid-cols-5">
+                  <Input
+                    placeholder="Type"
+                    disabled={locked}
+                    value={charge.type}
+                    onChange={(event) =>
+                      edit((current) => {
+                        const charges = [...current.charges];
+                        charges[index] = { ...charge, type: event.target.value };
+                        return { ...current, charges };
+                      })
+                    }
+                  />
+                  <Input
+                    placeholder="Amount"
+                    disabled={locked}
+                    value={charge.amount}
+                    onChange={(event) =>
+                      edit((current) => {
+                        const charges = [...current.charges];
+                        charges[index] = { ...charge, amount: event.target.value };
+                        return { ...current, charges };
+                      })
+                    }
+                  />
+                  <Input
+                    placeholder="Unit"
+                    disabled={locked}
+                    value={charge.unit}
+                    onChange={(event) =>
+                      edit((current) => {
+                        const charges = [...current.charges];
+                        charges[index] = { ...charge, unit: event.target.value };
+                        return { ...current, charges };
+                      })
+                    }
+                  />
+                  <Input
+                    placeholder="Total"
+                    disabled={locked}
+                    value={charge.total}
+                    onChange={(event) =>
+                      edit((current) => {
+                        const charges = [...current.charges];
+                        charges[index] = { ...charge, total: event.target.value };
+                        return { ...current, charges };
+                      })
+                    }
+                  />
+                  <label className="flex items-center gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      disabled={locked}
+                      checked={charge.included}
+                      onChange={(event) =>
+                        edit((current) => {
+                          const charges = [...current.charges];
+                          charges[index] = { ...charge, included: event.target.checked };
+                          return { ...current, charges };
+                        })
+                      }
+                    />
+                    Included
+                  </label>
+                </div>
+              ))}
+              <Button
+                type="button"
+                variant="outline"
+                disabled={locked}
+                onClick={() =>
+                  patch({
+                    charges: [
+                      ...form.charges,
+                      { type: "", amount: "", unit: "", included: false, total: "" },
+                    ],
+                  })
+                }
+              >
+                Add charge
+              </Button>
+            </div>
+            <Field label="Customer">
+              <select
+                className={selectClass}
+                disabled={locked}
+                value={form.client.crmLeadId}
+                onChange={(event) => {
+                  const lead = (leads.data?.items ?? []).find(
+                    (item) => item.id === event.target.value,
+                  );
+                  if (!lead) {
+                    edit((current) => ({
+                      ...current,
+                      client: { ...current.client, crmLeadId: "" },
+                    }));
+                    return;
+                  }
+                  edit((current) => ({
+                    ...current,
+                    client: {
+                      ...current.client,
+                      crmLeadId: lead.id,
+                      code: current.client.code || lead.leadCode,
+                      primaryApplicant:
+                        current.client.primaryApplicant ||
+                        `${lead.firstName} ${lead.lastName}`.trim(),
+                      mobile: current.client.mobile || lead.phone || "",
+                      email: current.client.email || lead.email || "",
+                      leadSource: current.client.leadSource || lead.leadSource || "",
+                    },
+                    productName: current.productName || lead.projectName || "",
+                  }));
+                }}
+              >
+                <option value="">Select a customer</option>
+                {form.client.crmLeadId &&
+                !(leads.data?.items ?? []).some((item) => item.id === form.client.crmLeadId) ? (
+                  <option value={form.client.crmLeadId}>
+                    {form.client.primaryApplicant || form.client.code || "Saved customer"}
+                  </option>
+                ) : null}
+                {(leads.data?.items ?? []).map((lead) => (
+                  <option key={lead.id} value={lead.id}>
+                    {lead.leadCode} · {lead.firstName} {lead.lastName}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Booking">
+              <select
+                className={selectClass}
+                disabled={locked || Boolean(record?.form.bookingId)}
+                value={form.bookingId}
+                onChange={(event) => {
+                  const booking = (bookings.data?.items ?? []).find(
+                    (item) => item.id === event.target.value,
+                  );
+                  if (!booking || booking.status === "cancelled") {
+                    if (booking?.status === "cancelled") {
+                      toast.error("A cancelled booking cannot be linked to a new closure");
+                    }
+                    return;
+                  }
+                  edit((current) => ({
+                    ...current,
+                    bookingId: booking.id,
+                    bookingDate: current.bookingDate || String(booking.bookingDate).slice(0, 10),
+                    bookingOwnerName: booking.salesOwnerName,
+                    developerName: current.developerName || booking.developerName || "",
+                    productName: current.productName || booking.projectName || "",
+                    projectId: current.projectId || booking.projectId,
+                    client: {
+                      ...current.client,
+                      crmLeadId: current.client.crmLeadId || booking.leadId,
+                      primaryApplicant:
+                        current.client.primaryApplicant || booking.customerName || "",
+                    },
+                    property: {
+                      ...current.property,
+                      towerUnit: current.property.towerUnit || booking.unitReference || "",
+                      property: current.property.property || booking.configuration || "",
+                      grossValue:
+                        current.property.grossValue ||
+                        (booking.saleValueRs != null ? String(booking.saleValueRs) : ""),
+                    },
+                    payment: {
+                      ...current.payment,
+                      bookingAmount:
+                        current.payment.bookingAmount ||
+                        (booking.bookingAmountRs != null ? String(booking.bookingAmountRs) : ""),
+                    },
+                  }));
+                }}
+              >
+                <option value="">Select a booking</option>
+                {form.bookingId &&
+                !(bookings.data?.items ?? []).some((item) => item.id === form.bookingId) ? (
+                  <option value={form.bookingId}>{form.bookingOwnerName || "Saved booking"}</option>
+                ) : null}
+                {(bookings.data?.items ?? [])
+                  .filter((item) => item.status !== "cancelled")
+                  .map((booking) => (
+                    <option key={booking.id} value={booking.id}>
+                      {booking.customerName || "Customer"} · {booking.projectName || "Project"} ·{" "}
+                      {String(booking.bookingDate).slice(0, 10)}
+                    </option>
+                  ))}
+              </select>
+            </Field>
+            <Field label="Developer">
+              <Input disabled value={form.developerName} />
+            </Field>
+            <Field label="CRM lead ID">
+              <Input
+                disabled={locked}
+                value={form.client.crmLeadId}
+                onChange={(event) =>
+                  edit((current) => ({
+                    ...current,
+                    client: { ...current.client, crmLeadId: event.target.value },
+                  }))
+                }
+              />
+            </Field>
+            <Field label="Client code">
+              <Input
+                disabled={locked}
+                value={form.client.code}
+                onChange={(event) =>
+                  edit((current) => ({
+                    ...current,
+                    client: { ...current.client, code: event.target.value },
+                  }))
+                }
+              />
+            </Field>
+            <Field label="Primary applicant *">
+              <Input
+                disabled={locked}
+                value={form.client.primaryApplicant}
+                onChange={(event) =>
+                  edit((current) => ({
+                    ...current,
+                    client: { ...current.client, primaryApplicant: event.target.value },
+                  }))
+                }
+              />
+            </Field>
+            <Field label="Client type">
+              <Input disabled value={form.client.clientType} />
+            </Field>
+            <Field label="Mobile *">
+              <Input
+                disabled={locked}
+                value={form.client.mobile}
+                onChange={(event) =>
+                  edit((current) => ({
+                    ...current,
+                    client: { ...current.client, mobile: event.target.value },
+                  }))
+                }
+              />
+            </Field>
+            <Field label="Email *">
+              <Input
+                disabled={locked}
+                value={form.client.email}
+                onChange={(event) =>
+                  edit((current) => ({
+                    ...current,
+                    client: { ...current.client, email: event.target.value },
+                  }))
+                }
+              />
+            </Field>
+            <Field label="PAN">
+              <Input
+                disabled={locked}
+                value={form.client.pan}
+                onChange={(event) =>
+                  edit((current) => ({
+                    ...current,
+                    client: { ...current.client, pan: event.target.value },
+                  }))
+                }
+              />
+            </Field>
+            <Field label="Date of birth">
+              <Input
+                type="date"
+                disabled={locked}
+                value={form.client.dateOfBirth}
+                onChange={(event) =>
+                  edit((current) => ({
+                    ...current,
+                    client: { ...current.client, dateOfBirth: event.target.value },
+                  }))
+                }
+              />
+            </Field>
+            <Field label="Alternate email">
+              <Input
+                disabled={locked}
+                value={form.client.alternateEmail}
+                onChange={(event) =>
+                  edit((current) => ({
+                    ...current,
+                    client: { ...current.client, alternateEmail: event.target.value },
+                  }))
+                }
+              />
+            </Field>
+            <Field label="Alternate mobile">
+              <Input
+                disabled={locked}
+                value={form.client.alternateMobile}
+                onChange={(event) =>
+                  edit((current) => ({
+                    ...current,
+                    client: { ...current.client, alternateMobile: event.target.value },
+                  }))
+                }
+              />
+            </Field>
+            <Field label="Lead source">
+              <Input
+                disabled={locked}
+                value={form.client.leadSource}
+                onChange={(event) =>
+                  edit((current) => ({
+                    ...current,
+                    client: { ...current.client, leadSource: event.target.value },
+                  }))
+                }
+              />
+            </Field>
+            <Field label="Google review link">
+              <Input
+                disabled={locked}
+                value={form.client.googleReviewLink}
+                onChange={(event) =>
+                  edit((current) => ({
+                    ...current,
+                    client: { ...current.client, googleReviewLink: event.target.value },
+                  }))
+                }
+              />
+            </Field>
+            <label className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                disabled={locked}
+                checked={form.client.homeLoanRequired}
+                onChange={(event) =>
+                  edit((current) => ({
+                    ...current,
+                    client: { ...current.client, homeLoanRequired: event.target.checked },
+                  }))
+                }
+              />
+              Home loan required
+            </label>
+            <Field label="Permanent address *" wide>
+              <Input
+                disabled={locked}
+                value={form.client.permanent.address}
+                onChange={(event) =>
+                  edit((current) => ({
+                    ...current,
+                    client: {
+                      ...current.client,
+                      permanent: { ...current.client.permanent, address: event.target.value },
+                    },
+                  }))
+                }
+              />
+            </Field>
+            <label className="flex items-center gap-2 text-sm md:col-span-2">
+              <input
+                type="checkbox"
+                disabled={locked}
+                checked={form.client.sameAsPermanent}
+                onChange={(event) =>
+                  edit((current) => ({
+                    ...current,
+                    client: {
+                      ...current.client,
+                      sameAsPermanent: event.target.checked,
+                      correspondence: event.target.checked
+                        ? current.client.permanent
+                        : current.client.correspondence,
+                    },
+                  }))
+                }
+              />
+              Correspondence address same as permanent
+            </label>
+            <Field label="Correspondence address" wide>
+              <Input
+                disabled={locked || form.client.sameAsPermanent}
+                value={form.client.correspondence.address}
+                onChange={(event) =>
+                  edit((current) => ({
+                    ...current,
+                    client: {
+                      ...current.client,
+                      correspondence: {
+                        ...current.client.correspondence,
+                        address: event.target.value,
+                      },
+                    },
+                  }))
+                }
+              />
+            </Field>
+            <div className="md:col-span-2 space-y-2">
+              <p className="text-sm font-medium">Co-applicants</p>
+              {form.coApplicants.map((person, index) => (
+                <div key={index} className="grid gap-2 md:grid-cols-3">
+                  <Input
+                    placeholder="Name"
+                    disabled={locked}
+                    value={person.name}
+                    onChange={(event) =>
+                      edit((current) => {
+                        const coApplicants = [...current.coApplicants];
+                        coApplicants[index] = { ...person, name: event.target.value };
+                        return { ...current, coApplicants };
+                      })
+                    }
+                  />
+                  <Input
+                    placeholder="Mobile"
+                    disabled={locked}
+                    value={person.mobile}
+                    onChange={(event) =>
+                      edit((current) => {
+                        const coApplicants = [...current.coApplicants];
+                        coApplicants[index] = { ...person, mobile: event.target.value };
+                        return { ...current, coApplicants };
+                      })
+                    }
+                  />
+                  <Input
+                    placeholder="Email"
+                    disabled={locked}
+                    value={person.email}
+                    onChange={(event) =>
+                      edit((current) => {
+                        const coApplicants = [...current.coApplicants];
+                        coApplicants[index] = { ...person, email: event.target.value };
+                        return { ...current, coApplicants };
+                      })
+                    }
+                  />
+                </div>
+              ))}
+              <Button
+                type="button"
+                variant="outline"
+                disabled={locked}
+                onClick={() =>
+                  patch({
+                    coApplicants: [...form.coApplicants, { name: "", mobile: "", email: "" }],
+                  })
+                }
+              >
+                Add co-applicant
+              </Button>
+            </div>
+          </Section>
+
+          {record ? (
+            <p className="text-sm text-slate-600">{record.incentiveNote}</p>
+          ) : (
+            <p className="text-sm text-slate-600">
+              Save the draft first. Incentive stays at zero until an admin approves this TCF and the
+              invoice is collected.
+            </p>
+          )}
+
+          <Section title="Booking and transaction">
             <Field label="Segment *">
               <select
                 className={selectClass}
@@ -264,405 +813,26 @@ export function TcfEditor({ record }: { record?: TcfDetail }) {
               />
               Initial payment verified (CPS only)
             </label>
-          </section>
-
-          {record ? (
-            <p className="text-sm text-slate-600">{record.incentiveNote}</p>
-          ) : (
-            <p className="text-sm text-slate-600">
-              Save the draft first. Incentive stays at zero until an admin approves this TCF and the
-              invoice is collected.
-            </p>
-          )}
-
-          <Section title="Property details">
-            {(
-              [
-                ["property", "Property *"],
-                ["projectAreaNumber", "Project area number"],
-                ["sizeSqm", "Size (SQM) *"],
-                ["actualSize", "Actual size"],
-                ["towerUnit", "Tower / unit *"],
-                ["paymentPlan", "Payment plan"],
-                ["parkings", "Parkings"],
-                ["floorNo", "Floor number *"],
-                ["bspPerSft", "BSP / SFT"],
-                ["espPerSft", "ESP / SFT"],
-                ["purpose", "Purpose of purchase *"],
-                ["grossValue", "Gross monetary value"],
-                ["totalConsideration", "Total consideration"],
-              ] as const
-            ).map(([key, label]) => (
-              <Field key={key} label={label}>
-                <Input
-                  disabled={locked}
-                  value={form.property[key]}
-                  onChange={(event) =>
-                    setForm((current) => ({
-                      ...current,
-                      property: { ...current.property, [key]: event.target.value },
-                    }))
-                  }
-                />
-              </Field>
-            ))}
-            <div className="md:col-span-2 space-y-2">
-              <p className="text-sm font-medium">Additional charges</p>
-              {form.charges.map((charge, index) => (
-                <div key={index} className="grid gap-2 md:grid-cols-5">
-                  <Input
-                    placeholder="Type"
-                    disabled={locked}
-                    value={charge.type}
-                    onChange={(event) =>
-                      setForm((current) => {
-                        const charges = [...current.charges];
-                        charges[index] = { ...charge, type: event.target.value };
-                        return { ...current, charges };
-                      })
-                    }
-                  />
-                  <Input
-                    placeholder="Amount"
-                    disabled={locked}
-                    value={charge.amount}
-                    onChange={(event) =>
-                      setForm((current) => {
-                        const charges = [...current.charges];
-                        charges[index] = { ...charge, amount: event.target.value };
-                        return { ...current, charges };
-                      })
-                    }
-                  />
-                  <Input
-                    placeholder="Unit"
-                    disabled={locked}
-                    value={charge.unit}
-                    onChange={(event) =>
-                      setForm((current) => {
-                        const charges = [...current.charges];
-                        charges[index] = { ...charge, unit: event.target.value };
-                        return { ...current, charges };
-                      })
-                    }
-                  />
-                  <Input
-                    placeholder="Total"
-                    disabled={locked}
-                    value={charge.total}
-                    onChange={(event) =>
-                      setForm((current) => {
-                        const charges = [...current.charges];
-                        charges[index] = { ...charge, total: event.target.value };
-                        return { ...current, charges };
-                      })
-                    }
-                  />
-                  <label className="flex items-center gap-2 text-sm">
-                    <input
-                      type="checkbox"
-                      disabled={locked}
-                      checked={charge.included}
-                      onChange={(event) =>
-                        setForm((current) => {
-                          const charges = [...current.charges];
-                          charges[index] = { ...charge, included: event.target.checked };
-                          return { ...current, charges };
-                        })
-                      }
-                    />
-                    Included
-                  </label>
-                </div>
-              ))}
-              <Button
-                type="button"
-                variant="outline"
-                disabled={locked}
-                onClick={() =>
-                  patch({
-                    charges: [
-                      ...form.charges,
-                      { type: "", amount: "", unit: "", included: false, total: "" },
-                    ],
-                  })
-                }
-              >
-                Add charge
-              </Button>
-            </div>
-          </Section>
-
-          <Section title="Client and lead details">
-            <Field label="CRM lead ID">
-              <Input
-                disabled={locked}
-                value={form.client.crmLeadId}
-                onChange={(event) =>
-                  setForm((current) => ({
-                    ...current,
-                    client: { ...current.client, crmLeadId: event.target.value },
-                  }))
-                }
-              />
-            </Field>
-            <Field label="Client code">
-              <Input
-                disabled={locked}
-                value={form.client.code}
-                onChange={(event) =>
-                  setForm((current) => ({
-                    ...current,
-                    client: { ...current.client, code: event.target.value },
-                  }))
-                }
-              />
-            </Field>
-            <Field label="Primary applicant *">
-              <Input
-                disabled={locked}
-                value={form.client.primaryApplicant}
-                onChange={(event) =>
-                  setForm((current) => ({
-                    ...current,
-                    client: { ...current.client, primaryApplicant: event.target.value },
-                  }))
-                }
-              />
-            </Field>
-            <Field label="Client type">
-              <Input disabled value={form.client.clientType} />
-            </Field>
-            <Field label="Mobile *">
-              <Input
-                disabled={locked}
-                value={form.client.mobile}
-                onChange={(event) =>
-                  setForm((current) => ({
-                    ...current,
-                    client: { ...current.client, mobile: event.target.value },
-                  }))
-                }
-              />
-            </Field>
-            <Field label="Email *">
-              <Input
-                disabled={locked}
-                value={form.client.email}
-                onChange={(event) =>
-                  setForm((current) => ({
-                    ...current,
-                    client: { ...current.client, email: event.target.value },
-                  }))
-                }
-              />
-            </Field>
-            <Field label="PAN">
-              <Input
-                disabled={locked}
-                value={form.client.pan}
-                onChange={(event) =>
-                  setForm((current) => ({
-                    ...current,
-                    client: { ...current.client, pan: event.target.value },
-                  }))
-                }
-              />
-            </Field>
-            <Field label="Date of birth">
+            <Field label="Booking date">
               <Input
                 type="date"
-                disabled={locked}
-                value={form.client.dateOfBirth}
-                onChange={(event) =>
-                  setForm((current) => ({
-                    ...current,
-                    client: { ...current.client, dateOfBirth: event.target.value },
-                  }))
-                }
+                disabled={locked || Boolean(form.bookingId)}
+                value={form.bookingDate}
+                onChange={(event) => patch({ bookingDate: event.target.value })}
               />
             </Field>
-            <Field label="Alternate email">
-              <Input
-                disabled={locked}
-                value={form.client.alternateEmail}
-                onChange={(event) =>
-                  setForm((current) => ({
-                    ...current,
-                    client: { ...current.client, alternateEmail: event.target.value },
-                  }))
-                }
-              />
-            </Field>
-            <Field label="Alternate mobile">
-              <Input
-                disabled={locked}
-                value={form.client.alternateMobile}
-                onChange={(event) =>
-                  setForm((current) => ({
-                    ...current,
-                    client: { ...current.client, alternateMobile: event.target.value },
-                  }))
-                }
-              />
-            </Field>
-            <Field label="Lead source">
-              <Input
-                disabled={locked}
-                value={form.client.leadSource}
-                onChange={(event) =>
-                  setForm((current) => ({
-                    ...current,
-                    client: { ...current.client, leadSource: event.target.value },
-                  }))
-                }
-              />
-            </Field>
-            <Field label="Google review link">
-              <Input
-                disabled={locked}
-                value={form.client.googleReviewLink}
-                onChange={(event) =>
-                  setForm((current) => ({
-                    ...current,
-                    client: { ...current.client, googleReviewLink: event.target.value },
-                  }))
-                }
-              />
-            </Field>
-            <label className="flex items-center gap-2 text-sm">
-              <input
-                type="checkbox"
-                disabled={locked}
-                checked={form.client.homeLoanRequired}
-                onChange={(event) =>
-                  setForm((current) => ({
-                    ...current,
-                    client: { ...current.client, homeLoanRequired: event.target.checked },
-                  }))
-                }
-              />
-              Home loan required
-            </label>
-            <Field label="Permanent address *" wide>
-              <Input
-                disabled={locked}
-                value={form.client.permanent.address}
-                onChange={(event) =>
-                  setForm((current) => ({
-                    ...current,
-                    client: {
-                      ...current.client,
-                      permanent: { ...current.client.permanent, address: event.target.value },
-                    },
-                  }))
-                }
-              />
-            </Field>
-            <label className="flex items-center gap-2 text-sm md:col-span-2">
-              <input
-                type="checkbox"
-                disabled={locked}
-                checked={form.client.sameAsPermanent}
-                onChange={(event) =>
-                  setForm((current) => ({
-                    ...current,
-                    client: {
-                      ...current.client,
-                      sameAsPermanent: event.target.checked,
-                      correspondence: event.target.checked
-                        ? current.client.permanent
-                        : current.client.correspondence,
-                    },
-                  }))
-                }
-              />
-              Correspondence address same as permanent
-            </label>
-            <Field label="Correspondence address" wide>
-              <Input
-                disabled={locked || form.client.sameAsPermanent}
-                value={form.client.correspondence.address}
-                onChange={(event) =>
-                  setForm((current) => ({
-                    ...current,
-                    client: {
-                      ...current.client,
-                      correspondence: {
-                        ...current.client.correspondence,
-                        address: event.target.value,
-                      },
-                    },
-                  }))
-                }
-              />
-            </Field>
-            <div className="md:col-span-2 space-y-2">
-              <p className="text-sm font-medium">Co-applicants</p>
-              {form.coApplicants.map((person, index) => (
-                <div key={index} className="grid gap-2 md:grid-cols-3">
-                  <Input
-                    placeholder="Name"
-                    disabled={locked}
-                    value={person.name}
-                    onChange={(event) =>
-                      setForm((current) => {
-                        const coApplicants = [...current.coApplicants];
-                        coApplicants[index] = { ...person, name: event.target.value };
-                        return { ...current, coApplicants };
-                      })
-                    }
-                  />
-                  <Input
-                    placeholder="Mobile"
-                    disabled={locked}
-                    value={person.mobile}
-                    onChange={(event) =>
-                      setForm((current) => {
-                        const coApplicants = [...current.coApplicants];
-                        coApplicants[index] = { ...person, mobile: event.target.value };
-                        return { ...current, coApplicants };
-                      })
-                    }
-                  />
-                  <Input
-                    placeholder="Email"
-                    disabled={locked}
-                    value={person.email}
-                    onChange={(event) =>
-                      setForm((current) => {
-                        const coApplicants = [...current.coApplicants];
-                        coApplicants[index] = { ...person, email: event.target.value };
-                        return { ...current, coApplicants };
-                      })
-                    }
-                  />
-                </div>
-              ))}
-              <Button
-                type="button"
-                variant="outline"
-                disabled={locked}
-                onClick={() =>
-                  patch({
-                    coApplicants: [...form.coApplicants, { name: "", mobile: "", email: "" }],
-                  })
-                }
-              >
-                Add co-applicant
-              </Button>
-            </div>
           </Section>
 
-          <Section title="Payment and commission">
+          <Section title="Commission and revenue">
             {(
               [
                 ["bookingAmount", "Booking amount *"],
                 ["chequeDetails", "Cheque / RTGS details *"],
                 ["bankName", "Bank name *"],
-                ["bankingDate", "Banking date"],
+                ["bankingDate", "Banking date *"],
                 ["commissionSlabNotes", "Commission notes"],
-                ["baseCommission", "Base commission"],
+                ["baseCommission", "Developer commission amount"],
+                ["developerCommissionPercent", "Developer commission %"],
                 ["hstNotes", "HST / tax notes"],
                 ["taxAmount", "Tax amount"],
                 ["sspNotes", "SSP notes"],
@@ -683,7 +853,7 @@ export function TcfEditor({ record }: { record?: TcfDetail }) {
                   disabled={locked}
                   value={form.payment[key]}
                   onChange={(event) =>
-                    setForm((current) => ({
+                    edit((current) => ({
                       ...current,
                       payment: { ...current.payment, [key]: event.target.value },
                     }))
@@ -706,7 +876,7 @@ export function TcfEditor({ record }: { record?: TcfDetail }) {
                   disabled={locked}
                   checked={form.payment[key]}
                   onChange={(event) =>
-                    setForm((current) => ({
+                    edit((current) => ({
                       ...current,
                       payment: { ...current.payment, [key]: event.target.checked },
                     }))
@@ -733,7 +903,7 @@ export function TcfEditor({ record }: { record?: TcfDetail }) {
                 }}
               >
                 {INVOICE_STATUSES.map((item) => (
-                  <option key={item} value={item}>
+                  <option key={item} value={item} disabled={!isAdmin && item === "collected"}>
                     {item.replaceAll("_", " ")}
                   </option>
                 ))}
@@ -787,7 +957,7 @@ export function TcfEditor({ record }: { record?: TcfDetail }) {
             ) : null}
           </Section>
 
-          <Section title="TCF share">
+          <Section title="Employee attribution and sharing">
             <p className="text-sm text-amber-700 md:col-span-2">
               Share is not stored until you click Save. The total cannot go above 100. A 50% share
               counts as half a unit for appraisal and half the net revenue for incentive.
@@ -800,12 +970,13 @@ export function TcfEditor({ record }: { record?: TcfDetail }) {
                   value={share.userId ?? ""}
                   onChange={(event) => {
                     const user = (users.data ?? []).find((item) => item.id === event.target.value);
-                    setForm((current) => {
+                    edit((current) => {
                       const shares = [...current.shares];
+                      const currentShare = shares[index] ?? share;
                       shares[index] = {
-                        ...share,
+                        ...currentShare,
                         userId: user?.id ?? null,
-                        employeeName: user?.name ?? share.employeeName,
+                        employeeName: user?.name ?? currentShare.employeeName,
                       };
                       return { ...current, shares };
                     });
@@ -823,9 +994,10 @@ export function TcfEditor({ record }: { record?: TcfDetail }) {
                   disabled={locked}
                   value={share.employeeName}
                   onChange={(event) =>
-                    setForm((current) => {
+                    edit((current) => {
                       const shares = [...current.shares];
-                      shares[index] = { ...share, employeeName: event.target.value };
+                      const currentShare = shares[index] ?? share;
+                      shares[index] = { ...currentShare, employeeName: event.target.value };
                       return { ...current, shares };
                     })
                   }
@@ -835,9 +1007,10 @@ export function TcfEditor({ record }: { record?: TcfDetail }) {
                   disabled={locked}
                   value={share.sharePercent}
                   onChange={(event) =>
-                    setForm((current) => {
+                    edit((current) => {
                       const shares = [...current.shares];
-                      shares[index] = { ...share, sharePercent: event.target.value };
+                      const currentShare = shares[index] ?? share;
+                      shares[index] = { ...currentShare, sharePercent: event.target.value };
                       return { ...current, shares };
                     })
                   }
@@ -863,8 +1036,8 @@ export function TcfEditor({ record }: { record?: TcfDetail }) {
 
           <Section title="Documents">
             <p className="text-sm text-slate-500 md:col-span-2">
-              Record the loan document, payment-plan proof, and welcome-call document on this TCF.
-              Choose a file to store its name with the closure.
+              Save the draft, then upload the booking proof. The file name is stored only after the
+              upload succeeds. {record ? "" : "Save once before choosing a file."}
             </p>
             {form.documents.map((document, index) => (
               <div key={index} className="grid gap-2 md:col-span-2 md:grid-cols-3">
@@ -873,7 +1046,7 @@ export function TcfEditor({ record }: { record?: TcfDetail }) {
                   disabled={locked}
                   value={document.category}
                   onChange={(event) =>
-                    setForm((current) => {
+                    edit((current) => {
                       const documents = [...current.documents];
                       documents[index] = { ...document, category: event.target.value };
                       return { ...current, documents };
@@ -890,7 +1063,7 @@ export function TcfEditor({ record }: { record?: TcfDetail }) {
                   disabled={locked}
                   value={document.documentType}
                   onChange={(event) =>
-                    setForm((current) => {
+                    edit((current) => {
                       const documents = [...current.documents];
                       documents[index] = { ...document, documentType: event.target.value };
                       return { ...current, documents };
@@ -899,14 +1072,26 @@ export function TcfEditor({ record }: { record?: TcfDetail }) {
                 />
                 <Input
                   type="file"
-                  disabled={locked}
+                  disabled={locked || !record || mutations.upload.isPending}
                   onChange={(event) => {
-                    const fileName = event.target.files?.[0]?.name ?? document.fileName;
-                    setForm((current) => {
-                      const documents = [...current.documents];
-                      documents[index] = { ...document, fileName };
-                      return { ...current, documents };
-                    });
+                    const file = event.target.files?.[0];
+                    event.target.value = "";
+                    if (!file || !record) return;
+                    void mutations.upload
+                      .mutateAsync({
+                        id: record.id,
+                        file,
+                        category: document.category,
+                        documentType: document.documentType,
+                      })
+                      .then(() => {
+                        dirty.current = false;
+                        toast.success("Document uploaded");
+                      })
+                      .catch((error: unknown) => {
+                        setErrors([getErrorMessage(error)]);
+                        toast.error(getErrorMessage(error));
+                      });
                   }}
                 />
                 {document.fileName ? (
@@ -922,7 +1107,13 @@ export function TcfEditor({ record }: { record?: TcfDetail }) {
                 patch({
                   documents: [
                     ...form.documents,
-                    { category: "booking", documentType: "", fileName: "" },
+                    {
+                      category: "booking",
+                      documentType: "",
+                      fileName: "",
+                      storageKey: "",
+                      contentType: "",
+                    },
                   ],
                 })
               }
@@ -931,7 +1122,31 @@ export function TcfEditor({ record }: { record?: TcfDetail }) {
             </Button>
           </Section>
 
-          <Section title="TCF flags">
+          <Section title="Review and submission">
+            <div className="md:col-span-2 space-y-2 text-sm">
+              <p>
+                Gross developer commission{" "}
+                {grossDeveloperCommission(
+                  form.property.totalConsideration || form.property.grossValue,
+                  form.payment.developerCommissionPercent,
+                ) ?? "—"}
+                . Net revenue stays the amount entered below, excluding GST and before internal
+                expenses.
+              </p>
+              <p>
+                Booking owner {form.bookingOwnerName || "not linked"}. Lead reassignment does not
+                change this credit.
+              </p>
+              {errors.length > 0 ? (
+                <ul className="list-disc pl-5 text-rose-600">
+                  {errors.map((error) => (
+                    <li key={error}>{error}</li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-slate-500">No validation errors on this form.</p>
+              )}
+            </div>
             <div className="grid gap-2 md:col-span-2 md:grid-cols-2">
               {TCF_FLAGS.map((flag) => (
                 <label key={flag} className="flex items-center gap-2 text-sm">
@@ -940,7 +1155,7 @@ export function TcfEditor({ record }: { record?: TcfDetail }) {
                     disabled={locked}
                     checked={Boolean(form.flags[flag])}
                     onChange={(event) =>
-                      setForm((current) => ({
+                      edit((current) => ({
                         ...current,
                         flags: { ...current.flags, [flag]: event.target.checked },
                       }))

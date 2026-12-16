@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { badRequest } from "../lib/errors.js";
 import { redactManagerCustomerView } from "../lib/leadMasking.js";
 import { jsonOk } from "../lib/response.js";
 import { validate } from "../lib/validate.js";
@@ -25,6 +26,41 @@ transactionClosureRoutes.post("/", async (c) => {
   const body = await c.req.json().catch(() => ({}));
   const data = await createTransactionClosureService(c.get("db")).create(user, body);
   return jsonOk(c, redactManagerCustomerView(user, data), undefined, 201);
+});
+
+transactionClosureRoutes.post("/:id/documents", async (c) => {
+  const user = c.get("authUser") as AuthUser;
+  const body = await c.req.parseBody();
+  const file = body.file;
+  if (!(file instanceof File)) throw badRequest("Choose a document to upload");
+  const data = await createTransactionClosureService(c.get("db")).attachDocument(
+    user,
+    c.req.param("id"),
+    {
+      fileName: file.name,
+      bytes: Buffer.from(await file.arrayBuffer()),
+      contentType: file.type || "application/octet-stream",
+      category: typeof body.category === "string" ? body.category : "booking",
+      documentType: typeof body.documentType === "string" ? body.documentType : "",
+    },
+  );
+  return jsonOk(c, redactManagerCustomerView(user, data));
+});
+
+transactionClosureRoutes.get("/:id/documents/:storageKey", async (c) => {
+  const user = c.get("authUser") as AuthUser;
+  const data = await createTransactionClosureService(c.get("db")).readDocument(
+    user,
+    c.req.param("id"),
+    c.req.param("storageKey"),
+  );
+  if (data.stored.kind === "redirect") return c.redirect(data.stored.url);
+  return new Response(new Uint8Array(data.stored.bytes), {
+    headers: {
+      "Content-Type": data.document.contentType || "application/octet-stream",
+      "Content-Disposition": `inline; filename="${data.document.fileName.replace(/"/g, "")}"`,
+    },
+  });
 });
 
 transactionClosureRoutes.get("/:id", async (c) => {

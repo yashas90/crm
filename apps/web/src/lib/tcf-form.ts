@@ -88,6 +88,7 @@ export type TcfShare = {
 };
 
 export type TcfForm = {
+  submissionKey: string;
   segment: string;
   channel: string;
   currency: string;
@@ -95,6 +96,11 @@ export type TcfForm = {
   productName: string;
   /** Selected project. Empty when the saved name does not match a project. */
   projectId: string;
+  bookingId: string;
+  bookingDate: string;
+  bookingOwnerUserId: string;
+  bookingOwnerName: string;
+  developerName: string;
   dealClosureDate: string;
   clientAccess: boolean;
   initialPaymentVerified: boolean;
@@ -153,6 +159,7 @@ export type TcfForm = {
     specialRemarks: string;
     netRevenue: string;
     taxPercent: string;
+    developerCommissionPercent: string;
     managementShare: string;
     developerCollected: boolean;
     developerDisbursed: boolean;
@@ -160,7 +167,13 @@ export type TcfForm = {
     invoiceStatus: (typeof INVOICE_STATUSES)[number];
   };
   shares: TcfShare[];
-  documents: { category: string; documentType: string; fileName: string }[];
+  documents: {
+    category: string;
+    documentType: string;
+    fileName: string;
+    storageKey: string;
+    contentType: string;
+  }[];
   flags: Record<string, boolean>;
 };
 
@@ -174,12 +187,18 @@ const blankAddress = (): AddressFields => ({
 
 export function emptyTcfForm(): TcfForm {
   return {
+    submissionKey: "",
     segment: "Primary",
     channel: "Direct",
     currency: "INR",
     coolOffEndDate: "",
     productName: "",
     projectId: "",
+    bookingId: "",
+    bookingDate: "",
+    bookingOwnerUserId: "",
+    bookingOwnerName: "",
+    developerName: "",
     dealClosureDate: "",
     clientAccess: false,
     initialPaymentVerified: false,
@@ -238,6 +257,7 @@ export function emptyTcfForm(): TcfForm {
       specialRemarks: "",
       netRevenue: "",
       taxPercent: "",
+      developerCommissionPercent: "",
       managementShare: "",
       developerCollected: false,
       developerDisbursed: false,
@@ -273,7 +293,13 @@ export function asTcfForm(value: unknown): TcfForm {
       employeeName: share.employeeName,
       sharePercent: String(share.sharePercent ?? ""),
     })),
-    documents: raw.documents ?? [],
+    documents: (raw.documents ?? []).map((document) => ({
+      category: document.category || "booking",
+      documentType: document.documentType ?? "",
+      fileName: document.fileName ?? "",
+      storageKey: document.storageKey ?? "",
+      contentType: document.contentType ?? "",
+    })),
     flags: raw.flags ?? {},
   };
 }
@@ -328,6 +354,97 @@ export function currentQuarterKey(now = new Date()) {
   const code = month < 3 ? "JFM" : month < 6 ? "AMJ" : month < 9 ? "JAS" : "OND";
   return `${now.getFullYear()}-${code}`;
 }
+
+function optionalMoney(value: string) {
+  const trimmed = value.trim().replace(/,/g, "");
+  if (!trimmed) return null;
+  if (!/^\d+(\.\d{1,2})?$/.test(trimmed)) return "invalid";
+  return Number(trimmed).toFixed(2);
+}
+
+function optionalPercent(value: string) {
+  const trimmed = value.trim().replace(/,/g, "").replace(/%$/, "");
+  if (!trimmed) return null;
+  if (!/^\d+(\.\d{1,2})?$/.test(trimmed)) return "invalid";
+  if (Number(trimmed) > 100) return "invalid";
+  return Number(trimmed).toFixed(2);
+}
+
+/** Sale value times the developer percent. This is gross commission, not net revenue. */
+export function grossDeveloperCommission(saleValue: string, percent: string) {
+  const sale = optionalMoney(saleValue);
+  const rate = optionalPercent(percent);
+  if (!sale || sale === "invalid" || !rate || rate === "invalid") return null;
+  const salePaise = Math.round(Number(sale) * 100);
+  const hundredths = Math.round(Number(rate) * 100);
+  const amountPaise = Math.round((salePaise * hundredths) / 10000);
+  return (amountPaise / 100).toFixed(2);
+}
+
+/** Same required fields the API enforces before a closure can be submitted. */
+export function closureSubmitErrors(form: TcfForm) {
+  const errors: string[] = [];
+  const required: [string, string][] = [
+    [form.segment, "Segment"],
+    [form.channel, "Channel"],
+    [form.currency, "Currency"],
+    [form.productName, "Product name"],
+    [form.dealClosureDate, "Deal closure date"],
+    [form.coolOffEndDate, "Cool off end date"],
+    [form.property.property, "Property"],
+    [form.property.sizeSqm, "Size (SQM)"],
+    [form.property.towerUnit, "Tower / unit number"],
+    [form.property.floorNo, "Floor number"],
+    [form.property.purpose, "Purpose of purchase"],
+    [form.client.primaryApplicant, "Primary applicant"],
+    [form.client.mobile, "Client mobile"],
+    [form.client.email, "Client email"],
+    [form.client.permanent.address, "Permanent address"],
+    [form.payment.bookingAmount, "Booking amount"],
+    [form.payment.chequeDetails, "Booking cheque / RTGS details"],
+    [form.payment.bankName, "Bank name"],
+    [form.payment.bankingDate, "Banking date"],
+    [form.payment.netRevenue, "Net revenue"],
+  ];
+  for (const [value, label] of required) {
+    if (!value.trim()) errors.push(`${label} is required`);
+  }
+  if (form.payment.netRevenue.trim() && optionalMoney(form.payment.netRevenue) === "invalid") {
+    errors.push("Net revenue must be a zero or positive number");
+  }
+  if (
+    form.payment.baseCommission.trim() &&
+    optionalMoney(form.payment.baseCommission) === "invalid"
+  ) {
+    errors.push("Developer commission must be a zero or positive number");
+  }
+  if (
+    form.payment.developerCommissionPercent.trim() &&
+    optionalPercent(form.payment.developerCommissionPercent) === "invalid"
+  ) {
+    errors.push("Developer commission percent must be from 0 to 100");
+  }
+  if (form.documents.some((document) => document.fileName.trim() && !document.storageKey.trim())) {
+    errors.push("Upload each document before submitting");
+  }
+  const shares = form.shares.filter((share) => share.employeeName.trim());
+  const total = shares.reduce((sum, share) => sum + Number(share.sharePercent || 0), 0);
+  if (total > 100.001) errors.push("Share percentages cannot exceed 100");
+  return errors;
+}
+
+export const TCF_REFRESH_QUERY_KEYS = [
+  ["transaction-closures"],
+  ["dashboard", "admin-overview"],
+  ["reports"],
+  ["incentive-me"],
+  ["incentive-team"],
+  ["incentive-disbursements"],
+  ["appraisal"],
+  ["sales-bookings"],
+  ["sales-workspace"],
+  ["bookings"],
+] as const;
 
 export function inr(value: number | string | null | undefined) {
   return formatINR(value);
