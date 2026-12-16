@@ -4,10 +4,13 @@ import type { LeadsUrlFilters } from "@/lib/leads-url-filters";
 /** Pipeline stage chips shown below scope tabs on the leads list. */
 export type LeadsStage = "all" | "active" | "new" | "pending" | "scheduled" | "overdue" | "eoi";
 
-export type LeadStageCounts = Record<LeadsStage, number>;
+/** Counted pipeline chips. "all" is the unfiltered stage and has no badge. */
+export type LeadStageCounts = Record<Exclude<LeadsStage, "all">, number> & {
+  needsFollowUpReview?: number;
+};
 
 export const LEAD_STAGES: {
-  id: LeadsStage;
+  id: Exclude<LeadsStage, "all">;
   label: string;
   chipClass: string;
 }[] = [
