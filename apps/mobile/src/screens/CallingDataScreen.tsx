@@ -8,7 +8,11 @@ import {
   resolveDisplayedCallingRows,
 } from "@/lib/callingQueueList";
 import { requestCustomerCallSync } from "@/lib/customerCallSyncScheduler";
-import { listHandsetSims, openDataCentreCallSession } from "@/lib/dataCentreDial";
+import {
+  cachedHandsetSims,
+  listHandsetSims,
+  openDataCentreCallSession,
+} from "@/lib/dataCentreDial";
 import { FLAT_LIST_PERF } from "@/lib/flatList";
 import {
   onDataCentreOutcomeSynced,
@@ -23,6 +27,7 @@ import DateTimePicker from "@react-native-community/datetimepicker";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   createContext,
+  memo,
   useCallback,
   useContext,
   useEffect,
@@ -77,6 +82,15 @@ const OUTCOMES = [
   ["busy", "Busy"],
   ["invalid", "Invalid"],
   ["dnc", "DNC"],
+] as const;
+
+const DISQUALIFY = [
+  ["not_interested", "Not Interested", "not_interested"],
+  ["wrong_number", "Wrong Number", "invalid"],
+  ["invalid_contact", "Invalid Contact", "invalid"],
+  ["already_purchased", "Already Purchased", "not_interested"],
+  ["dnc", "Do Not Call", "dnc"],
+  ["other", "Other", "not_interested"],
 ] as const;
 
 const CITIES = ["", "Bangalore", "Mumbai", "Delhi", "Hyderabad", "Chennai", "Pune"];
@@ -143,7 +157,14 @@ export function CallingDataScreen(_props: object = {}) {
 
   const insets = useSafeAreaInsets();
   const queryClient = useQueryClient();
+  const [searchDraft, setSearchDraft] = useState("");
   const [search, setSearch] = useState("");
+  const [qualifyMode, setQualifyMode] = useState<null | "lead" | "disqualify" | "callback">(null);
+  const [disqualifyKey, setDisqualifyKey] =
+    useState<(typeof DISQUALIFY)[number][0]>("not_interested");
+  const [projectId, setProjectId] = useState<string | null>(null);
+  const [projects, setProjects] = useState<{ id: string; name: string }[]>([]);
+  const [pressingId, setPressingId] = useState<string | null>(null);
   const [city, setCity] = useState("");
   const [propertyType, setPropertyType] = useState<string | null>(null);
   const [pendingDial, setPendingDial] = useState<CallingRow | null>(null);
@@ -169,9 +190,44 @@ export function CallingDataScreen(_props: object = {}) {
   const detectedDurationRef = useRef<number | null>(null);
   const detectedCallLogRef = useRef<string | null>(null);
   const sessionRef = useRef<string | null>(null);
+  const dialingRef = useRef<string | null>(null);
+  const outcomeRef = useRef<string | null>(null);
+  const notesRef = useRef("");
+  const qualifyModeRef = useRef<typeof qualifyMode>(null);
+  const disqualifyKeyRef = useRef(disqualifyKey);
+  const projectIdRef = useRef<string | null>(null);
+  const callbackAtRef = useRef(callbackAt);
   searchRef.current = search;
+  outcomeRef.current = outcome;
+  notesRef.current = notes;
+  qualifyModeRef.current = qualifyMode;
+  disqualifyKeyRef.current = disqualifyKey;
+  projectIdRef.current = projectId;
+  callbackAtRef.current = callbackAt;
   activeRef.current = active;
   pendingDialRef.current = pendingDial;
+
+  useEffect(() => {
+    const timer = setTimeout(() => setSearch(searchDraft.trim()), 300);
+    return () => clearTimeout(timer);
+  }, [searchDraft]);
+
+  useEffect(() => {
+    if (qualifyMode !== "lead") return;
+    let cancelled = false;
+    void apiGet<{ items?: { id: string; name: string }[] }>("/api/projects?page=1&pageSize=30")
+      .then((data) => {
+        if (cancelled) return;
+        const items = Array.isArray(data?.items) ? data.items : [];
+        setProjects(items.filter((item) => item?.id && item?.name));
+      })
+      .catch(() => {
+        if (!cancelled) setProjects([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [qualifyMode]);
 
   const status = useQuery({
     queryKey: ["calling-daily-status"],
@@ -241,7 +297,14 @@ export function CallingDataScreen(_props: object = {}) {
 
   const save = useMutation({
     mutationFn: async () => {
-      if (!active || !outcome) throw new Error("Choose an outcome");
+      const row = activeRef.current;
+      const chosen = outcomeRef.current;
+      const noteDraft = notesRef.current;
+      const mode = qualifyModeRef.current;
+      const reasonKey = disqualifyKeyRef.current;
+      const selectedProject = projectIdRef.current;
+      const when = callbackAtRef.current;
+      if (!row || !chosen) throw new Error("Choose an outcome");
       const sessionId = sessionRef.current;
       const callLogId = detectedCallLogRef.current;
       if (sessionId && callLogId) {
@@ -264,6 +327,8 @@ export function CallingDataScreen(_props: object = {}) {
           }
         }
       }
+      const reason = DISQUALIFY.find((item) => item[0] === reasonKey);
+      const noteText = noteDraft.trim() || (mode === "disqualify" ? (reason?.[1] ?? "") : "");
       return apiPost<{
         message: string;
         leadCode: string | null;
@@ -271,12 +336,13 @@ export function CallingDataScreen(_props: object = {}) {
         callingStatus?: string;
         callAttempts?: number;
       }>("/api/agent/log-outcome", {
-        record_id: active.recordId,
-        outcome,
-        notes: notes || null,
-        callback_time: outcome === "callback" ? callbackAt.toISOString() : null,
-        follow_up_at: outcome === "interested" ? callbackAt.toISOString() : null,
+        record_id: row.recordId,
+        outcome: chosen,
+        notes: noteText || null,
+        callback_time: chosen === "callback" ? when.toISOString() : null,
+        follow_up_at: chosen === "interested" ? when.toISOString() : null,
         durationSeconds: detectedDurationRef.current ?? undefined,
+        project_id: chosen === "interested" ? selectedProject : null,
       });
     },
     onSuccess: async (data) => {
@@ -286,6 +352,9 @@ export function CallingDataScreen(_props: object = {}) {
       detectedCallLogRef.current = null;
       sessionRef.current = null;
       setPendingDial(null);
+      setQualifyMode(null);
+      setProjectId(null);
+      setPressingId(null);
       setMessage(data.leadCode ? `Lead ${data.leadCode} created` : data.message);
       setActive(null);
       setOutcome(null);
@@ -304,15 +373,18 @@ export function CallingDataScreen(_props: object = {}) {
     onError: (error) => {
       const row = activeRef.current;
       if (row && outcome && error instanceof ApiRequestError && error.code === "NETWORK_ERROR") {
+        const reason = DISQUALIFY.find((item) => item[0] === disqualifyKey);
+        const noteText = notes.trim() || (qualifyMode === "disqualify" ? (reason?.[1] ?? "") : "");
         void queuePendingDataCentreOutcome({
           recordId: row.recordId,
           outcome,
-          notes: notes || null,
+          notes: noteText || null,
           callbackTime: outcome === "callback" ? callbackAt.toISOString() : null,
           followUpAt: outcome === "interested" ? callbackAt.toISOString() : null,
           durationSeconds: detectedDurationRef.current ?? undefined,
+          projectId: outcome === "interested" ? projectId : null,
         });
-        setMessage("No connection. This outcome stays here and syncs when you are back online.");
+        setMessage("Pending Sync. This is not confirmed until the server accepts it.");
         return;
       }
       setMessage(error instanceof Error ? error.message : "Could not save");
@@ -329,6 +401,9 @@ export function CallingDataScreen(_props: object = {}) {
       );
       if (row?.recordId !== synced.recordId) return;
       setPendingDial(null);
+      setQualifyMode(null);
+      setProjectId(null);
+      setPressingId(null);
       setMessage(synced.leadCode ? `Lead ${synced.leadCode} created` : synced.message);
       setActive(null);
       setOutcome(null);
@@ -336,9 +411,9 @@ export function CallingDataScreen(_props: object = {}) {
     });
   }, [publishCallingOutcome]);
 
-  const callInProgress = pendingDial != null || active != null;
+  const dialing = pendingDial != null && active == null;
   const incoming = list.data ?? EMPTY_CALLING_ROWS;
-  const rows = resolveDisplayedCallingRows(displayedRef.current, incoming, callInProgress);
+  const rows = resolveDisplayedCallingRows(displayedRef.current, incoming, dialing);
   displayedRef.current = rows;
 
   const remainingToday = status.data?.remaining ?? 0;
@@ -375,8 +450,8 @@ export function CallingDataScreen(_props: object = {}) {
       paused: Boolean(status.data?.paused),
       resetsAt: status.data?.resetsAt ?? null,
       limitReached,
-      search,
-      onSearch: setSearch,
+      search: searchDraft,
+      onSearch: setSearchDraft,
       onCity: setCity,
       propertyType,
       onPropertyType: setPropertyType,
@@ -392,7 +467,7 @@ export function CallingDataScreen(_props: object = {}) {
       remainingToday,
       request.isPending,
       rows.length,
-      search,
+      searchDraft,
       stats.data?.attempted,
       stats.data?.available,
       stats.data?.connected,
@@ -408,15 +483,40 @@ export function CallingDataScreen(_props: object = {}) {
     ],
   );
   const frozenHeaderRef = useRef(liveHeader);
-  if (!callInProgress) frozenHeaderRef.current = liveHeader;
-  const headerModel = callInProgress ? frozenHeaderRef.current : liveHeader;
+  if (!dialing) frozenHeaderRef.current = liveHeader;
+  const headerModel = dialing ? frozenHeaderRef.current : liveHeader;
 
   const openOutcomeFor = useCallback((item: CallingRow) => {
     setPendingDial(null);
+    dialingRef.current = null;
+    setPressingId(null);
     dialerBackgroundRef.current = false;
+    setQualifyMode(null);
     setActive(item);
     setOutcome(null);
     setNotes("");
+  }, []);
+
+  const openQualify = useCallback((item: CallingRow, mode: "lead" | "disqualify" | "callback") => {
+    setPendingDial(null);
+    setPressingId(null);
+    setActive(item);
+    setNotes("");
+    setProjectId(null);
+    setQualifyMode(mode);
+    qualifyModeRef.current = mode;
+    if (mode === "lead") {
+      outcomeRef.current = "interested";
+      setOutcome("interested");
+    } else if (mode === "callback") {
+      outcomeRef.current = "callback";
+      setOutcome("callback");
+    } else {
+      disqualifyKeyRef.current = "not_interested";
+      outcomeRef.current = "not_interested";
+      setDisqualifyKey("not_interested");
+      setOutcome("not_interested");
+    }
   }, []);
 
   const placeAuthorizedCall = useCallback(
@@ -424,23 +524,35 @@ export function CallingDataScreen(_props: object = {}) {
       setSimTarget(null);
       dialStartedAtRef.current = Date.now();
       dialerBackgroundRef.current = false;
-      setPendingDial(item);
-      setActive(null);
-      setOutcome(null);
-      setNotes("");
+      if (activeRef.current?.recordId !== item.recordId) {
+        setPendingDial(item);
+        setActive(null);
+        setOutcome(null);
+        setNotes("");
+        setQualifyMode(null);
+      }
       const sessionId = await openDataCentreCallSession({
         recordId: item.recordId,
         destination: item.phone,
         simSubscriptionId,
       });
       if (!sessionId) {
-        setPendingDial(null);
+        dialingRef.current = null;
+        setPressingId(null);
+        if (pendingDialRef.current?.recordId === item.recordId) setPendingDial(null);
         sessionRef.current = null;
         setMessage("This call was not authorized, so the dialer was not opened.");
         return;
       }
       sessionRef.current = sessionId;
+      if (activeRef.current?.recordId === item.recordId) {
+        dialingRef.current = null;
+        setPressingId(null);
+        return;
+      }
       const opened = await dialPhoneNumber(item.phone);
+      dialingRef.current = null;
+      setPressingId(null);
       if (!opened) {
         setPendingDial(null);
         sessionRef.current = null;
@@ -451,28 +563,40 @@ export function CallingDataScreen(_props: object = {}) {
 
   const onCallRow = useCallback(
     (item: CallingRow) => {
+      if (dialingRef.current) return;
+      dialingRef.current = item.recordId;
       heldOffsetRef.current = scrollOffsetRef.current;
       Keyboard.dismiss();
+      setPressingId(item.recordId);
+      setPendingDial(item);
+      setMessage(null);
       // Freeze the list while dialing, but do NOT mount the outcome Modal yet —
       // showing a native Dialog while launching the Phone app crashes some Androids
       // after repeated dials (~10). Outcome opens only after dialer return.
-      void (async () => {
-        const sims = await listHandsetSims();
-        if (sims.length >= 2) {
-          setSimChoices(sims);
-          setSimTarget(item);
-          setPendingDial(item);
-          return;
-        }
-        await placeAuthorizedCall(item, sims[0]?.subscriptionId ?? null);
-      })();
+      const knownSims = cachedHandsetSims();
+      if (knownSims && knownSims.length >= 2) {
+        setSimChoices(knownSims);
+        setSimTarget(item);
+        return;
+      }
+      void listHandsetSims();
+      void placeAuthorizedCall(item, knownSims?.[0]?.subscriptionId ?? null);
     },
     [placeAuthorizedCall],
   );
 
   const renderItem = useCallback(
-    ({ item }: { item: CallingRow }) => <CallingRowCard item={item} onCall={onCallRow} />,
-    [onCallRow],
+    ({ item }: { item: CallingRow }) => (
+      <CallingRowCard
+        item={item}
+        calling={pressingId === item.recordId}
+        onCall={onCallRow}
+        onAddLead={openQualify}
+        onDisqualify={openQualify}
+        onCallback={openQualify}
+      />
+    ),
+    [onCallRow, openQualify, pressingId],
   );
 
   const contentContainerStyle = useMemo(
@@ -507,10 +631,10 @@ export function CallingDataScreen(_props: object = {}) {
   }, []);
 
   useEffect(() => {
-    if (!callInProgress) return;
+    if (!dialing) return;
     void queryClient.cancelQueries({ queryKey: ["calling-data"] });
     void queryClient.cancelQueries({ queryKey: ["calling-daily-status"] });
-  }, [callInProgress, queryClient]);
+  }, [dialing, queryClient]);
 
   useEffect(() => {
     const sub = AppState.addEventListener("change", (next) => {
@@ -544,17 +668,30 @@ export function CallingDataScreen(_props: object = {}) {
     return () => sub.remove();
   }, [openOutcomeFor]);
 
+  const saveBlocked =
+    (qualifyMode === "disqualify" && disqualifyKey === "other" && notes.trim().length === 0) ||
+    (qualifyMode === "lead" && projects.length > 0 && !projectId);
+
   useLayoutEffect(() => {
-    const offset = callingListRestoreOffset(callInProgress, heldOffsetRef.current);
+    const offset = callingListRestoreOffset(dialing, heldOffsetRef.current);
     if (offset == null) return;
     heldOffsetRef.current = null;
     listRef.current?.scrollToOffset({ offset, animated: false });
-  }, [callInProgress]);
+  }, [dialing]);
 
   return (
     <View style={[styles.screen, { paddingTop: insets.top + spacing.sm }]}>
       {simTarget ? (
-        <Modal visible animationType="slide" onRequestClose={() => setSimTarget(null)}>
+        <Modal
+          visible
+          animationType="slide"
+          onRequestClose={() => {
+            dialingRef.current = null;
+            setPressingId(null);
+            setSimTarget(null);
+            setPendingDial(null);
+          }}
+        >
           <View style={[styles.modal, { paddingTop: insets.top + spacing.md }]}>
             <Text style={styles.title}>Choose the SIM</Text>
             <Text style={styles.sub}>{simTarget.name} will be dialed from the SIM you select.</Text>
@@ -586,7 +723,6 @@ export function CallingDataScreen(_props: object = {}) {
           ref={listRef}
           testID="calling-data-list"
           data={rows}
-          extraData={headerModel}
           keyExtractor={callingRowKey}
           contentContainerStyle={contentContainerStyle}
           ListHeaderComponent={CallingDataListHeader}
@@ -603,18 +739,101 @@ export function CallingDataScreen(_props: object = {}) {
 
       {/* Unmount when hidden — keeping DialogHost alive across dials crashes OEMs. */}
       {active ? (
-        <Modal visible animationType="slide" onRequestClose={() => undefined}>
+        <Modal
+          visible
+          animationType="slide"
+          onRequestClose={() => {
+            if (sessionRef.current) return;
+            setActive(null);
+            setQualifyMode(null);
+          }}
+        >
           <View style={[styles.modal, { paddingTop: insets.top + spacing.md }]}>
-            <Text style={styles.title}>How did the call go?</Text>
+            <Text style={styles.title}>
+              {qualifyMode === "lead"
+                ? "Add as Lead"
+                : qualifyMode === "disqualify"
+                  ? "Disqualify"
+                  : qualifyMode === "callback"
+                    ? "Schedule Callback"
+                    : "How did the call go?"}
+            </Text>
             <Text style={styles.sub}>
               {active.name} · {active.phone}
             </Text>
-            <Text style={styles.warn}>Choose an outcome to continue. This cannot be skipped.</Text>
-            {OUTCOMES.map(([value, label]) => (
-              <Pressable key={value} onPress={() => setOutcome(value)} style={styles.option}>
-                <Text style={[styles.chipText, outcome === value && styles.selected]}>{label}</Text>
+            {qualifyMode == null ? (
+              <View style={styles.row}>
+                <Pressable style={styles.call} onPress={() => openQualify(active, "lead")}>
+                  <Text style={styles.primaryText}>Add as Lead</Text>
+                </Pressable>
+                <Pressable style={styles.chip} onPress={() => openQualify(active, "disqualify")}>
+                  <Text style={styles.chipText}>Disqualify</Text>
+                </Pressable>
+              </View>
+            ) : null}
+            {sessionRef.current ? (
+              <Text style={styles.warn}>
+                Choose an outcome to continue. This cannot be skipped.
+              </Text>
+            ) : (
+              <Pressable
+                onPress={() => {
+                  setActive(null);
+                  setQualifyMode(null);
+                }}
+              >
+                <Text style={styles.sub}>Close</Text>
               </Pressable>
-            ))}
+            )}
+            {qualifyMode === "disqualify"
+              ? DISQUALIFY.map(([key, label, outcomeValue]) => (
+                  <Pressable
+                    key={key}
+                    onPress={() => {
+                      disqualifyKeyRef.current = key;
+                      outcomeRef.current = outcomeValue;
+                      setDisqualifyKey(key);
+                      setOutcome(outcomeValue);
+                    }}
+                    style={styles.option}
+                  >
+                    <Text style={[styles.chipText, disqualifyKey === key && styles.selected]}>
+                      {label}
+                    </Text>
+                  </Pressable>
+                ))
+              : qualifyMode == null
+                ? OUTCOMES.map(([value, label]) => (
+                    <Pressable
+                      key={value}
+                      testID={`calling-outcome-${value}`}
+                      onPress={() => {
+                        outcomeRef.current = value;
+                        setOutcome(value);
+                      }}
+                      style={styles.option}
+                    >
+                      <Text style={[styles.chipText, outcome === value && styles.selected]}>
+                        {label}
+                      </Text>
+                    </Pressable>
+                  ))
+                : null}
+            {qualifyMode === "lead" ? (
+              <View style={styles.row}>
+                {projects.map((project) => (
+                  <Pressable
+                    key={project.id}
+                    onPress={() => setProjectId(project.id)}
+                    style={styles.chip}
+                  >
+                    <Text style={[styles.chipText, projectId === project.id && styles.selected]}>
+                      {project.name}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+            ) : null}
             {outcome === "callback" || outcome === "interested" ? (
               <View style={{ gap: spacing.sm }}>
                 <Pressable onPress={() => setShowPicker("date")}>
@@ -637,17 +856,41 @@ export function CallingDataScreen(_props: object = {}) {
             ) : null}
             <TextInput
               value={notes}
-              onChangeText={setNotes}
-              placeholder="Notes (optional)"
+              onChangeText={(value) => {
+                notesRef.current = value;
+                setNotes(value);
+              }}
+              placeholder={
+                qualifyMode === "disqualify" && disqualifyKey === "other"
+                  ? "Remarks (required)"
+                  : qualifyMode === "lead"
+                    ? "Remarks"
+                    : "Notes (optional)"
+              }
               placeholderTextColor={colors.textMuted}
               style={styles.input}
             />
             <Pressable
-              style={[styles.primary, !outcome && styles.disabled]}
-              disabled={!outcome || save.isPending}
-              onPress={() => save.mutate()}
+              testID="save-calling-outcome"
+              style={[styles.primary, (!outcome || saveBlocked) && styles.disabled]}
+              disabled={save.isPending || saveBlocked}
+              onPress={() => {
+                if (!outcomeRef.current) {
+                  setMessage("Choose an outcome");
+                  return;
+                }
+                save.mutate();
+              }}
             >
-              <Text style={styles.primaryText}>Save Outcome</Text>
+              <Text style={styles.primaryText}>
+                {qualifyMode === "lead"
+                  ? "Save Lead"
+                  : qualifyMode === "disqualify"
+                    ? "Save Disqualification"
+                    : qualifyMode === "callback"
+                      ? "Save Callback"
+                      : "Save Outcome"}
+              </Text>
             </Pressable>
             {message ? <Text style={styles.sub}>{message}</Text> : null}
           </View>
@@ -759,12 +1002,20 @@ function CallingListHeader({
   );
 }
 
-function CallingRowCard({
+const CallingRowCard = memo(function CallingRowCard({
   item,
+  calling,
   onCall,
+  onAddLead,
+  onDisqualify,
+  onCallback,
 }: {
   item: CallingRow;
+  calling: boolean;
   onCall: (item: CallingRow) => void;
+  onAddLead: (item: CallingRow, mode: "lead") => void;
+  onDisqualify: (item: CallingRow, mode: "disqualify") => void;
+  onCallback: (item: CallingRow, mode: "callback") => void;
 }) {
   const { styles } = useScreenTheme();
 
@@ -781,11 +1032,22 @@ function CallingRowCard({
         {labelFor(item.status)} · attempt {item.callAttempts}/3 · {assignedLabel}
       </Text>
       <Pressable style={styles.call} onPress={() => onCall(item)}>
-        <Text style={styles.primaryText}>Call</Text>
+        <Text style={styles.primaryText}>{calling ? "Calling…" : "Call Now"}</Text>
       </Pressable>
+      <View style={styles.row}>
+        <Pressable style={styles.chip} onPress={() => onAddLead(item, "lead")}>
+          <Text style={styles.chipText}>Add as Lead</Text>
+        </Pressable>
+        <Pressable style={styles.chip} onPress={() => onDisqualify(item, "disqualify")}>
+          <Text style={styles.chipText}>Disqualify</Text>
+        </Pressable>
+        <Pressable style={styles.chip} onPress={() => onCallback(item, "callback")}>
+          <Text style={styles.chipText}>Schedule Callback</Text>
+        </Pressable>
+      </View>
     </View>
   );
-}
+});
 
 function DailyResetCountdown({ resetsAt, limit }: { resetsAt: string; limit: number }) {
   const { styles } = useScreenTheme();

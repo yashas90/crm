@@ -84,7 +84,14 @@ export function RootNavigator() {
 
   useEffect(() => {
     if (status !== "authenticated") return;
-    return startCustomerCallSync();
+    let stop: (() => void) | undefined;
+    const timer = setTimeout(() => {
+      stop = startCustomerCallSync();
+    }, 1500);
+    return () => {
+      clearTimeout(timer);
+      stop?.();
+    };
   }, [status]);
 
   useEffect(() => {

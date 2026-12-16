@@ -64,6 +64,16 @@ let cachedDeviceId: string | null = null;
 let cachedInstallationId: string | null = null;
 let lastHeartbeatAtMs = 0;
 let lastDeviceRegisterAtMs = 0;
+let lastRegisteredDevice: { id: string; installationId: string } | null = null;
+
+const DEVICE_REGISTER_REUSE_MS = 10 * 60 * 1000;
+
+/** Device registration already accepted by the server. Call session creation stays separate. */
+export function cachedRegisteredDevice(): { id: string; installationId: string } | null {
+  if (!lastRegisteredDevice) return null;
+  if (Date.now() - lastDeviceRegisterAtMs > DEVICE_REGISTER_REUSE_MS) return null;
+  return lastRegisteredDevice;
+}
 let startTrackingInFlight: Promise<void> | null = null;
 let watchdogRegisterInFlight: Promise<void> | null = null;
 let flushRetryAttempt = 0;
@@ -147,6 +157,7 @@ function clearTrackingCaches(): void {
   cachedInstallationId = null;
   lastHeartbeatAtMs = 0;
   lastDeviceRegisterAtMs = 0;
+  lastRegisteredDevice = null;
 }
 
 function deviceHardwareInfo(): {
@@ -632,7 +643,8 @@ export async function registerTrackingDevice(options?: {
     lastDeviceRegisterAtMs = Date.now();
     lastHeartbeatAtMs = Date.now();
     if (!registered.id || !registered.installationId) return null;
-    return { id: registered.id, installationId: registered.installationId };
+    lastRegisteredDevice = { id: registered.id, installationId: registered.installationId };
+    return lastRegisteredDevice;
   } catch {
     return null;
   }
@@ -879,6 +891,7 @@ export function resetForegroundSyncDebounceForTests(): void {
   lastForegroundSyncAt = 0;
   lastHeartbeatAtMs = 0;
   lastDeviceRegisterAtMs = 0;
+  lastRegisteredDevice = null;
   startTrackingInFlight = null;
   watchdogRegisterInFlight = null;
   clearQueueFlushRetry();

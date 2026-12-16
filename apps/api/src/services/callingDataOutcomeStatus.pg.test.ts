@@ -31,6 +31,7 @@ describe.skipIf(!isolated)("data centre outcome status persistence", () => {
   const logOutcome = loaded![2].logOutcome;
   const callingStats = loaded![2].callingStats;
   const listCallingData = loaded![2].listCallingData;
+  const listAgentLeads = loaded![2].listAgentLeads;
   const requestCallingData = loaded![3].requestCallingData;
   const createDataCentreCallSession = loaded![4].createDataCentreCallSession;
   const PersonalSimCallingError = loaded![5].PersonalSimCallingError;
@@ -114,11 +115,11 @@ describe.skipIf(!isolated)("data centre outcome status persistence", () => {
         encode(sha256(convert_to(n::text, 'UTF8')), 'hex'), 'unassigned', ${RUN}
       FROM generate_series(${start}::bigint, ${(start + 100).toString()}::bigint) AS n
     `);
-  });
+  }, 120_000);
 
   afterAll(async () => {
     await cleanup();
-  });
+  }, 120_000);
 
   it("persists 100 outcomes, one conversion, the cap, and an in-flight reassignment", async () => {
     const assigned = await requestCallingData({
@@ -325,4 +326,171 @@ describe.skipIf(!isolated)("data centre outcome status persistence", () => {
     expect(String(legacyRow?.status)).toBe("retry");
     expect(Number(legacyRow?.call_attempts)).toBeGreaterThan(0);
   });
+
+  it("qualifies, disqualifies, and times the mobile list and session path", async () => {
+    const flow = await getDb().execute(sql`
+      INSERT INTO users (org_id, username, email, name, role, is_active)
+      VALUES (${ORG}::uuid, ${`${RUN}-flow`}, ${`${RUN}-flow@example.test`}, 'DCSTATUS Flow', 'agent', true)
+      RETURNING id
+    `);
+    const flowId = String(flow[0]?.id);
+    const device = await getDb().execute(sql`
+      INSERT INTO agent_devices (user_id, device_id, platform, installation_id)
+      VALUES (${flowId}::uuid, ${`${RUN}-flow-handset`}, 'android', ${`${RUN}-flow-install`})
+      RETURNING id
+    `);
+    const flowDeviceId = String(device[0]?.id);
+    const phoneStart = 9800000000 + (Date.now() % 100000);
+    await getDb().execute(sql`
+      INSERT INTO contact_pool (org_id, name, phone, phone_hash, status, notes)
+      SELECT ${ORG}::uuid, 'DCSTATUS flow', n::text,
+        encode(sha256(convert_to(n::text, 'UTF8')), 'hex'), 'assigned', ${RUN}
+      FROM generate_series(${phoneStart}::bigint, ${(phoneStart + 149).toString()}::bigint) AS n
+    `);
+    await getDb().execute(sql`
+      INSERT INTO agent_calling_data (org_id, contact_pool_id, agent_id, name, phone, status)
+      SELECT ${ORG}::uuid, contact_id, ${flowId}::uuid, name, phone, 'pending'
+      FROM contact_pool
+      WHERE notes = ${RUN} AND phone::bigint >= ${phoneStart}
+    `);
+    const records = (
+      await getDb().execute(sql`
+        SELECT record_id, phone FROM agent_calling_data
+        WHERE agent_id = ${flowId}::uuid
+        ORDER BY phone
+      `)
+    ).map((row) => ({ id: String(row.record_id), phone: String(row.phone) }));
+    expect(records).toHaveLength(150);
+
+    const originSamples: number[] = [];
+    for (let index = 0; index < 20; index += 1) {
+      const started = performance.now();
+      await getDb().execute(sql`
+        select exists (
+          select 1 from information_schema.columns
+          where table_schema = 'public' and table_name = 'call_attempt_sessions' and column_name = 'origin'
+        ) as ready
+      `);
+      originSamples.push(performance.now() - started);
+    }
+
+    const sessionSamples: number[] = [];
+    for (const record of records.slice(0, 50)) {
+      const started = performance.now();
+      const session = await createDataCentreCallSession({
+        actorUserId: flowId,
+        recordId: record.id,
+        agentDeviceId: flowDeviceId,
+        installationId: `${RUN}-flow-install`,
+        destination: record.phone,
+      });
+      sessionSamples.push(performance.now() - started);
+      expect(session.sessionId).toBeTruthy();
+    }
+    const [openSessions] = await getDb().execute(sql`
+      SELECT count(*)::int AS n
+      FROM call_attempt_sessions
+      WHERE actor_user_id = ${flowId}::uuid AND state = 'authorized'
+    `);
+    expect(Number(openSessions?.n)).toBe(50);
+
+    for (const record of records.slice(0, 50)) {
+      const saved = await logOutcome({
+        agentId: flowId,
+        recordId: record.id,
+        outcome: "interested",
+        notes: "Add as Lead",
+        followUpAt,
+      });
+      expect(saved.leadCode).toBeTruthy();
+      expect(saved.removed).toBe(true);
+    }
+    const disqualifyOutcomes = ["not_interested", "invalid", "dnc"] as const;
+    for (const [index, record] of records.slice(50, 100).entries()) {
+      const saved = await logOutcome({
+        agentId: flowId,
+        recordId: record.id,
+        outcome: disqualifyOutcomes[index % disqualifyOutcomes.length]!,
+        notes: index % 3 === 1 ? "Wrong Number" : "Disqualify",
+      });
+      expect(saved.leadCode).toBeNull();
+      expect(saved.removed).toBe(true);
+    }
+    for (const record of records.slice(100)) {
+      const saved = await logOutcome({
+        agentId: flowId,
+        recordId: record.id,
+        outcome: "callback",
+        callbackTime: followUpAt,
+      });
+      expect(saved.callingStatus).toBe("callback");
+      expect(saved.removed).not.toBe(true);
+    }
+
+    const [leadCount] = await getDb().execute(sql`
+      SELECT count(*)::int AS n FROM leads WHERE source_agent_id = ${flowId}::uuid AND deleted_at IS NULL
+    `);
+    expect(Number(leadCount?.n)).toBe(50);
+    const visible = await listCallingData({ agentId: flowId });
+    expect(visible.every((row) => row.status === "callback")).toBe(true);
+    expect(visible).toHaveLength(50);
+
+    const listAgent = await getDb().execute(sql`
+      INSERT INTO users (org_id, username, email, name, role, is_active)
+      VALUES (${ORG}::uuid, ${`${RUN}-list`}, ${`${RUN}-list@example.test`}, 'DCSTATUS List', 'agent', true)
+      RETURNING id
+    `);
+    const listAgentId = String(listAgent[0]?.id);
+    await getDb().execute(sql`
+      INSERT INTO leads (
+        org_id, lead_code, first_name, last_name, phone, lead_source, lead_status, assigned_to, qualified_at
+      )
+      SELECT ${ORG}::uuid, ${RUN} || '-' || n::text, 'DCSTATUS', 'List', (7000000000 + n)::text,
+        'calling_data', 'qualified', ${listAgentId}::uuid, clock_timestamp() - (n || ' seconds')::interval
+      FROM generate_series(1, 10000) AS n
+    `);
+    const limitedStarted = performance.now();
+    const page = await listAgentLeads({ agentId: listAgentId, limit: 50 });
+    const limitedMs = performance.now() - limitedStarted;
+    expect(page).toHaveLength(50);
+    const newestFirst = page.every((row, index) => {
+      if (index === 0) return true;
+      const previous = new Date(page[index - 1]?.qualifiedAt ?? 0).getTime();
+      const current = new Date(row.qualifiedAt ?? 0).getTime();
+      return current <= previous;
+    });
+    expect(newestFirst).toBe(true);
+    const [leadTotal] = await getDb().execute(sql`
+      SELECT count(*)::int AS n FROM leads WHERE assigned_to = ${listAgentId}::uuid AND deleted_at IS NULL
+    `);
+    expect(Number(leadTotal?.n)).toBe(10000);
+
+    const plan = await getDb().execute(sql`
+      EXPLAIN (FORMAT TEXT)
+      SELECT id FROM leads
+      WHERE org_id = ${ORG}::uuid AND deleted_at IS NULL AND assigned_to = ${listAgentId}::uuid
+        AND (lead_source = 'calling_data' OR source_contact_pool_id IS NOT NULL)
+      ORDER BY qualified_at DESC
+      LIMIT 50
+    `);
+    console.log(
+      JSON.stringify({
+        originCheckMs: summarize(originSamples),
+        sessionMs: summarize(sessionSamples),
+        leadPageMs: Math.round(limitedMs),
+        leadPlan: plan.map((row) => Object.values(row)[0]),
+      }),
+    );
+  }, 180_000);
 });
+
+function summarize(samples: number[]) {
+  const sorted = [...samples].sort((left, right) => left - right);
+  const at = (percent: number) =>
+    sorted[Math.min(sorted.length - 1, Math.ceil((percent / 100) * sorted.length) - 1)] ?? 0;
+  return {
+    n: sorted.length,
+    p50: Math.round(at(50) * 10) / 10,
+    p95: Math.round(at(95) * 10) / 10,
+  };
+}

@@ -98,6 +98,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const login = useCallback(
     async (token: string, sessionUser: SessionUser, refreshToken?: string) => {
+      queryClient.clear();
       await persistAuth(token, sessionUser, refreshToken);
       setUser(sessionUser);
       setStatus("authenticated");

@@ -130,6 +130,8 @@ const outcomeSchema = z.object({
     .optional(),
   followUpAt: z.string().optional().nullable(),
   follow_up_at: z.string().optional().nullable(),
+  projectId: z.string().uuid().optional().nullable(),
+  project_id: z.string().uuid().optional().nullable(),
 });
 
 contactPoolAgentRoutes.post("/log-outcome", validate("json", outcomeSchema), async (c) => {
@@ -145,6 +147,7 @@ contactPoolAgentRoutes.post("/log-outcome", validate("json", outcomeSchema), asy
     callbackTime: body.callbackTime ?? body.callback_time,
     followUpAt: body.followUpAt ?? body.follow_up_at,
     durationSeconds: body.durationSeconds,
+    projectId: body.projectId ?? body.project_id,
   });
   clearCachesAfterCallMutation(authUser.id);
   clearMorningBriefCache();
@@ -164,6 +167,7 @@ contactPoolAgentRoutes.post("/log-call", validate("json", outcomeSchema), async 
     callbackTime: body.callbackTime ?? body.callback_time,
     followUpAt: body.followUpAt ?? body.follow_up_at,
     durationSeconds: body.durationSeconds,
+    projectId: body.projectId ?? body.project_id,
   });
   clearCachesAfterCallMutation(authUser.id);
   clearMorningBriefCache();
@@ -206,6 +210,12 @@ contactPoolAgentRoutes.get("/leads/stats", async (c) => {
 
 contactPoolAgentRoutes.get("/leads", async (c) => {
   const authUser = c.get("authUser") as AuthUser;
+  const limitRaw = Number(c.req.query("limit"));
+  const offsetRaw = Number(c.req.query("offset"));
+  const limit =
+    Number.isFinite(limitRaw) && limitRaw > 0 ? Math.min(100, Math.floor(limitRaw)) : undefined;
+  const offset =
+    Number.isFinite(offsetRaw) && offsetRaw > 0 ? Math.min(100_000, Math.floor(offsetRaw)) : 0;
   return jsonOk(
     c,
     await listAgentLeads({
@@ -213,6 +223,8 @@ contactPoolAgentRoutes.get("/leads", async (c) => {
       stage: c.req.query("stage"),
       priority: c.req.query("priority"),
       search: c.req.query("search"),
+      limit,
+      offset,
     }),
   );
 });

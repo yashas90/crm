@@ -13,13 +13,16 @@ export const CALLING_QUEUE_QUERY = {
 };
 
 /**
- * `static` (not Infinity) is what this React Query version skips inside
- * invalidateQueries. A dialer return invalidates active queries; Infinity still refetches.
+ * Operational calling rows must refetch after a confirmed save.
+ * `staleTime: "static"` makes this React Query version skip invalidateQueries,
+ * so a saved outcome could stay on screen until a manual refresh.
+ * The dialer still cannot reorder the list: resolveDisplayedCallingRows freezes
+ * it only while the phone app is in front.
  */
 export const CALLING_LIST_QUERY = {
   ...CALLING_QUEUE_QUERY,
-  refetchOnMount: false as const,
-  staleTime: "static" as const,
+  refetchOnMount: true as const,
+  staleTime: 15_000,
 };
 
 type RowIdentity = { recordId: string };
@@ -57,7 +60,7 @@ export function mergeCallingRows<T extends RowIdentity>(
   return merged;
 }
 
-/** While the dialer or outcome sheet is open, keep the exact array the list already has. */
+/** While the dialer is in front, keep the exact array the list already has. */
 export function resolveDisplayedCallingRows<T extends RowIdentity>(
   previous: readonly T[],
   incoming: readonly T[],

@@ -12,6 +12,7 @@ export type PendingDataCentreOutcome = {
   callbackTime: string | null;
   followUpAt: string | null;
   durationSeconds?: number;
+  projectId?: string | null;
 };
 
 export type SyncedDataCentreOutcome = PendingDataCentreOutcome & {
@@ -82,6 +83,7 @@ export async function flushPendingDataCentreOutcomes(): Promise<number> {
           callback_time: item.callbackTime,
           follow_up_at: item.followUpAt,
           durationSeconds: item.durationSeconds,
+          project_id: item.projectId ?? null,
         },
       );
       synced += 1;

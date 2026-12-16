@@ -296,8 +296,17 @@ export async function apiFetch<T>(
   }
 }
 
+const inflightGets = new Map<string, Promise<unknown>>();
+
 export function apiGet<T>(path: string, options?: ApiRequestOptions) {
-  return apiFetch<T>(path, { method: "GET", ...options });
+  if (options) return apiFetch<T>(path, { method: "GET", ...options });
+  const existing = inflightGets.get(path);
+  if (existing) return existing as Promise<T>;
+  const pending = apiFetch<T>(path, { method: "GET" }).finally(() => {
+    if (inflightGets.get(path) === pending) inflightGets.delete(path);
+  });
+  inflightGets.set(path, pending);
+  return pending;
 }
 
 export function apiPost<T>(path: string, body: unknown, options?: ApiRequestOptions) {

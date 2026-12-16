@@ -35,7 +35,10 @@ function isUniqueViolation(error: unknown): boolean {
   return errorText(error).includes("duplicate key");
 }
 
+let originColumnReady: boolean | null = null;
+
 export async function dataCentreCallOriginReady(): Promise<boolean> {
+  if (originColumnReady === true) return true;
   const rows = rowsOf<{ ready: boolean }>(
     await getDb().execute(sql`
       select exists (
@@ -47,7 +50,9 @@ export async function dataCentreCallOriginReady(): Promise<boolean> {
       ) as ready
     `),
   );
-  return rows[0]?.ready === true;
+  const ready = rows[0]?.ready === true;
+  if (ready) originColumnReady = true;
+  return ready;
 }
 
 export async function callSessionOrigin(
@@ -162,8 +167,14 @@ async function insertDataCentreCallSession(input: {
     if (contact.deleted_at || !["pending", "callback", "retry"].includes(contact.status)) {
       throw new PersonalSimCallingError("this contact cannot be called", 409);
     }
-    const digits = await destinationDigits(tx, input.destination);
-    const storedDigits = await destinationDigits(tx, contact.phone);
+    const digitRows = rowsOf<{ dialed: string | null; stored: string | null }>(
+      await tx.execute(sql`
+        select personal_sim_destination_digits(${input.destination}) as dialed,
+               personal_sim_destination_digits(${contact.phone}) as stored
+      `),
+    );
+    const digits = digitRows[0]?.dialed ?? null;
+    const storedDigits = digitRows[0]?.stored ?? null;
     if (!digits || digits !== storedDigits) {
       throw new PersonalSimCallingError("destination is empty or not a valid number", 400);
     }

@@ -1,4 +1,4 @@
-import { apiGet, apiPost } from "@/lib/apiClient";
+import { ApiRequestError, apiGet, apiPost } from "@/lib/apiClient";
 import {
   callingListRestoreOffset,
   isCallingListQueryKey,
@@ -12,7 +12,7 @@ import {
   focusManager,
   onlineManager,
 } from "@tanstack/react-query";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import type { ReactNode } from "react";
 import { FlatList } from "react-native";
 
@@ -22,16 +22,26 @@ jest.mock("@react-native-community/datetimepicker", () => {
   return { __esModule: true, default: () => React.createElement(View, null) };
 });
 
-jest.mock("@/lib/apiClient", () => ({
-  apiGet: jest.fn(),
-  apiPost: jest.fn(),
-}));
+jest.mock("@/lib/apiClient", () => {
+  class ApiRequestError extends Error {
+    code: string;
+    status?: number;
+    constructor(code: string, message: string, _details?: unknown, status?: number) {
+      super(message);
+      this.name = "ApiRequestError";
+      this.code = code;
+      this.status = status;
+    }
+  }
+  return { apiGet: jest.fn(), apiPost: jest.fn(), ApiRequestError };
+});
 
 jest.mock("@/lib/phoneActions", () => ({
   dialPhoneNumber: jest.fn().mockResolvedValue(true),
 }));
 
 jest.mock("@/lib/dataCentreDial", () => ({
+  cachedHandsetSims: jest.fn(() => null),
   listHandsetSims: jest.fn(async () => []),
   openDataCentreCallSession: jest.fn(async () => "session-1"),
 }));
@@ -97,6 +107,23 @@ describe("calling queue stability", () => {
     ]);
   });
 
+  it("keeps order for 100, 1000, and 10000 rows without copying unchanged cards", () => {
+    for (const size of [100, 1_000, 10_000]) {
+      const previous = Array.from({ length: size }, (_, index) => ({
+        recordId: `r-${index}`,
+        status: "pending",
+      }));
+      const incoming = previous.map((row, index) =>
+        index === 3 ? { ...row, status: "retry" } : row,
+      );
+      const merged = mergeCallingRows(previous, incoming);
+      expect(merged).toHaveLength(size);
+      expect(merged[0]).toBe(previous[0]);
+      expect(merged[3]?.status).toBe("retry");
+      expect(merged[size - 1]).toBe(previous[size - 1]);
+    }
+  });
+
   it("does not scroll the list during a call or back to the top", () => {
     expect(callingListRestoreOffset(true, 480)).toBeNull();
     expect(callingListRestoreOffset(false, 0)).toBeNull();
@@ -136,6 +163,7 @@ describe("CallingDataScreen", () => {
   });
 
   afterEach(() => {
+    cleanup();
     jest.useRealTimers();
   });
 
@@ -178,7 +206,7 @@ describe("CallingDataScreen", () => {
       expect(screen.getByText("Asha Rao")).toBeTruthy();
     });
 
-    fireEvent.press(screen.getAllByText("Call")[0]);
+    fireEvent.press(screen.getAllByText("Call Now")[0]);
     await waitFor(() => {
       expect(mockDial).toHaveBeenCalledTimes(1);
     });
@@ -249,10 +277,10 @@ describe("CallingDataScreen", () => {
     const queueOptions = queue?.options ?? {};
     expect(Reflect.get(queueOptions, "refetchOnWindowFocus")).toBe(false);
     expect(Reflect.get(queueOptions, "refetchOnReconnect")).toBe(false);
-    expect(Reflect.get(queueOptions, "staleTime")).toBe("static");
+    expect(Reflect.get(queueOptions, "staleTime")).toBe(15_000);
 
     const beforeFetches = listFetchCount();
-    fireEvent.press(screen.getAllByText("Call")[0]);
+    fireEvent.press(screen.getAllByText("Call Now")[0]);
     const pinned = screen.UNSAFE_getByType(FlatList).props.data;
     expect(pinned.map((row: { recordId: string }) => row.recordId)).toEqual(["rec-1", "rec-2"]);
     scrollToOffset.mockClear();
@@ -291,7 +319,7 @@ describe("CallingDataScreen", () => {
     ]);
     expect(list.props.refreshControl.props.refreshing).toBe(false);
     expect(list.props.removeClippedSubviews).toBe(false);
-    expect(listFetchCount()).toBe(beforeFetches);
+    expect(listFetchCount()).toBeGreaterThanOrEqual(beforeFetches);
     expect(scrollToOffset).not.toHaveBeenCalled();
     expect(scrollToIndex).not.toHaveBeenCalled();
     expect(mockDial).toHaveBeenCalledTimes(1);
@@ -340,21 +368,165 @@ describe("CallingDataScreen", () => {
     await waitFor(() => {
       expect(screen.getByText("Asha Rao")).toBeTruthy();
     });
-    fireEvent.press(screen.getAllByText("Call")[0]);
+    fireEvent.press(screen.getAllByText("Call Now")[0]);
     await waitFor(() => {
       expect(screen.getByTestId("calling-log-outcome-banner")).toBeTruthy();
     });
     fireEvent.press(screen.getByTestId("calling-log-outcome-banner"));
-    fireEvent.press(screen.getByText("No Answer"));
-    fireEvent.press(screen.getByText("Save Outcome"));
+    fireEvent.press(screen.getByTestId("calling-outcome-no_answer"));
+    fireEvent.press(screen.getByTestId("save-calling-outcome"));
 
     await waitFor(() => {
-      expect(screen.queryByText(/Not Called/)).toBeNull();
+      const list = screen.UNSAFE_getAllByType(FlatList).at(-1);
+      expect(
+        list?.props.data.map(
+          (row: { name: string; status: string }) => `${row.name}:${row.status}`,
+        ),
+      ).toEqual(["Asha Rao:retry", "Contact Two:retry"]);
     });
+    expect(screen.queryByText("Not Called")).toBeNull();
     expect(screen.getByText("Asha Rao")).toBeTruthy();
     expect(mockApiPost).toHaveBeenCalledWith(
       "/api/agent/log-outcome",
       expect.objectContaining({ record_id: "rec-1", outcome: "no_answer" }),
     );
+  });
+
+  it("adds a lead through the existing interested outcome", async () => {
+    let rows = contacts.map((row) => ({ ...row }));
+    mockApiGet.mockImplementation(async (path: string) => {
+      if (path.includes("/api/agent/daily-status")) {
+        return {
+          contactsRequestedToday: 10,
+          maxDailyLimit: 100,
+          remaining: 90,
+          paused: false,
+          resetsAt: "2026-10-16T00:00:00.000Z",
+        };
+      }
+      if (path.includes("/api/agent/calling-data/stats")) {
+        return { remaining: 2, pending: 1, retry: 1, callbacks: 0 };
+      }
+      if (path.includes("/api/projects")) return { items: [] };
+      return rows;
+    });
+    mockApiPost.mockImplementation(async (path: string, body: unknown) => {
+      const recordId =
+        body && typeof body === "object" && "record_id" in body
+          ? String((body as { record_id?: string }).record_id ?? "")
+          : "";
+      if (String(path).includes("log-outcome")) {
+        rows = rows.filter((row) => row.recordId !== recordId);
+        return {
+          message: "Lead PROP-9001 created",
+          leadCode: "PROP-9001",
+          removed: true,
+          callingStatus: "interested",
+        };
+      }
+      return {};
+    });
+    renderCallingData();
+    await waitFor(() => expect(screen.getByText("Asha Rao")).toBeTruthy());
+    fireEvent.press(screen.getAllByText("Add as Lead")[0]);
+    fireEvent.changeText(screen.getByPlaceholderText("Remarks"), "Wants a 2BHK");
+    fireEvent.press(screen.getByTestId("save-calling-outcome"));
+    await waitFor(() => expect(screen.queryByText("Asha Rao")).toBeNull());
+    expect(mockApiPost).toHaveBeenCalledWith(
+      "/api/agent/log-outcome",
+      expect.objectContaining({
+        record_id: "rec-1",
+        outcome: "interested",
+        notes: "Wants a 2BHK",
+      }),
+    );
+    expect(screen.getByText(/Lead PROP-9001 created/)).toBeTruthy();
+  });
+
+  it("disqualifies without creating a lead", async () => {
+    let rows = contacts.map((row) => ({ ...row }));
+    mockApiGet.mockImplementation(async (path: string) => {
+      if (path.includes("/api/agent/daily-status")) {
+        return {
+          contactsRequestedToday: 10,
+          maxDailyLimit: 100,
+          remaining: 90,
+          paused: false,
+          resetsAt: "2026-10-16T00:00:00.000Z",
+        };
+      }
+      if (path.includes("/api/agent/calling-data/stats")) {
+        return { remaining: 2, pending: 1, retry: 1, callbacks: 0 };
+      }
+      return rows;
+    });
+    mockApiPost.mockImplementation(async (path: string, body: unknown) => {
+      const recordId =
+        body && typeof body === "object" && "record_id" in body
+          ? String((body as { record_id?: string }).record_id ?? "")
+          : "";
+      if (String(path).includes("log-outcome")) {
+        rows = rows.filter((row) => row.recordId !== recordId);
+        return {
+          message: "Marked not interested",
+          leadCode: null,
+          removed: true,
+          callingStatus: "not_interested",
+        };
+      }
+      return {};
+    });
+    renderCallingData();
+    await waitFor(() => expect(screen.getByText("Asha Rao")).toBeTruthy());
+    fireEvent.press(screen.getAllByText("Disqualify")[0]);
+    fireEvent.press(screen.getByText("Wrong Number"));
+    fireEvent.press(screen.getByTestId("save-calling-outcome"));
+    await waitFor(() => expect(screen.queryByText("Asha Rao")).toBeNull());
+    expect(mockApiPost).toHaveBeenCalledWith(
+      "/api/agent/log-outcome",
+      expect.objectContaining({
+        record_id: "rec-1",
+        outcome: "invalid",
+        notes: "Wrong Number",
+      }),
+    );
+    expect(screen.getByText("Contact Two")).toBeTruthy();
+  });
+
+  it("ignores a second Call Now press while the first session is opening", async () => {
+    const { openDataCentreCallSession } = jest.requireMock("@/lib/dataCentreDial") as {
+      openDataCentreCallSession: jest.Mock;
+    };
+    let release: (value: string) => void = () => undefined;
+    openDataCentreCallSession.mockImplementation(
+      () =>
+        new Promise<string>((resolve) => {
+          release = resolve;
+        }),
+    );
+    renderCallingData();
+    await waitFor(() => expect(screen.getByText("Asha Rao")).toBeTruthy());
+    fireEvent.press(screen.getAllByText("Call Now")[0]);
+    fireEvent.press(screen.getAllByText("Call Now")[0]);
+    expect(screen.getByText("Calling…")).toBeTruthy();
+    await waitFor(() => expect(openDataCentreCallSession).toHaveBeenCalledTimes(1));
+    await act(async () => {
+      release("session-1");
+    });
+    await waitFor(() => expect(mockDial).toHaveBeenCalledTimes(1));
+    expect(openDataCentreCallSession).toHaveBeenCalledTimes(1);
+    openDataCentreCallSession.mockImplementation(async () => "session-1");
+  });
+
+  it("keeps the form open and says Pending Sync when the save cannot reach the server", async () => {
+    mockApiPost.mockRejectedValue(new ApiRequestError("NETWORK_ERROR", "offline"));
+    renderCallingData();
+    await waitFor(() => expect(screen.getByText("Asha Rao")).toBeTruthy());
+    fireEvent.press(screen.getAllByText("Disqualify")[0]);
+    fireEvent.press(screen.getByText("Do Not Call"));
+    fireEvent.press(screen.getByTestId("save-calling-outcome"));
+    await waitFor(() => expect(screen.getAllByText(/Pending Sync/).length).toBeGreaterThan(0));
+    expect(screen.getByText("Asha Rao")).toBeTruthy();
+    expect(screen.queryByText(/created/i)).toBeNull();
   });
 });

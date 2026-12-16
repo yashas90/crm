@@ -57,7 +57,9 @@ export async function listCallingData(input: {
   const { start, end } = getIstDayBounds(0);
   const rows = sqlRows(
     await db.execute(sql`
-      SELECT ac.*
+      SELECT ac.record_id, ac.contact_pool_id, ac.agent_id, ac.name, ac.phone, ac.city,
+             ac.budget, ac.property_type, ac.bedrooms, ac.status, ac.call_attempts,
+             ac.last_called_at, ac.callback_scheduled_at, ac.call_notes, ac.assigned_at
       FROM agent_calling_data ac
       WHERE ${sql.join(clauses, sql` AND `)}
       ORDER BY
@@ -142,8 +144,10 @@ export async function callingStats(agentId: string) {
         ), 0)::int AS converted_leads
     `),
   );
-  const daily = await getDailyStatus(agentId);
-  const available = await countEligibleCallingData();
+  const [daily, available] = await Promise.all([
+    getDailyStatus(agentId),
+    countEligibleCallingData(),
+  ]);
   return {
     assignedToday: Number(row?.assigned_today ?? 0),
     calledToday: Number(row?.called_today ?? 0),
@@ -174,6 +178,7 @@ export async function logOutcome(input: {
   callbackTime?: string | null;
   followUpAt?: string | null;
   durationSeconds?: number;
+  projectId?: string | null;
 }) {
   const db = getDb();
   const notes = sanitizeText(input.notes, 2000) || null;
@@ -207,6 +212,7 @@ async function applyOutcome(
     recordId: string;
     outcome: CallOutcome;
     durationSeconds?: number;
+    projectId?: string | null;
   },
   notes: string | null,
   callbackAt: Date | null,
@@ -340,6 +346,7 @@ async function applyOutcome(
       followUpAt,
       notes,
       codeOffset,
+      input.projectId ?? null,
     );
     leadId = created.id;
     leadCode = created.leadCode;
@@ -594,7 +601,19 @@ async function insertQualifiedLead(
   followUpAt: Date | null,
   notes: string | null,
   codeOffset: number,
+  projectId: string | null,
 ) {
+  if (projectId) {
+    const project = sqlRows(
+      await tx.execute(sql`
+        SELECT id FROM projects
+        WHERE id = ${projectId}::uuid
+          AND org_id = ${SINGLE_TENANT_ORG_ID}::uuid
+          AND deleted_at IS NULL
+      `),
+    );
+    if (!project[0]) throw badRequest("Choose a project that is still available");
+  }
   const codeRows = sqlRows(
     await tx.execute(sql`
       SELECT COALESCE(MAX(
@@ -646,6 +665,7 @@ async function insertQualifiedLead(
       qualifiedAt: now,
       sourceContactPoolId: String(row.contact_pool_id),
       sourceAgentId: agentId,
+      projectId,
       assignedTo: episode.assignedTo,
       assignmentEpisodeId: episode.assignmentEpisodeId,
       lastActivityAt: now,
@@ -709,6 +729,8 @@ export async function listAgentLeads(input: {
   priority?: string;
   search?: string;
   anyAgent?: boolean;
+  limit?: number;
+  offset?: number;
 }) {
   const db = getDb();
   const filters = [
@@ -730,12 +752,14 @@ export async function listAgentLeads(input: {
     );
     if (search) filters.push(search);
   }
-  const rows = await db
+  const base = db
     .select({ lead: leads, agentName: users.name })
     .from(leads)
     .leftJoin(users, eq(leads.assignedTo, users.id))
     .where(and(...filters))
     .orderBy(desc(leads.qualifiedAt));
+  const rows =
+    input.limit != null ? await base.limit(input.limit).offset(input.offset ?? 0) : await base;
   return rows.map((row) => ({ ...mapLead(row.lead), agentName: row.agentName }));
 }
 
