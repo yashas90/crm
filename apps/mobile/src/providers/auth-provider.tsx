@@ -9,12 +9,14 @@ import {
   setAuth as persistAuth,
 } from "@/lib/auth";
 import { requestCallLogPermission } from "@/lib/callLogNative";
+import { clearDataCentreRecovery, preloadDataCentreRecovery } from "@/lib/dataCentreRecovery";
 import { deferUntilIdle } from "@/lib/deferUntilIdle";
 import { isTokenExpired } from "@/lib/jwt";
 import { startLocationTracking, stopLocationTracking } from "@/lib/locationTracking";
 import { registerPushToken } from "@/lib/pushNotifications";
 import { queryClient } from "@/lib/queryClient";
 import { refreshLocalFollowUpReminders } from "@/lib/refreshLocalFollowUpReminders";
+import { traceStability } from "@/lib/stabilityTrace";
 import {
   type ReactNode,
   createContext,
@@ -49,7 +51,7 @@ function runForegroundResumeEffects() {
   const token = getToken();
   if (token && isTokenExpired(token)) {
     void refreshAccessToken().catch(() => {
-      // Offline — keep session until refresh succeeds or server rejects it.
+      traceStability("auth-refresh-failed");
     });
   }
 }
@@ -62,9 +64,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     void loadAuth()
-      .then(() => {
+      .then(async () => {
+        try {
+          await preloadDataCentreRecovery();
+        } catch {
+          // A damaged local snapshot must not sign the employee out.
+        }
         setUser(getUser());
-        setStatus(isAuthenticated() ? "authenticated" : "unauthenticated");
+        const signedIn = isAuthenticated();
+        traceStability(signedIn ? "auth-signed-in" : "auth-signed-out");
+        setStatus(signedIn ? "authenticated" : "unauthenticated");
       })
       .catch(() => setStatus("unauthenticated"))
       .finally(() => setBootstrapped(true));
@@ -99,8 +108,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const login = useCallback(
     async (token: string, sessionUser: SessionUser, refreshToken?: string) => {
       queryClient.clear();
+      await clearDataCentreRecovery();
       await persistAuth(token, sessionUser, refreshToken);
       setUser(sessionUser);
+      traceStability("auth-signed-in");
       setStatus("authenticated");
       // Invalidate after paint so login UI can transition first.
       deferUntilIdle(() => {
@@ -119,7 +130,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // Token revocation best-effort — proceed with local logout regardless
     }
     await stopLocationTracking();
+    await clearDataCentreRecovery();
     await clearAuth();
+    traceStability("auth-signed-out");
     setUser(null);
     setStatus("unauthenticated");
     queryClient.clear();

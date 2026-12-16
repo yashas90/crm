@@ -8,6 +8,7 @@ import { useLeadScopeCounts } from "@/hooks/use-leads";
 import { useIsAdmin, useIsAgent } from "@/hooks/use-role";
 import { useMyTasks } from "@/hooks/use-tasks";
 import { getApiUrl } from "@/lib/apiClient";
+import { buildDiagnosticReport, loadStabilityTrace } from "@/lib/stabilityTrace";
 import { ScreenSuspense, lazyNamed } from "@/navigation/lazyScreen";
 import { useTheme } from "@/providers/theme-provider";
 import { colors, radii, shadows, spacing, typography } from "@/theme";
@@ -19,9 +20,11 @@ import { useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Linking,
+  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
+  Share,
   StyleSheet,
   Text,
   View,
@@ -250,6 +253,26 @@ export function ProfileScreen({
             icon="information-circle-outline"
             label="Version"
             value={Constants.expoConfig?.version ?? "1.0.0"}
+          />
+          <Button
+            label="Share diagnostic report"
+            variant="secondary"
+            onPress={() => {
+              void (async () => {
+                await loadStabilityTrace();
+                const model =
+                  Platform.OS === "android"
+                    ? String((Platform.constants as { Model?: string }).Model ?? "unknown")
+                    : Platform.OS;
+                const report = buildDiagnosticReport({
+                  appVersion: Constants.expoConfig?.version ?? "0.0.0",
+                  osVersion: String(Platform.Version),
+                  model,
+                });
+                await Share.share({ message: report });
+              })();
+            }}
+            style={styles.linkBtn}
           />
           {Constants.expoConfig?.extra?.privacyPolicyUrl ? (
             <Button

@@ -4,7 +4,9 @@ import { useIsAgent, useIsManager } from "@/hooks/use-role";
 import { useTodaySiteVisits } from "@/hooks/use-site-visits";
 import { useOpenTaskCount } from "@/hooks/use-tasks";
 import { apiGet } from "@/lib/apiClient";
+import { getCurrentUserId } from "@/lib/auth";
 import { CALLING_QUEUE_QUERY } from "@/lib/callingQueueList";
+import { peekDataCentreRecovery, rememberDataCentreScreen } from "@/lib/dataCentreRecovery";
 import { LeadsStack } from "@/navigation/LeadsStack";
 import { PrimaryTabBar } from "@/navigation/PrimaryTabBar";
 import { ScreenSuspense, lazyNamed } from "@/navigation/lazyScreen";
@@ -97,11 +99,20 @@ export function MainTabs({ onLogout }: MainTabsProps) {
   });
   const callingBadge = callingBadgeQuery.data?.badge || undefined;
   const hotBadge = leadsBadgeQuery.data?.hot || undefined;
+  const restoreCalling =
+    isAgent && peekDataCentreRecovery(getCurrentUserId())?.screen === "CallingTab";
 
   return (
     <ScreenSuspense>
       <Tab.Navigator
-        initialRouteName="HomeTab"
+        initialRouteName={restoreCalling ? "CallingTab" : "HomeTab"}
+        screenListeners={{
+          state: (event) => {
+            const state = event.data.state;
+            const name = state?.routes[state.index]?.name;
+            void rememberDataCentreScreen(getCurrentUserId(), name === "CallingTab");
+          },
+        }}
         // React Navigation calls `tabBar` inside SafeAreaInsetsContext.Consumer.
         // Passing the component function directly runs its hooks outside a component.
         tabBar={(props) => <PrimaryTabBar {...props} />}

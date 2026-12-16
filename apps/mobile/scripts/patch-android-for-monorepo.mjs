@@ -2,8 +2,11 @@
  * Patches apps/mobile/android after `expo prebuild` for pnpm monorepo + local Gradle builds.
  */
 import fs from "node:fs";
+import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+
+const require = createRequire(import.meta.url);
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const buildGradle = path.join(root, "android", "app", "build.gradle");
@@ -214,4 +217,5 @@ tasks.matching { it.name.startsWith("createBundle") }.configureEach { task ->
 `;
 }
 fs.writeFileSync(buildGradle, appGradle);
+require("../plugins/installStabilityNative.js").installStabilityNative(path.join(root, "android"));
 console.log("Patched android project for monorepo local builds.");

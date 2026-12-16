@@ -1,19 +1,126 @@
-type StabilityEvent = {
+import AsyncStorage from "@react-native-async-storage/async-storage";
+
+const STORAGE_KEY = "propninja_stability_trace";
+const MAX_EVENTS = 80;
+
+const ALLOWED_FIELDS = new Set([
+  "outcome",
+  "sessionId",
+  "recordId",
+  "pid",
+  "state",
+  "screen",
+  "auth",
+  "gate",
+  "exitReason",
+  "importance",
+  "errorName",
+  "fatal",
+  "pssKb",
+  "sdk",
+]);
+
+export type StabilityEvent = {
   at: number;
   event: string;
   correlationId: string;
+  fields?: Record<string, string>;
+  dedupeKey?: string;
 };
 
-const MAX_EVENTS = 40;
 const events: StabilityEvent[] = [];
 let sequence = 0;
+let hydrated = false;
+let hydratePromise: Promise<void> | null = null;
+let persistTail: Promise<void> = Promise.resolve();
+
+/** Drops phones, emails, and tokens. UUIDs and short codes stay. */
+export function sanitizeDiagnosticValue(value: string): string | null {
+  const trimmed = value.trim().slice(0, 80);
+  if (!trimmed) return null;
+  if (trimmed.includes("@")) return null;
+  if (/bearer\s|eyJ[A-Za-z0-9_-]{8,}/i.test(trimmed)) return null;
+  if (/\d{10,}/.test(trimmed)) return null;
+  return trimmed;
+}
+
+function parseStored(raw: string | null): { sequence: number; events: StabilityEvent[] } {
+  if (!raw) return { sequence: 0, events: [] };
+  try {
+    const parsed = JSON.parse(raw) as { sequence?: number; events?: StabilityEvent[] };
+    const stored = Array.isArray(parsed.events) ? parsed.events : [];
+    return {
+      sequence: Number(parsed.sequence) || 0,
+      events: stored.filter((item) => item && typeof item.event === "string" && item.correlationId),
+    };
+  } catch {
+    return { sequence: 0, events: [] };
+  }
+}
+
+/** Loads the ring that survived the last process. Safe to call more than once. */
+export function loadStabilityTrace(): Promise<void> {
+  if (hydrated) return Promise.resolve();
+  if (!hydratePromise) {
+    hydratePromise = (async () => {
+      try {
+        const stored = parseStored(await AsyncStorage.getItem(STORAGE_KEY));
+        const seen = new Set(events.map((item) => item.dedupeKey ?? item.correlationId));
+        const prior = stored.events.filter(
+          (item) => !seen.has(item.dedupeKey ?? item.correlationId),
+        );
+        const merged = [...prior, ...events].slice(-MAX_EVENTS);
+        events.splice(0, events.length, ...merged);
+        sequence = Math.max(sequence, stored.sequence);
+      } catch {
+        // Keep the in-memory events from this process.
+      } finally {
+        hydrated = true;
+      }
+    })();
+  }
+  return hydratePromise;
+}
+
+export function persistStabilityTrace(): Promise<void> {
+  const run = persistTail.then(async () => {
+    await loadStabilityTrace();
+    await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify({ sequence, events: events.slice() }));
+  });
+  persistTail = run.catch(() => undefined);
+  return run;
+}
 
 /** Bounded diagnostics. Never pass phone numbers, names, tokens, or other customer data. */
-export function traceStability(event: string): string {
+export function traceStability(
+  event: string,
+  fields?: Record<string, string | number | boolean | null>,
+  dedupeKey?: string,
+): string {
+  const safeEvent = sanitizeDiagnosticValue(event) ?? "redacted";
+  if (dedupeKey) {
+    const existing = events.find((item) => item.dedupeKey === dedupeKey);
+    if (existing) return existing.correlationId;
+  }
   sequence += 1;
   const correlationId = `dc-${sequence.toString(36)}`;
-  events.push({ at: Date.now(), event, correlationId });
-  if (events.length > MAX_EVENTS) events.shift();
+  const safeFields: Record<string, string> = {};
+  if (fields) {
+    for (const [key, raw] of Object.entries(fields)) {
+      if (!ALLOWED_FIELDS.has(key) || raw == null) continue;
+      const safe = sanitizeDiagnosticValue(String(raw));
+      if (safe) safeFields[key] = safe;
+    }
+  }
+  events.push({
+    at: Date.now(),
+    event: safeEvent,
+    correlationId,
+    ...(Object.keys(safeFields).length > 0 ? { fields: safeFields } : {}),
+    ...(dedupeKey ? { dedupeKey } : {}),
+  });
+  if (events.length > MAX_EVENTS) events.splice(0, events.length - MAX_EVENTS);
+  void persistStabilityTrace();
   return correlationId;
 }
 
@@ -21,7 +128,64 @@ export function stabilityTraceSnapshot(): readonly StabilityEvent[] {
   return events.slice();
 }
 
-export function resetStabilityTraceForTests() {
-  events.length = 0;
+export function buildDiagnosticReport(device: {
+  appVersion: string;
+  osVersion: string;
+  model: string;
+}): string {
+  const header = [
+    "PropNinja diagnostics",
+    `app ${sanitizeDiagnosticValue(device.appVersion) ?? "unknown"}`,
+    `android ${sanitizeDiagnosticValue(device.osVersion) ?? "unknown"}`,
+    `model ${sanitizeDiagnosticValue(device.model) ?? "unknown"}`,
+  ];
+  const lines = events.map((item) => {
+    const when = new Date(item.at).toISOString();
+    const extra = item.fields
+      ? Object.entries(item.fields)
+          .map(([key, value]) => `${key}=${value}`)
+          .join(" ")
+      : "";
+    return `${when} ${item.event} ${item.correlationId}${extra ? ` ${extra}` : ""}`;
+  });
+  return [...header, ...lines].join("\n").slice(0, 12_000);
+}
+
+type ErrorUtilsShape = {
+  getGlobalHandler: () => (error: unknown, isFatal?: boolean) => void;
+  setGlobalHandler: (handler: (error: unknown, isFatal?: boolean) => void) => void;
+};
+
+let errorHandlerInstalled = false;
+
+export function traceUnhandledError(errorName: string | undefined, fatal: boolean): void {
+  traceStability("js-error-unhandled", {
+    errorName: errorName || "Error",
+    fatal: fatal ? "1" : "0",
+  });
+}
+
+/** One global handler. The error message is not stored; it can contain customer data. */
+export function installUnhandledErrorTrace(): void {
+  if (errorHandlerInstalled) return;
+  const utils = (globalThis as { ErrorUtils?: ErrorUtilsShape }).ErrorUtils;
+  if (!utils) return;
+  errorHandlerInstalled = true;
+  const previous = utils.getGlobalHandler();
+  utils.setGlobalHandler((error, isFatal) => {
+    const name =
+      error && typeof error === "object" && "name" in error ? String(error.name) : "Error";
+    traceUnhandledError(name, Boolean(isFatal));
+    previous(error, isFatal);
+  });
+}
+
+export async function resetStabilityTraceForTests(): Promise<void> {
+  await persistTail;
+  events.splice(0, events.length);
   sequence = 0;
+  hydrated = false;
+  hydratePromise = null;
+  errorHandlerInstalled = false;
+  await AsyncStorage.removeItem(STORAGE_KEY);
 }

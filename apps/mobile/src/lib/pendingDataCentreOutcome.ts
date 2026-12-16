@@ -1,5 +1,7 @@
-import { ApiRequestError, apiPost } from "@/lib/apiClient";
+import { ApiRequestError, apiGet, apiPost } from "@/lib/apiClient";
+import { shouldSubmitRestoredOutcome } from "@/lib/dataCentreRecovery";
 import { queryClient } from "@/lib/queryClient";
+import { traceStability } from "@/lib/stabilityTrace";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
 const KEY = "propninja_pending_data_centre_outcomes";
@@ -13,6 +15,7 @@ export type PendingDataCentreOutcome = {
   followUpAt: string | null;
   durationSeconds?: number;
   projectId?: string | null;
+  attemptsBefore?: number | null;
 };
 
 export type SyncedDataCentreOutcome = PendingDataCentreOutcome & {
@@ -65,14 +68,46 @@ function isNetworkError(error: unknown) {
   return error instanceof ApiRequestError && error.code === "NETWORK_ERROR";
 }
 
+type ServerCallingRow = { recordId: string; status: string; callAttempts?: number };
+
+/** Drops a queued save when the server already has that outcome or the contact is no longer authorized. */
+export async function reconcilePendingDataCentreOutcomes(
+  rows: readonly ServerCallingRow[],
+): Promise<number> {
+  const queue = await readQueue();
+  if (queue.length === 0) return 0;
+  const kept = queue.filter((item) =>
+    shouldSubmitRestoredOutcome(
+      rows.find((row) => row.recordId === item.recordId),
+      item.outcome,
+      item.attemptsBefore ?? null,
+    ),
+  );
+  const dropped = queue.length - kept.length;
+  if (dropped > 0) {
+    traceStability("outcome-reconciled");
+    await writeQueue(kept);
+  }
+  return dropped;
+}
+
 /** Send each saved outcome once. A network failure keeps that outcome and everything after it. */
 export async function flushPendingDataCentreOutcomes(): Promise<number> {
   const queue = await readQueue();
   if (queue.length === 0) return 0;
+  let rows: ServerCallingRow[] | null = null;
+  try {
+    rows = (await apiGet<ServerCallingRow[]>("/api/agent/calling-data")) ?? [];
+  } catch {
+    return 0;
+  }
+  await reconcilePendingDataCentreOutcomes(rows);
+  const pending = await readQueue();
+  if (pending.length === 0) return 0;
   const remaining: PendingDataCentreOutcome[] = [];
   let synced = 0;
-  for (let index = 0; index < queue.length; index += 1) {
-    const item = queue[index];
+  for (let index = 0; index < pending.length; index += 1) {
+    const item = pending[index];
     try {
       const result = await apiPost<Omit<SyncedDataCentreOutcome, keyof PendingDataCentreOutcome>>(
         "/api/agent/log-outcome",
@@ -91,7 +126,7 @@ export async function flushPendingDataCentreOutcomes(): Promise<number> {
       for (const listener of listeners) listener(payload);
     } catch (error) {
       if (isNetworkError(error)) {
-        remaining.push(...queue.slice(index));
+        remaining.push(...pending.slice(index));
         break;
       }
     }

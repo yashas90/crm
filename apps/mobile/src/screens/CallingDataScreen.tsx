@@ -1,5 +1,6 @@
 import { isCancelledQueryError } from "@/hooks/useStaleQueryBanner";
 import { ApiRequestError, apiGet, apiPost } from "@/lib/apiClient";
+import { getCurrentUserId } from "@/lib/auth";
 import { waitForOutgoingCall } from "@/lib/callLogNative";
 import {
   CALLING_LIST_QUERY,
@@ -17,10 +18,16 @@ import {
   openDataCentreCallSession,
 } from "@/lib/dataCentreDial";
 import { retainDataCentreScreen } from "@/lib/dataCentreForegroundGuard";
+import {
+  persistDataCentreSnapshot,
+  planDataCentreRecovery,
+  recoveryScrollOffset,
+} from "@/lib/dataCentreRecovery";
 import { FLAT_LIST_PERF } from "@/lib/flatList";
 import {
   onDataCentreOutcomeSynced,
   queuePendingDataCentreOutcome,
+  reconcilePendingDataCentreOutcomes,
 } from "@/lib/pendingDataCentreOutcome";
 import { queuePendingPersonalSimEvidence } from "@/lib/pendingPersonalSimEvidence";
 import { dialPhoneNumber } from "@/lib/phoneActions";
@@ -185,6 +192,8 @@ export function CallingDataScreen(_props: object = {}) {
 
   const listRef = useRef<FlatList<CallingRow>>(null);
   const scrollOffsetRef = useRef(0);
+  const initialScrollY = useRef(recoveryScrollOffset(getCurrentUserId()));
+  const recoveryAppliedRef = useRef(false);
   const displayedRef = useRef<readonly CallingRow[]>(EMPTY_CALLING_ROWS);
   const searchRef = useRef(search);
   const activeRef = useRef(active);
@@ -314,7 +323,9 @@ export function CallingDataScreen(_props: object = {}) {
     mutationFn: async () => {
       const row = activeRef.current;
       const chosen = outcomeRef.current;
-      traceStability("outcome-submit");
+      if (row && chosen) {
+        traceStability("outcome-submit", { outcome: chosen, recordId: row.recordId });
+      }
       const noteDraft = notesRef.current;
       const mode = qualifyModeRef.current;
       const reasonKey = disqualifyKeyRef.current;
@@ -367,7 +378,10 @@ export function CallingDataScreen(_props: object = {}) {
         confirmCallingOutcome(row.recordId, data);
         publishCallingOutcome(row.recordId, data, row.status);
       }
-      traceStability("outcome-confirm");
+      traceStability("outcome-confirm", {
+        outcome: outcomeRef.current,
+        recordId: row?.recordId ?? null,
+      });
       detectedDurationRef.current = null;
       detectedCallLogRef.current = null;
       sessionRef.current = null;
@@ -408,6 +422,7 @@ export function CallingDataScreen(_props: object = {}) {
           followUpAt: chosen === "interested" ? callbackAtRef.current.toISOString() : null,
           durationSeconds: detectedDurationRef.current ?? undefined,
           projectId: chosen === "interested" ? projectIdRef.current : null,
+          attemptsBefore: row.callAttempts,
         });
         setMessage("Pending Sync. This is not confirmed until the server accepts it.");
         return;
@@ -436,10 +451,74 @@ export function CallingDataScreen(_props: object = {}) {
     });
   }, [publishCallingOutcome]);
 
+  const persistSnapshot = useCallback(() => {
+    const userId = getCurrentUserId();
+    if (!userId) return;
+    const row = activeRef.current ?? pendingDialRef.current;
+    const phase =
+      pendingDialRef.current && !activeRef.current
+        ? "dialling"
+        : activeRef.current
+          ? "outcome-open"
+          : "idle";
+    void persistDataCentreSnapshot({
+      userId,
+      screen: "CallingTab",
+      phase,
+      sessionId: sessionRef.current,
+      recordId: row?.recordId ?? null,
+      outcome: outcomeRef.current,
+      attemptsBefore: row?.callAttempts ?? null,
+      notes: notesRef.current || null,
+      callbackAt: callbackAtRef.current.toISOString(),
+      scrollOffset: scrollOffsetRef.current,
+      savedAt: Date.now(),
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!list.data) return;
+    void reconcilePendingDataCentreOutcomes(list.data);
+    if (recoveryAppliedRef.current) return;
+    recoveryAppliedRef.current = true;
+    const userId = getCurrentUserId();
+    const plan = planDataCentreRecovery(userId, list.data);
+    if (plan.kind === "drop-customer") {
+      traceStability("restore-customer-dropped");
+      persistSnapshot();
+      return;
+    }
+    if (plan.kind !== "restore") return;
+    const row = list.data.find((item) => item.recordId === plan.recordId);
+    if (!row) return;
+    if (plan.sessionId) {
+      sessionRef.current = plan.sessionId;
+      traceStability("session-restored", { sessionId: plan.sessionId, recordId: plan.recordId });
+    }
+    if (plan.phase === "dialling") {
+      setPendingDial(row);
+      return;
+    }
+    setActive(row);
+    if (plan.outcome) {
+      outcomeRef.current = plan.outcome;
+      setOutcome(plan.outcome);
+    }
+    if (plan.notes) {
+      notesRef.current = plan.notes;
+      setNotes(plan.notes);
+    }
+    if (plan.callbackAt) {
+      const when = new Date(plan.callbackAt);
+      if (!Number.isNaN(when.getTime())) setCallbackAt(when);
+    }
+  }, [list.data, persistSnapshot]);
+
   useEffect(() => {
     if (!pendingDial && !active) return;
+    persistSnapshot();
     return retainDataCentreScreen();
-  }, [pendingDial, active]);
+  }, [pendingDial, active, persistSnapshot]);
 
   const dialing = pendingDial != null && active == null;
   const incoming = list.data ?? EMPTY_CALLING_ROWS;
@@ -580,21 +659,25 @@ export function CallingDataScreen(_props: object = {}) {
         return;
       }
       sessionRef.current = sessionId;
-      traceStability("session-created");
+      traceStability("session-created", { sessionId, recordId: item.recordId });
+      persistSnapshot();
       if (activeRef.current?.recordId === item.recordId) {
         dialingRef.current = null;
         setPressingId(null);
         return;
       }
       const opened = await dialPhoneNumber(item.phone);
+      if (opened) traceStability("dialler-open", { sessionId, recordId: item.recordId });
       dialingRef.current = null;
       setPressingId(null);
       if (!opened) {
         setPendingDial(null);
         sessionRef.current = null;
+      } else {
+        persistSnapshot();
       }
     },
-    [],
+    [persistSnapshot],
   );
 
   const onCallRow = useCallback(
@@ -675,11 +758,15 @@ export function CallingDataScreen(_props: object = {}) {
     const sub = AppState.addEventListener("change", (next) => {
       if (next === "background" || next === "inactive") {
         Keyboard.dismiss();
+        persistSnapshot();
         if (pendingDialRef.current) dialerBackgroundRef.current = true;
         return;
       }
       if (next !== "active" || !pendingDialRef.current) return;
-      traceStability("dialler-return");
+      traceStability("dialler-return", {
+        sessionId: sessionRef.current,
+        recordId: pendingDialRef.current.recordId,
+      });
       const waitedMs = Date.now() - dialStartedAtRef.current;
       if (!(dialerBackgroundRef.current || waitedMs >= 2_500)) return;
       const item = pendingDialRef.current;
@@ -702,7 +789,7 @@ export function CallingDataScreen(_props: object = {}) {
       })();
     });
     return () => sub.remove();
-  }, [openOutcomeFor]);
+  }, [openOutcomeFor, persistSnapshot]);
 
   const saveBlocked =
     (qualifyMode === "disqualify" && disqualifyKey === "other" && notes.trim().length === 0) ||
@@ -760,6 +847,9 @@ export function CallingDataScreen(_props: object = {}) {
           ListEmptyComponent={CallingListEmpty}
           onScroll={onListScroll}
           scrollEventThrottle={16}
+          contentOffset={
+            initialScrollY.current > 0 ? { x: 0, y: initialScrollY.current } : undefined
+          }
           maintainVisibleContentPosition={{ minIndexForVisible: 1 }}
           keyboardShouldPersistTaps="handled"
           {...FLAT_LIST_PERF}

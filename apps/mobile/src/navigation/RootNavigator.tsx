@@ -45,7 +45,10 @@ export function RootNavigator() {
     }
     if (perms.allGranted) {
       consecutiveFailRef.current = 0;
-      setNeedsPermissions(false);
+      setNeedsPermissions((prev) => {
+        if (prev !== false) traceStability("location-gate", { gate: "open" });
+        return false;
+      });
       return;
     }
 
@@ -55,6 +58,7 @@ export function RootNavigator() {
     setNeedsPermissions((prev) => {
       if (prev === false && consecutiveFailRef.current < 2) return false;
       if (prev === false) traceStability("navigation-reset-permissions");
+      if (prev !== true) traceStability("location-gate", { gate: "blocked" });
       return true;
     });
   }, []);
@@ -77,10 +81,12 @@ export function RootNavigator() {
       }
       if (perms.allGranted) {
         consecutiveFailRef.current = 0;
+        traceStability("location-gate", { gate: "open" });
         setNeedsPermissions(false);
         return;
       }
       consecutiveFailRef.current = 1;
+      traceStability("location-gate", { gate: "blocked" });
       setNeedsPermissions(true);
     })();
 

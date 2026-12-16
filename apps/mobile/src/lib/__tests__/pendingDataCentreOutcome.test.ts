@@ -15,7 +15,7 @@ jest.mock("@/lib/apiClient", () => {
       this.status = status;
     }
   }
-  return { ApiRequestError, apiPost: jest.fn() };
+  return { ApiRequestError, apiPost: jest.fn(), apiGet: jest.fn() };
 });
 
 jest.mock("@/lib/queryClient", () => ({
@@ -26,6 +26,7 @@ jest.mock("@/lib/queryClient", () => ({
 }));
 
 const apiPost = jest.requireMock("@/lib/apiClient").apiPost as jest.Mock;
+const apiGet = jest.requireMock("@/lib/apiClient").apiGet as jest.Mock;
 
 const pending = {
   recordId: "11111111-1111-4111-8111-111111111111",
@@ -38,6 +39,8 @@ const pending = {
 beforeEach(async () => {
   await AsyncStorage.clear();
   apiPost.mockReset();
+  apiGet.mockReset();
+  apiGet.mockResolvedValue([{ recordId: pending.recordId, status: "pending", callAttempts: 0 }]);
 });
 
 it("sends a queued data centre outcome once after reconnect", async () => {
@@ -60,4 +63,23 @@ it("sends a queued data centre outcome once after reconnect", async () => {
   const body = apiPost.mock.calls[1]?.[1] as { record_id: string; notes: string };
   expect(body.record_id).toBe(pending.recordId);
   expect(body.notes).toBe("later");
+});
+
+it("does not post a second lead when the authorized contact is already gone", async () => {
+  apiGet.mockResolvedValue([]);
+  await queuePendingDataCentreOutcome({ ...pending, outcome: "interested", notes: null });
+  await expect(flushPendingDataCentreOutcomes()).resolves.toBe(0);
+  expect(apiPost).not.toHaveBeenCalled();
+});
+
+it("does not post a second call when the server already marked the contact retry", async () => {
+  apiGet.mockResolvedValue([{ recordId: pending.recordId, status: "retry", callAttempts: 1 }]);
+  await queuePendingDataCentreOutcome({
+    ...pending,
+    outcome: "no_answer",
+    callbackTime: null,
+    attemptsBefore: 0,
+  });
+  await expect(flushPendingDataCentreOutcomes()).resolves.toBe(0);
+  expect(apiPost).not.toHaveBeenCalled();
 });
