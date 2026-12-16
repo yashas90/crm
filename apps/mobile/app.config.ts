@@ -5,9 +5,9 @@ const EAS_PROJECT_ID = "fe2ff218-2069-40bb-ab90-e694a50777e2";
 const EXPO_OWNER = "propninjacrm";
 export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
-  name: "PropNinja",
+  name: "PropNinja CRM",
   slug: "propninja-crm",
-  version: "1.0.41",
+  version: "1.0.42",
   description:
     "PropNinja CRM for real estate agents — manage leads, follow-ups, and log SIM calls from your phone.",
   orientation: "portrait",
@@ -42,8 +42,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   },
   android: {
     package: BUNDLE_ID,
-    /** In-place update over 1.0.40. Must stay above versionCode 41. */
-    versionCode: 42,
+    /** In-place update over 1.0.41. Must stay above versionCode 42. */
+    versionCode: 43,
     adaptiveIcon: {
       foregroundImage: "./assets/adaptive-icon.png",
       backgroundColor: "#8CAFBF",

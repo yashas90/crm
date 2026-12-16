@@ -65,11 +65,9 @@ Existing call records, sessions, evidence, assignment episodes, finance, incenti
 
 ### Proposed filename
 
-The migration journal already contains `0075_missing_manager_recovery_delivery` through `0078_commission_collections`. This proposal is the next free number and has not been applied:
+The migration journal already contains `0075_missing_manager_recovery_delivery` through `0078_commission_collections`. Management approved production migration 0079. The next journal entry is `0079_data_centre_call_origin`, and `packages/db/migrations/0079_data_centre_call_origin.sql` is a byte copy of the approved proposal. `pnpm db:migrate` is the once-only apply path. The rollback file stays a proposal and is not a journal entry.
 
-`0079_data_centre_call_origin.sql`
-
-Do not add this file under `packages/db/migrations` until management approves it. The SQL below is the complete forward migration. SHA-256 is of that SQL body only, UTF-8, LF line endings, with the trailing newline.
+The SQL below is the complete forward migration. SHA-256 is of that SQL body only, UTF-8, LF line endings, with the trailing newline.
 
 The label `315e267eaf66d517633ae3d831125c87e953aaf54ef6d63ff7640783720a9a85` is the forward body from commit `b78e648` (15,310 bytes). Commit `f01e984` revised that body and did not replace the label. The fences below are the revised bodies.
 
@@ -79,7 +77,7 @@ SHA-256 of the rollback SQL body: `8ce51f54db6fcc369db47abeaacd4f9c19f153acee5de
 
 The same bytes are in `docs/crm-development/proposals/0079_data_centre_call_origin.sql` and `docs/crm-development/proposals/0079_data_centre_call_origin_rollback.sql`. Hash is UTF-8, LF, including the trailing newline after `COMMIT`.
 
-Not applied to production. No file under `packages/db/migrations`. Disposable rehearsal is authorized. Do not journal this SQL until production migration is explicitly approved. The December 2026 calling fix records Data Centre attempts through the existing dialler, `contact_call_logs`, and allocated-contact `agent_call_logs` rows.
+Journaled for the approved release. Do not apply it a second time by hand. The December 2026 calling fix records Data Centre attempts through the existing dialler, `contact_call_logs`, and allocated-contact `agent_call_logs` rows.
 
 ### Existing definitions this changes
 
