@@ -45,6 +45,8 @@ function createStyles(colors: { [key: string]: string }) {
     },
     input: {
       ...(neuInput as TextStyle),
+      backgroundColor: colors.card,
+      borderColor: colors.border,
       color: colors.text,
       fontSize: 16,
       fontWeight: "500",

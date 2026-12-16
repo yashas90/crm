@@ -13,6 +13,7 @@ import { LEAD_STATUSES } from "@propninja/types/enums";
 import { TAG_PRESET_OPTIONS } from "@propninja/types/filters";
 import { useEffect, useMemo, useState } from "react";
 import {
+  Dimensions,
   Modal,
   Pressable,
   ScrollView,
@@ -22,7 +23,6 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
 
 type LeadFilterSheetProps = {
   visible: boolean;
@@ -236,7 +236,7 @@ export function LeadFilterSheet({
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
       <View style={styles.overlay}>
         <Pressable style={styles.backdrop} onPress={onClose} />
-        <SafeAreaView style={styles.sheet} edges={["bottom"]}>
+        <View style={styles.sheet}>
           <View style={styles.handle} />
           <View style={styles.header}>
             <Text style={styles.title}>Lead Filter</Text>
@@ -537,7 +537,7 @@ export function LeadFilterSheet({
               <Text style={styles.footerBtnPrimaryText}>Search</Text>
             </Pressable>
           </View>
-        </SafeAreaView>
+        </View>
       </View>
     </Modal>
   );
@@ -574,11 +574,13 @@ function TextField({
 }
 
 function createStyles(colors: { [key: string]: string }) {
+  const sheetHeight = Math.round(Dimensions.get("window").height * 0.9);
   return StyleSheet.create({
     overlay: { flex: 1, justifyContent: "flex-end" },
     backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.45)" },
     sheet: {
-      maxHeight: "92%",
+      height: sheetHeight,
+      width: "100%",
       backgroundColor: colors.background,
       borderTopLeftRadius: radii.lg,
       borderTopRightRadius: radii.lg,
@@ -605,7 +607,7 @@ function createStyles(colors: { [key: string]: string }) {
     },
     title: { ...typography.heading, fontSize: 18, color: colors.text },
     closeBtn: { color: colors.primary, fontWeight: "700", fontSize: 15 },
-    scroll: { flexGrow: 0 },
+    scroll: { flex: 1 },
     scrollContent: { padding: spacing.md, paddingBottom: spacing.lg, gap: spacing.sm },
     sectionTitle: {
       fontSize: 13,
@@ -678,11 +680,14 @@ function createStyles(colors: { [key: string]: string }) {
     expandHint: { color: colors.primary, fontWeight: "700", fontSize: 13 },
     expandBlock: { gap: spacing.xs },
     footer: {
+      flexShrink: 0,
       flexDirection: "row",
       gap: spacing.sm,
       padding: spacing.md,
       borderTopWidth: 1,
       borderTopColor: colors.border,
+      backgroundColor: colors.background,
+      paddingBottom: spacing.md,
     },
     footerBtnSecondary: {
       flex: 1,
@@ -703,7 +708,7 @@ function createStyles(colors: { [key: string]: string }) {
       alignItems: "center",
       backgroundColor: colors.primary,
     },
-    footerBtnPrimaryText: { fontWeight: "800", color: "#fff" },
+    footerBtnPrimaryText: { fontWeight: "800", color: colors.onPrimary },
   });
 }
 

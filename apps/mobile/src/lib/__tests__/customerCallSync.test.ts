@@ -7,6 +7,10 @@ jest.mock("@/lib/callLogNative", () => ({
   hasCallLogPermission: jest.fn(async () => true),
 }));
 
+jest.mock("@/lib/auth", () => ({
+  getToken: jest.fn(() => "session-token"),
+}));
+
 jest.mock("@/lib/apiClient", () => {
   class ApiRequestError extends Error {
     code: string;
@@ -26,6 +30,7 @@ const apiGet = jest.requireMock("@/lib/apiClient").apiGet as jest.Mock;
 const apiPost = jest.requireMock("@/lib/apiClient").apiPost as jest.Mock;
 const hasCallLogPermission = jest.requireMock("@/lib/callLogNative")
   .hasCallLogPermission as jest.Mock;
+const getToken = jest.requireMock("@/lib/auth").getToken as jest.Mock;
 
 const matched = {
   kind: "matched",
@@ -41,6 +46,7 @@ beforeEach(async () => {
   apiGet.mockReset();
   apiPost.mockReset();
   hasCallLogPermission.mockResolvedValue(true);
+  getToken.mockReturnValue("session-token");
   Platform.OS = "android";
   apiGet.mockResolvedValue({ keys: ["9876543210"] });
   NativeModules.CallLogModule = {
@@ -53,6 +59,16 @@ afterEach(() => {
 });
 
 describe("syncCustomerCalls", () => {
+  it("does not upload call logs before a session exists", async () => {
+    getToken.mockReturnValue(null);
+    const result = await syncCustomerCalls();
+    expect(result.status).toBe("unavailable");
+    expect(result.uploaded).toBe(0);
+    expect(apiGet).not.toHaveBeenCalled();
+    expect(apiPost).not.toHaveBeenCalled();
+    expect(NativeModules.CallLogModule.matchCustomerCalls).not.toHaveBeenCalled();
+  });
+
   it("keeps the handset row when the server has not confirmed receipt", async () => {
     apiPost.mockRejectedValue(new ApiRequestError("NETWORK_ERROR", "offline"));
     const result = await syncCustomerCalls();

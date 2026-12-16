@@ -6,6 +6,7 @@ import { RootNavigator } from "@/navigation/RootNavigator";
 import { navigateToLeadFromPush } from "@/navigation/pushNavigation";
 import type { MainTabParamList } from "@/navigation/types";
 import { Providers } from "@/providers";
+import { useTheme } from "@/providers/theme-provider";
 import {
   NavigationContainer,
   type NavigationContainerRefWithCurrent,
@@ -17,6 +18,11 @@ import { useCallback, useEffect } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 void SplashScreen.preventAutoHideAsync().catch(() => undefined);
+
+function ThemedStatusBar() {
+  const { isDark, colors } = useTheme();
+  return <StatusBar style={isDark ? "light" : "dark"} backgroundColor={colors.background} />;
+}
 
 export default function App() {
   const navRef = useNavigationContainerRef<MainTabParamList>();
@@ -54,7 +60,7 @@ export default function App() {
             <RootNavigator />
             <InAppNotificationBanner onNavigateToLead={handleNavigateToLead} />
           </NavigationContainer>
-          <StatusBar style="light" />
+          <ThemedStatusBar />
         </Providers>
       </ErrorBoundary>
     </SafeAreaProvider>

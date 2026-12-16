@@ -1,8 +1,9 @@
 import { ErrorBoundary } from "@/components/ui/ErrorBoundary";
 import { lazyNamed } from "@/navigation/lazyScreen";
 import type { LeadsStackParamList } from "@/navigation/types";
+import { useTheme } from "@/providers/theme-provider";
 import { LeadsScreen } from "@/screens/LeadsScreen";
-import { navigationTheme } from "@/theme";
+import { navigationThemeFor } from "@/theme";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 
 const Stack = createNativeStackNavigator<LeadsStackParamList>();
@@ -12,9 +13,10 @@ const LeadCreateScreen = lazyNamed(() => import("@/screens/LeadCreateScreen"), "
 const LeadDetailScreen = lazyNamed(() => import("@/screens/LeadDetailScreen"), "LeadDetailScreen");
 
 export function LeadsStack() {
+  const { colors } = useTheme();
   return (
     <ErrorBoundary screenName="LeadsStack">
-      <Stack.Navigator screenOptions={navigationTheme}>
+      <Stack.Navigator screenOptions={navigationThemeFor(colors)}>
         <Stack.Screen name="LeadsScreen" component={LeadsScreen} options={{ headerShown: false }} />
         <Stack.Screen
           name="LeadCreateScreen"

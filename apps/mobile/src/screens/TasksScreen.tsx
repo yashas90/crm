@@ -35,7 +35,14 @@ const TaskListRow = memo(function TaskListRow({
   const overdue = isTaskOverdue(task);
 
   return (
-    <Pressable style={[screenStyles.listRow, overdue && styles.rowOverdue]} onPress={onPress}>
+    <Pressable
+      style={[
+        screenStyles.listRow,
+        { backgroundColor: colors.card, borderColor: colors.border },
+        overdue && styles.rowOverdue,
+      ]}
+      onPress={onPress}
+    >
       <View style={styles.rowBody}>
         <Text style={[styles.rowTitle, overdue && styles.overdueText]}>{task.title}</Text>
         <Text style={[styles.rowMeta, overdue && styles.overdueText]}>

@@ -1,6 +1,7 @@
 import { lazyNamed } from "@/navigation/lazyScreen";
 import type { VisitsStackParamList } from "@/navigation/types";
-import { navigationTheme } from "@/theme";
+import { useTheme } from "@/providers/theme-provider";
+import { navigationThemeFor } from "@/theme";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { Platform } from "react-native";
 
@@ -21,10 +22,11 @@ const detailScreenOptions = {
 };
 
 export function VisitsStack() {
+  const { colors } = useTheme();
   return (
     <Stack.Navigator
       screenOptions={{
-        ...navigationTheme,
+        ...navigationThemeFor(colors),
         gestureEnabled: true,
         fullScreenGestureEnabled: Platform.OS === "ios",
       }}

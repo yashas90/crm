@@ -19,6 +19,7 @@ export const lightColors = {
   success: "#1F7A4D",
   warning: "#B45309",
   danger: "#C02020",
+  onPrimary: "#FFFFFF",
 };
 
 export const darkColors: typeof lightColors = {
@@ -42,6 +43,7 @@ export const darkColors: typeof lightColors = {
   success: "#3DDA8C",
   warning: "#F5C16C",
   danger: "#F0B4B4",
+  onPrimary: "#12181F",
 };
 
 /** Light palette. Screens that need the active scheme should use useTheme(). */
@@ -114,13 +116,17 @@ export const shadows = {
   },
 };
 
-export const navigationTheme = {
-  headerStyle: { backgroundColor: colors.card },
-  headerTintColor: colors.text,
-  headerTitleStyle: {
-    fontWeight: "600" as const,
-    color: colors.text,
-  },
-  headerShadowVisible: false,
-  contentStyle: { backgroundColor: colors.background },
-};
+export function navigationThemeFor(palette: typeof lightColors) {
+  return {
+    headerStyle: { backgroundColor: palette.card },
+    headerTintColor: palette.text,
+    headerTitleStyle: {
+      fontWeight: "600" as const,
+      color: palette.text,
+    },
+    headerShadowVisible: false,
+    contentStyle: { backgroundColor: palette.background },
+  };
+}
+
+export const navigationTheme = navigationThemeFor(lightColors);

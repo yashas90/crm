@@ -65,6 +65,7 @@ const NotificationItem = memo(function NotificationItem({
     <Pressable
       style={({ pressed }) => [
         screenStyles.listRow,
+        { backgroundColor: colors.card, borderColor: colors.border },
         !item.isRead && styles.itemUnread,
         pressed && styles.itemPressed,
       ]}

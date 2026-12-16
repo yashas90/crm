@@ -1,6 +1,7 @@
 import { lazyNamed } from "@/navigation/lazyScreen";
 import type { MyLeadsStackParamList } from "@/navigation/types";
-import { navigationTheme } from "@/theme";
+import { useTheme } from "@/providers/theme-provider";
+import { navigationThemeFor } from "@/theme";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 
 const Stack = createNativeStackNavigator<MyLeadsStackParamList>();
@@ -11,8 +12,9 @@ const MyLeadDetailScreen = lazyNamed(
 );
 
 export function MyLeadsStack() {
+  const { colors } = useTheme();
   return (
-    <Stack.Navigator screenOptions={navigationTheme}>
+    <Stack.Navigator screenOptions={navigationThemeFor(colors)}>
       <Stack.Screen name="MyLeadsHome" component={MyLeadsScreen} options={{ headerShown: false }} />
       <Stack.Screen
         name="MyLeadDetail"

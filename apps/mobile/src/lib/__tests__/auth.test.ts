@@ -34,7 +34,7 @@ jest.mock("@/lib/apiClient", () => {
 });
 
 import { ApiRequestError } from "@/lib/apiClient";
-import { clearAuth, refreshCurrentUser, setAuth } from "@/lib/auth";
+import { clearAuth, getToken, loadAuth, refreshCurrentUser, setAuth } from "@/lib/auth";
 import { isTokenExpired } from "@/lib/jwt";
 import * as SecureStore from "expo-secure-store";
 
@@ -102,5 +102,43 @@ describe("refreshCurrentUser", () => {
 
     expect(mockInvalidateSession).toHaveBeenCalled();
     expect(user).toBeNull();
+  });
+});
+
+describe("loadAuth", () => {
+  const memory = new Map<string, string>();
+
+  beforeEach(async () => {
+    memory.clear();
+    jest.clearAllMocks();
+    (SecureStore.setItemAsync as jest.Mock).mockImplementation(
+      async (key: string, value: string) => {
+        memory.set(key, value);
+      },
+    );
+    (SecureStore.getItemAsync as jest.Mock).mockImplementation(
+      async (key: string) => memory.get(key) ?? null,
+    );
+    (SecureStore.deleteItemAsync as jest.Mock).mockImplementation(async (key: string) => {
+      memory.delete(key);
+    });
+    await clearAuth();
+    mockIsTokenExpired.mockReturnValue(false);
+    mockRefreshAccessToken.mockResolvedValue(true);
+  });
+
+  it("restores the session from secure storage after a process restart", async () => {
+    await setAuth("stored-token", { id: "u1", email: "a@t.com", name: "A", role: "agent" }, "rt-1");
+    await loadAuth();
+    expect(getToken()).toBe("stored-token");
+  });
+
+  it("keeps the stored session when refresh fails because the device is offline", async () => {
+    await setAuth("stored-token", { id: "u1", email: "a@t.com", name: "A", role: "agent" }, "rt-1");
+    mockIsTokenExpired.mockReturnValue(true);
+    mockRefreshAccessToken.mockRejectedValue(new ApiRequestError("NETWORK_ERROR", "offline"));
+    await loadAuth();
+    expect(getToken()).toBe("stored-token");
+    expect(mockInvalidateSession).not.toHaveBeenCalled();
   });
 });

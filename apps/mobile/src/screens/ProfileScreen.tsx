@@ -104,7 +104,12 @@ export function ProfileScreen({
           />
         }
       >
-        <View style={screenStyles.profileHeader}>
+        <View
+          style={[
+            screenStyles.profileHeader,
+            { backgroundColor: colors.sticky, borderColor: colors.border },
+          ]}
+        >
           <View style={styles.avatar}>
             <Text style={styles.avatarText}>
               {(user?.name ?? "A")
@@ -136,17 +141,38 @@ export function ProfileScreen({
 
         <Text style={styles.sectionTitle}>Today's performance</Text>
         <View style={styles.statsRow}>
-          <View style={screenStyles.statCard}>
-            <Text style={screenStyles.statValue}>{callSummary?.total_calls ?? "—"}</Text>
-            <Text style={screenStyles.statLabel}>Calls today</Text>
+          <View
+            style={[
+              screenStyles.statCard,
+              { backgroundColor: colors.card, borderColor: colors.border },
+            ]}
+          >
+            <Text style={[screenStyles.statValue, { color: colors.primary }]}>
+              {callSummary?.total_calls ?? "—"}
+            </Text>
+            <Text style={[screenStyles.statLabel, { color: colors.textMuted }]}>Calls today</Text>
           </View>
-          <View style={screenStyles.statCard}>
-            <Text style={screenStyles.statValue}>{scopeCounts?.my ?? "—"}</Text>
-            <Text style={screenStyles.statLabel}>My leads</Text>
+          <View
+            style={[
+              screenStyles.statCard,
+              { backgroundColor: colors.card, borderColor: colors.border },
+            ]}
+          >
+            <Text style={[screenStyles.statValue, { color: colors.primary }]}>
+              {scopeCounts?.my ?? "—"}
+            </Text>
+            <Text style={[screenStyles.statLabel, { color: colors.textMuted }]}>My leads</Text>
           </View>
-          <View style={screenStyles.statCard}>
-            <Text style={screenStyles.statValue}>{myTasks?.total ?? "—"}</Text>
-            <Text style={screenStyles.statLabel}>Open tasks</Text>
+          <View
+            style={[
+              screenStyles.statCard,
+              { backgroundColor: colors.card, borderColor: colors.border },
+            ]}
+          >
+            <Text style={[screenStyles.statValue, { color: colors.primary }]}>
+              {myTasks?.total ?? "—"}
+            </Text>
+            <Text style={[screenStyles.statLabel, { color: colors.textMuted }]}>Open tasks</Text>
           </View>
         </View>
 
@@ -345,7 +371,7 @@ function createStyles(colors: { [key: string]: string }) {
     },
     modeBtnOn: { backgroundColor: colors.primary, borderColor: colors.primary },
     modeText: { color: colors.text, fontWeight: "700" },
-    modeTextOn: { color: "#fff" },
+    modeTextOn: { color: colors.onPrimary },
     avatar: {
       width: 80,
       height: 80,
@@ -358,7 +384,7 @@ function createStyles(colors: { [key: string]: string }) {
       borderColor: colors.border,
       ...shadows.neuSm,
     },
-    avatarText: { color: "#fff", fontSize: 28, fontWeight: "800" },
+    avatarText: { color: colors.onPrimary, fontSize: 28, fontWeight: "800" },
     name: { ...typography.heading, color: colors.text, fontSize: 22 },
     role: {
       color: colors.primary,

@@ -1412,6 +1412,8 @@ function createStyles(colors: { [key: string]: string }) {
     },
     consentCard: {
       ...neuCard,
+      backgroundColor: colors.card,
+      borderColor: colors.border,
       padding: spacing.md,
       marginBottom: spacing.md,
     },
@@ -1481,6 +1483,8 @@ function createStyles(colors: { [key: string]: string }) {
     summaryCard: {
       flex: 1,
       ...neuCard,
+      backgroundColor: colors.card,
+      borderColor: colors.border,
       padding: spacing.sm,
     },
     summaryValue: { color: colors.text, fontSize: 16, fontWeight: "800" },
@@ -1533,6 +1537,8 @@ function createStyles(colors: { [key: string]: string }) {
     tabTextActive: { color: "#fff", fontWeight: "800" },
     panel: {
       ...neuCard,
+      backgroundColor: colors.card,
+      borderColor: colors.border,
       padding: spacing.md,
     },
     callRow: {
@@ -1618,6 +1624,8 @@ function createStyles(colors: { [key: string]: string }) {
     scoreChipText: { fontSize: 12, fontWeight: "800" },
     linkedUnitCard: {
       ...neuCard,
+      backgroundColor: colors.card,
+      borderColor: colors.border,
       padding: spacing.md,
       marginBottom: spacing.md,
     },
@@ -1658,6 +1666,8 @@ function createStyles(colors: { [key: string]: string }) {
     },
     followUpCard: {
       ...neuCard,
+      backgroundColor: colors.card,
+      borderColor: colors.border,
       padding: spacing.md,
       marginBottom: spacing.md,
     },

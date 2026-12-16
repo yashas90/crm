@@ -1268,7 +1268,7 @@ function createStyles(colors: { [key: string]: string }) {
       justifyContent: "center",
     },
     pendingBannerText: {
-      color: "#fff",
+      color: colors.onPrimary,
       fontSize: 14,
       fontWeight: "600",
       textAlign: "center",
@@ -1303,7 +1303,7 @@ function createStyles(colors: { [key: string]: string }) {
       alignItems: "center",
       justifyContent: "center",
     },
-    primaryText: { color: "#fff", fontWeight: "700" },
+    primaryText: { color: colors.onPrimary, fontWeight: "700" },
     disabled: { opacity: 0.4 },
     input: {
       borderWidth: 1,

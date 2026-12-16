@@ -16,10 +16,12 @@ import {
   isQueuedOfflineError,
   setUnauthorizedHandler,
 } from "@/lib/apiClient";
-import { getCurrentUserId, getToken } from "@/lib/auth";
+import { getCurrentUserId, getRefreshToken, getToken, updateTokens } from "@/lib/auth";
 
 const mockGetToken = getToken as jest.MockedFunction<typeof getToken>;
 const mockUserId = getCurrentUserId as jest.MockedFunction<typeof getCurrentUserId>;
+const mockRefreshToken = getRefreshToken as jest.MockedFunction<typeof getRefreshToken>;
+const mockUpdateTokens = updateTokens as jest.MockedFunction<typeof updateTokens>;
 
 function makeResponse(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -218,6 +220,49 @@ describe("unauthorized logout", () => {
         makeResponse({ ok: false, error: { code: "UNAUTHORIZED", message: "Signed out" } }, 401),
       );
     await expect(apiPost("/api/auth/logout", {})).rejects.toThrow(ApiRequestError);
+    expect(handler).not.toHaveBeenCalled();
+  });
+
+  it("does not log the session out when login fails offline", async () => {
+    const handler = jest.fn();
+    setUnauthorizedHandler(handler);
+    mockGetToken.mockReturnValue(null);
+    jest.spyOn(globalThis, "fetch").mockRejectedValueOnce(new TypeError("Network request failed"));
+    await expect(
+      apiPost("/api/auth/login", { email: "a@example.com", password: "x" }),
+    ).rejects.toThrow(ApiRequestError);
+    expect(handler).not.toHaveBeenCalled();
+  });
+
+  it("refreshes an expired access token once for concurrent 401s", async () => {
+    const handler = jest.fn();
+    setUnauthorizedHandler(handler);
+    mockGetToken.mockReturnValue("expired-access");
+    mockRefreshToken.mockReturnValue("refresh-1");
+    mockUpdateTokens.mockResolvedValue(undefined);
+    let refreshCalls = 0;
+    jest.spyOn(globalThis, "fetch").mockImplementation((input) => {
+      const url = String(input);
+      if (url.endsWith("/api/auth/refresh")) {
+        refreshCalls += 1;
+        return Promise.resolve(
+          makeResponse({ ok: true, data: { token: "next-access", refreshToken: "refresh-2" } }),
+        );
+      }
+      if (refreshCalls === 0) {
+        return Promise.resolve(
+          makeResponse({ ok: false, error: { code: "UNAUTHORIZED", message: "expired" } }, 401),
+        );
+      }
+      return Promise.resolve(makeResponse({ ok: true, data: { ok: true } }));
+    });
+
+    await expect(Promise.all([apiGet("/api/leads"), apiGet("/api/calls")])).resolves.toEqual([
+      { ok: true },
+      { ok: true },
+    ]);
+    expect(refreshCalls).toBe(1);
+    expect(mockUpdateTokens).toHaveBeenCalledWith("next-access", "refresh-2");
     expect(handler).not.toHaveBeenCalled();
   });
 });

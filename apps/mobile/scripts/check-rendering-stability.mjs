@@ -107,6 +107,31 @@ for (const phrase of [
   }
 }
 
+const authTests = fs.readFileSync(path.join(root, "lib", "__tests__", "apiClient.test.ts"), "utf8");
+const callTests = fs.readFileSync(
+  path.join(root, "lib", "__tests__", "customerCallSync.test.ts"),
+  "utf8",
+);
+const sessionTests = fs.readFileSync(path.join(root, "lib", "__tests__", "auth.test.ts"), "utf8");
+for (const phrase of [
+  "does not call the session handler when logout itself returns 401",
+  "does not log the session out when login fails offline",
+  "refreshes an expired access token once for concurrent 401s",
+  "drops a shared request when the session changes",
+  "omits Authorization header when no token",
+]) {
+  if (!authTests.includes(phrase)) failures.push(`auth tests are missing: ${phrase}`);
+}
+if (!callTests.includes("does not upload call logs before a session exists")) {
+  failures.push("calling tests are missing the signed-out call-log check");
+}
+for (const phrase of [
+  "restores the session from secure storage after a process restart",
+  "keeps the stored session when refresh fails because the device is offline",
+]) {
+  if (!sessionTests.includes(phrase)) failures.push(`session tests are missing: ${phrase}`);
+}
+
 walk(root);
 if (failures.length > 0) {
   console.error(failures.join("\n"));

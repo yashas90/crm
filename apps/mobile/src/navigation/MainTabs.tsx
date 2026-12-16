@@ -11,8 +11,9 @@ import { LeadsStack } from "@/navigation/LeadsStack";
 import { PrimaryTabBar } from "@/navigation/PrimaryTabBar";
 import { lazyNamed, stableLazyScreen } from "@/navigation/lazyScreen";
 import type { MainTabParamList } from "@/navigation/types";
+import { useTheme } from "@/providers/theme-provider";
 import { HomeScreen } from "@/screens/HomeScreen";
-import { colors, navigationTheme } from "@/theme";
+import { navigationThemeFor } from "@/theme";
 import { Ionicons } from "@expo/vector-icons";
 import { isOverdueCheckIn } from "@propninja/types/site-visit-tracking";
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
@@ -78,6 +79,8 @@ function useDeferredTabBadges() {
 }
 
 export function MainTabs({ onLogout }: MainTabsProps) {
+  const { colors } = useTheme();
+  const headerTheme = navigationThemeFor(colors);
   const isManager = useIsManager();
   const isAgent = useIsAgent();
   const { visitsBadge, visitsOverdue, notificationBadge, tasksBadge } = useDeferredTabBadges();
@@ -145,7 +148,7 @@ export function MainTabs({ onLogout }: MainTabsProps) {
           title: "Pipeline",
           tabBarIcon: tabIcon("git-network-outline"),
           headerShown: true,
-          ...navigationTheme,
+          ...headerTheme,
         }}
       />
       {isManager ? (
@@ -166,7 +169,7 @@ export function MainTabs({ onLogout }: MainTabsProps) {
             title: "Today",
             tabBarIcon: tabIcon("today-outline"),
             headerShown: true,
-            ...navigationTheme,
+            ...headerTheme,
           }}
         />
       )}
@@ -212,7 +215,7 @@ export function MainTabs({ onLogout }: MainTabsProps) {
           tabBarBadge: visitsBadge,
           tabBarBadgeStyle: {
             backgroundColor: visitsOverdue ? colors.hot : colors.primary,
-            color: "#ffffff",
+            color: colors.background,
             fontSize: 10,
             minWidth: 18,
             lineHeight: 14,
@@ -229,7 +232,7 @@ export function MainTabs({ onLogout }: MainTabsProps) {
           tabBarBadge: tasksBadge,
           tabBarBadgeStyle: {
             backgroundColor: colors.hot,
-            color: "#ffffff",
+            color: colors.background,
             fontSize: 10,
             minWidth: 18,
             lineHeight: 14,
@@ -248,7 +251,7 @@ export function MainTabs({ onLogout }: MainTabsProps) {
           tabBarBadge: notificationBadge,
           tabBarBadgeStyle: {
             backgroundColor: colors.danger,
-            color: colors.text,
+            color: colors.background,
             fontSize: 10,
             minWidth: 18,
             lineHeight: 14,

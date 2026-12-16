@@ -649,7 +649,7 @@ function createStyles(colors: { [key: string]: string }) {
       justifyContent: "center",
       paddingHorizontal: spacing.sm,
     },
-    actionText: { color: "#fff", fontWeight: "700" },
+    actionText: { color: colors.onPrimary, fontWeight: "700" },
     group: { marginTop: spacing.sm },
     groupTitle: { color: colors.text, fontWeight: "700" },
     row: { flexDirection: "row", alignItems: "center", gap: spacing.sm, marginTop: spacing.sm },

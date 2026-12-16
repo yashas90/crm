@@ -185,7 +185,7 @@ function createStyles(colors: { [key: string]: string }) {
       alignItems: "center",
       justifyContent: "center",
     },
-    avatarText: { color: "#fff", fontWeight: "700", fontSize: 15 },
+    avatarText: { color: colors.onPrimary, fontWeight: "700", fontSize: 15 },
     cardBody: { flex: 1, minWidth: 0 },
     leadCode: {
       color: colors.primary,
