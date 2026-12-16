@@ -341,7 +341,7 @@ BEGIN
         AND s.actor_user_id = NEW.user_id
         AND s.contact_pool_id = NEW.contact_pool_id
         AND s.calling_data_record_id = NEW.calling_data_record_id
-        AND ac.agent_id = NEW.user_id
+        -- The session actor remains the caller if the contact owner changes.
         AND s.destination_digits = record_digits
         AND (
           NOT linking

@@ -27,6 +27,9 @@ describe("call log plugin contract", () => {
     expect(source).toContain('OutgoingMatch("read_failed")');
     expect(source).toContain('OutgoingMatch("permission_denied")');
     expect(source).not.toContain("CALL_PHONE");
+    expect(source).toContain("fun listSimSubscriptions");
+    expect(source).toContain("READ_PHONE_STATE");
+    expect(source).toContain("if (!keys.contains(key)) continue");
   });
 
   it("does not query the broad call history", () => {

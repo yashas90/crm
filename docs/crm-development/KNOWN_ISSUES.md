@@ -73,13 +73,13 @@ Do not add this file under `packages/db/migrations` until management approves it
 
 The label `315e267eaf66d517633ae3d831125c87e953aaf54ef6d63ff7640783720a9a85` is the forward body from commit `b78e648` (15,310 bytes). Commit `f01e984` revised that body and did not replace the label. The fences below are the revised bodies.
 
-SHA-256 of the forward SQL body: `21fa9469fce13eae4340de5774b9e7b690a6c54ba3599db5beda6aba3b2d2f9c` (16,665 bytes).
+SHA-256 of the forward SQL body: `8c80053f74f5d49afdc7bdb399058c7133cd879d9026a3784ae0e6312adfefa1`. The previous label `21fa9469fce13eae4340de5774b9e7b690a6c54ba3599db5beda6aba3b2d2f9c` required the current contact owner at call-record time. Management approved keeping the original session employee after reassignment.
 
 SHA-256 of the rollback SQL body: `8ce51f54db6fcc369db47abeaacd4f9c19f153acee5de79fc939302258e66062` (10,242 bytes).
 
 The same bytes are in `docs/crm-development/proposals/0079_data_centre_call_origin.sql` and `docs/crm-development/proposals/0079_data_centre_call_origin_rollback.sql`. Hash is UTF-8, LF, including the trailing newline after `COMMIT`.
 
-Not applied. No file under `packages/db/migrations`. The December 2026 calling fix records Data Centre attempts through the existing dialler, `contact_call_logs`, and allocated-contact `agent_call_logs` rows. `call_attempt_sessions`, `device_call_evidence`, and `call_records.origin` still cannot store a raw Data Centre session until this SQL is approved. Do not apply it, including on disposable databases, before that approval.
+Not applied to production. No file under `packages/db/migrations`. Disposable rehearsal is authorized. Do not journal this SQL until production migration is explicitly approved. The December 2026 calling fix records Data Centre attempts through the existing dialler, `contact_call_logs`, and allocated-contact `agent_call_logs` rows.
 
 ### Existing definitions this changes
 
@@ -437,7 +437,7 @@ BEGIN
         AND s.actor_user_id = NEW.user_id
         AND s.contact_pool_id = NEW.contact_pool_id
         AND s.calling_data_record_id = NEW.calling_data_record_id
-        AND ac.agent_id = NEW.user_id
+        -- The session actor remains the caller if the contact owner changes.
         AND s.destination_digits = record_digits
         AND (
           NOT linking

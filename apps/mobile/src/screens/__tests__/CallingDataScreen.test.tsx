@@ -31,6 +31,11 @@ jest.mock("@/lib/phoneActions", () => ({
   dialPhoneNumber: jest.fn().mockResolvedValue(true),
 }));
 
+jest.mock("@/lib/dataCentreDial", () => ({
+  listHandsetSims: jest.fn(async () => []),
+  openDataCentreCallSession: jest.fn(async () => "session-1"),
+}));
+
 const mockApiGet = apiGet as jest.MockedFunction<typeof apiGet>;
 const mockDial = dialPhoneNumber as jest.MockedFunction<typeof dialPhoneNumber>;
 
@@ -173,7 +178,9 @@ describe("CallingDataScreen", () => {
     });
 
     fireEvent.press(screen.getAllByText("Call")[0]);
-    expect(mockDial).toHaveBeenCalledTimes(1);
+    await waitFor(() => {
+      expect(mockDial).toHaveBeenCalledTimes(1);
+    });
     expect(mockDial).toHaveBeenCalledWith("+919800000001");
   });
 

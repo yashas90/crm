@@ -1,4 +1,4 @@
-import { apiGet, apiPost } from "@/lib/apiClient";
+import { ApiRequestError, apiGet, apiPost } from "@/lib/apiClient";
 import { waitForOutgoingCall } from "@/lib/callLogNative";
 import {
   CALLING_LIST_QUERY,
@@ -8,7 +8,9 @@ import {
   resolveDisplayedCallingRows,
 } from "@/lib/callingQueueList";
 import { requestCustomerCallSync } from "@/lib/customerCallSyncScheduler";
+import { listHandsetSims, openDataCentreCallSession } from "@/lib/dataCentreDial";
 import { FLAT_LIST_PERF } from "@/lib/flatList";
+import { queuePendingPersonalSimEvidence } from "@/lib/pendingPersonalSimEvidence";
 import { dialPhoneNumber } from "@/lib/phoneActions";
 import { useTheme } from "@/providers/theme-provider";
 import { colors, radii, spacing, typography } from "@/theme";
@@ -147,6 +149,8 @@ export function CallingDataScreen(_props: object = {}) {
   const [callbackAt, setCallbackAt] = useState(new Date(Date.now() + 60 * 60 * 1000));
   const [showPicker, setShowPicker] = useState<"date" | "time" | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [simTarget, setSimTarget] = useState<CallingRow | null>(null);
+  const [simChoices, setSimChoices] = useState<{ subscriptionId: string; label: string }[]>([]);
   const requestKey = useRef<string | null>(null);
 
   const listRef = useRef<FlatList<CallingRow>>(null);
@@ -159,6 +163,8 @@ export function CallingDataScreen(_props: object = {}) {
   const dialerBackgroundRef = useRef(false);
   const dialStartedAtRef = useRef(0);
   const detectedDurationRef = useRef<number | null>(null);
+  const detectedCallLogRef = useRef<string | null>(null);
+  const sessionRef = useRef<string | null>(null);
   searchRef.current = search;
   activeRef.current = active;
   pendingDialRef.current = pendingDial;
@@ -209,8 +215,30 @@ export function CallingDataScreen(_props: object = {}) {
   });
 
   const save = useMutation({
-    mutationFn: () => {
+    mutationFn: async () => {
       if (!active || !outcome) throw new Error("Choose an outcome");
+      const sessionId = sessionRef.current;
+      const callLogId = detectedCallLogRef.current;
+      if (sessionId && callLogId) {
+        const evidence = {
+          sessionId,
+          callLogId,
+          durationSeconds: detectedDurationRef.current ?? 0,
+          deviceObservedAt: new Date().toISOString(),
+          normalizedCallStart: new Date(dialStartedAtRef.current || Date.now()).toISOString(),
+          technicalFailure: false,
+          direction: "outgoing" as const,
+        };
+        try {
+          await apiPost("/api/calls/personal-sim/evidence", evidence);
+        } catch (error) {
+          if (error instanceof ApiRequestError && error.code === "NETWORK_ERROR") {
+            await queuePendingPersonalSimEvidence(evidence);
+          } else {
+            throw error;
+          }
+        }
+      }
       return apiPost<{
         message: string;
         leadCode: string | null;
@@ -238,6 +266,8 @@ export function CallingDataScreen(_props: object = {}) {
         });
       }
       detectedDurationRef.current = null;
+      detectedCallLogRef.current = null;
+      sessionRef.current = null;
       setActive(null);
       setOutcome(null);
       setNotes("");
@@ -332,22 +362,56 @@ export function CallingDataScreen(_props: object = {}) {
     setNotes("");
   }, []);
 
-  const onCallRow = useCallback((item: CallingRow) => {
-    heldOffsetRef.current = scrollOffsetRef.current;
-    Keyboard.dismiss();
-    // Freeze the list while dialing, but do NOT mount the outcome Modal yet —
-    // showing a native Dialog while launching the Phone app crashes some Androids
-    // after repeated dials (~10). Outcome opens only after dialer return.
-    dialStartedAtRef.current = Date.now();
-    dialerBackgroundRef.current = false;
-    setPendingDial(item);
-    setActive(null);
-    setOutcome(null);
-    setNotes("");
-    void dialPhoneNumber(item.phone).then((opened) => {
-      if (!opened) setPendingDial(null);
-    });
-  }, []);
+  const placeAuthorizedCall = useCallback(
+    async (item: CallingRow, simSubscriptionId: string | null) => {
+      setSimTarget(null);
+      dialStartedAtRef.current = Date.now();
+      dialerBackgroundRef.current = false;
+      setPendingDial(item);
+      setActive(null);
+      setOutcome(null);
+      setNotes("");
+      const sessionId = await openDataCentreCallSession({
+        recordId: item.recordId,
+        destination: item.phone,
+        simSubscriptionId,
+      });
+      if (!sessionId) {
+        setPendingDial(null);
+        sessionRef.current = null;
+        setMessage("This call was not authorized, so the dialer was not opened.");
+        return;
+      }
+      sessionRef.current = sessionId;
+      const opened = await dialPhoneNumber(item.phone);
+      if (!opened) {
+        setPendingDial(null);
+        sessionRef.current = null;
+      }
+    },
+    [],
+  );
+
+  const onCallRow = useCallback(
+    (item: CallingRow) => {
+      heldOffsetRef.current = scrollOffsetRef.current;
+      Keyboard.dismiss();
+      // Freeze the list while dialing, but do NOT mount the outcome Modal yet —
+      // showing a native Dialog while launching the Phone app crashes some Androids
+      // after repeated dials (~10). Outcome opens only after dialer return.
+      void (async () => {
+        const sims = await listHandsetSims();
+        if (sims.length >= 2) {
+          setSimChoices(sims);
+          setSimTarget(item);
+          setPendingDial(item);
+          return;
+        }
+        await placeAuthorizedCall(item, sims[0]?.subscriptionId ?? null);
+      })();
+    },
+    [placeAuthorizedCall],
+  );
 
   const renderItem = useCallback(
     ({ item }: { item: CallingRow }) => <CallingRowCard item={item} onCall={onCallRow} />,
@@ -416,6 +480,7 @@ export function CallingDataScreen(_props: object = {}) {
           return;
         }
         detectedDurationRef.current = read.kind === "outgoing" ? (read.durationSeconds ?? 0) : null;
+        detectedCallLogRef.current = read.kind === "outgoing" ? (read.callLogId ?? null) : null;
         openOutcomeFor(item);
       })();
     });
@@ -431,7 +496,24 @@ export function CallingDataScreen(_props: object = {}) {
 
   return (
     <View style={[styles.screen, { paddingTop: insets.top + spacing.sm }]}>
-      {pendingDial && !active ? (
+      {simTarget ? (
+        <Modal visible animationType="slide" onRequestClose={() => setSimTarget(null)}>
+          <View style={[styles.modal, { paddingTop: insets.top + spacing.md }]}>
+            <Text style={styles.title}>Choose the SIM</Text>
+            <Text style={styles.sub}>{simTarget.name} will be dialed from the SIM you select.</Text>
+            {simChoices.map((sim) => (
+              <Pressable
+                key={sim.subscriptionId}
+                style={styles.option}
+                onPress={() => void placeAuthorizedCall(simTarget, sim.subscriptionId)}
+              >
+                <Text style={styles.chipText}>{sim.label}</Text>
+              </Pressable>
+            ))}
+          </View>
+        </Modal>
+      ) : null}
+      {pendingDial && !active && !simTarget ? (
         <Pressable
           testID="calling-log-outcome-banner"
           style={styles.pendingBanner}

@@ -7,6 +7,7 @@ const CALL_LOG_MODULE_KT = `package com.propninja.crm
 import android.Manifest
 import android.content.pm.PackageManager
 import android.provider.CallLog.Calls
+import android.telephony.SubscriptionManager
 import androidx.core.content.ContextCompat
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.Promise
@@ -35,6 +36,33 @@ class CallLogModule(private val reactContext: ReactApplicationContext) :
         } else {
             promise.resolve(null)
         }
+    }
+
+    @ReactMethod
+    fun listSimSubscriptions(promise: Promise) {
+        val result = Arguments.createArray()
+        val granted =
+            ContextCompat.checkSelfPermission(reactContext, Manifest.permission.READ_PHONE_STATE) ==
+                PackageManager.PERMISSION_GRANTED
+        if (!granted) {
+            promise.resolve(result)
+            return
+        }
+        try {
+            val manager = reactContext.getSystemService(SubscriptionManager::class.java)
+            val infos = manager?.activeSubscriptionInfoList ?: emptyList()
+            for (info in infos) {
+                val row = Arguments.createMap()
+                row.putString("subscriptionId", info.subscriptionId.toString())
+                row.putInt("slot", info.simSlotIndex + 1)
+                row.putString("label", "SIM " + (info.simSlotIndex + 1))
+                result.pushMap(row)
+            }
+        } catch (_: Exception) {
+            promise.resolve(result)
+            return
+        }
+        promise.resolve(result)
     }
 
     @ReactMethod
@@ -293,14 +321,16 @@ function withCallLogPermission(config) {
     const manifest = modConfig.modResults.manifest;
     if (!manifest["uses-permission"]) manifest["uses-permission"] = [];
 
-    const alreadyDeclared = manifest["uses-permission"].some(
-      (p) => p.$?.["android:name"] === "android.permission.READ_CALL_LOG",
-    );
-
-    if (!alreadyDeclared) {
-      manifest["uses-permission"].push({
-        $: { "android:name": "android.permission.READ_CALL_LOG" },
-      });
+    for (const name of [
+      "android.permission.READ_CALL_LOG",
+      "android.permission.READ_PHONE_STATE",
+    ]) {
+      const alreadyDeclared = manifest["uses-permission"].some(
+        (p) => p.$?.["android:name"] === name,
+      );
+      if (!alreadyDeclared) {
+        manifest["uses-permission"].push({ $: { "android:name": name } });
+      }
     }
 
     return modConfig;

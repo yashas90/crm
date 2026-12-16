@@ -191,13 +191,16 @@ export async function syncCustomerCalls(): Promise<CustomerCallSyncResult> {
   try {
     const storedDeviceId = await AsyncStorage.getItem(DEVICE_ID_KEY);
     const batch = takeOldestCustomerCallBatch(pending);
-    const data = await apiPost<{ accepted: number; skipped: number; confirmed: boolean }>(
-      "/api/calls/customer-device-evidence",
-      {
-        deviceId: storedDeviceId || "android",
-        calls: batch,
-      },
-    );
+    const data = await apiPost<{
+      accepted: number;
+      skipped: number;
+      confirmed: boolean;
+      acceptedCallLogIds?: string[];
+      rejectedCallLogIds?: string[];
+    }>("/api/calls/customer-device-evidence", {
+      deviceId: storedDeviceId || "android",
+      calls: batch,
+    });
     if (!data?.confirmed) {
       const failure = handsetGap ?? "The server did not confirm this phone.";
       await AsyncStorage.setItem(FAILURE_KEY, failure);
@@ -211,14 +214,37 @@ export async function syncCustomerCalls(): Promise<CustomerCallSyncResult> {
       publish(next);
       return next;
     }
-    const sentIds = new Set(batch.map((row) => row.callLogId));
-    const remaining = pending.filter((row) => !sentIds.has(row.callLogId));
-    const latestSent = batch.reduce(
+    const explicit = Array.isArray(data.acceptedCallLogIds);
+    const acceptedIds = explicit
+      ? new Set(data.acceptedCallLogIds)
+      : new Set(batch.map((row) => row.callLogId));
+    const rejectedIds = new Set(data.rejectedCallLogIds ?? []);
+    const remaining = pending.filter(
+      (row) => !acceptedIds.has(row.callLogId) && !rejectedIds.has(row.callLogId),
+    );
+    const acceptedRows = batch.filter((row) => acceptedIds.has(row.callLogId));
+    const latestAccepted = acceptedRows.reduce(
       (latest, row) => Math.max(latest, Date.parse(row.startedAt)),
       0,
     );
+    const unresolved = batch.filter(
+      (row) => !acceptedIds.has(row.callLogId) && !rejectedIds.has(row.callLogId),
+    );
+    const oldestUnresolved = unresolved.reduce(
+      (oldest, row) => Math.min(oldest, Date.parse(row.startedAt)),
+      Number.POSITIVE_INFINITY,
+    );
+    const previousConfirmed = await readConfirmedMs();
     const moreRemain = remaining.length > 0 || batchLimited;
-    const confirmedMs = moreRemain && latestSent > 0 ? latestSent : Date.now();
+    let confirmedMs: number;
+    if (unresolved.length > 0 && Number.isFinite(oldestUnresolved)) {
+      const ceiling = oldestUnresolved - 1;
+      confirmedMs = previousConfirmed == null ? ceiling : Math.min(previousConfirmed, ceiling);
+    } else if (moreRemain) {
+      confirmedMs = latestAccepted > 0 ? latestAccepted : (previousConfirmed ?? Date.now());
+    } else {
+      confirmedMs = Date.now();
+    }
     if (remaining.length > 0) {
       await AsyncStorage.setItem(QUEUE_KEY, JSON.stringify(remaining));
     } else {
@@ -232,7 +258,7 @@ export async function syncCustomerCalls(): Promise<CustomerCallSyncResult> {
       pending: remaining.length,
       confirmedAt: new Date(confirmedMs).toISOString(),
       failure: handsetGap,
-      uploaded: batch.length,
+      uploaded: explicit ? acceptedRows.length : batch.length,
     };
     publish(next);
     return next;

@@ -171,7 +171,13 @@ export async function recordCustomerDeviceCalls(input: {
   actorUserId: string;
   deviceId: string;
   calls: CustomerDeviceCallInput[];
-}): Promise<{ accepted: number; skipped: number; confirmed: boolean }> {
+}): Promise<{
+  accepted: number;
+  skipped: number;
+  confirmed: boolean;
+  acceptedCallLogIds: string[];
+  rejectedCallLogIds: string[];
+}> {
   const db = getDb();
   const [actor] = await db
     .select({ phone: users.personalPhone, role: users.role })
@@ -179,16 +185,25 @@ export async function recordCustomerDeviceCalls(input: {
     .where(eq(users.id, input.actorUserId))
     .limit(1);
   if (!actor || actor.role !== "agent") {
-    return { accepted: 0, skipped: input.calls.length, confirmed: false };
+    return {
+      accepted: 0,
+      skipped: input.calls.length,
+      confirmed: false,
+      acceptedCallLogIds: [],
+      rejectedCallLogIds: [],
+    };
   }
   const personalKey = indianMobileKey(actor.phone);
 
   let accepted = 0;
   let skipped = 0;
+  const acceptedCallLogIds: string[] = [];
+  const rejectedCallLogIds: string[] = [];
   for (const call of input.calls.slice(0, 100)) {
     const key = indianMobileKey(call.phoneKey);
     if (!key || key === personalKey) {
       skipped += 1;
+      rejectedCallLogIds.push(call.callLogId);
       continue;
     }
     const matches = await matchingLeads(key);
@@ -210,6 +225,7 @@ export async function recordCustomerDeviceCalls(input: {
         : (lead?.phone ?? dataContact?.phone);
     if (!plan.accept || !phoneNumber) {
       skipped += 1;
+      rejectedCallLogIds.push(call.callLogId);
       continue;
     }
     const inserted = await db
@@ -226,9 +242,14 @@ export async function recordCustomerDeviceCalls(input: {
       })
       .onConflictDoNothing({ target: [agentCallLogs.userId, agentCallLogs.eventId] })
       .returning({ id: agentCallLogs.id });
-    if (inserted.length > 0) accepted += 1;
-    else skipped += 1;
+    if (inserted.length > 0) {
+      accepted += 1;
+      acceptedCallLogIds.push(call.callLogId);
+    } else {
+      skipped += 1;
+      rejectedCallLogIds.push(call.callLogId);
+    }
   }
   await markCustomerDeviceSync(input.actorUserId, input.deviceId);
-  return { accepted, skipped, confirmed: true };
+  return { accepted, skipped, confirmed: true, acceptedCallLogIds, rejectedCallLogIds };
 }

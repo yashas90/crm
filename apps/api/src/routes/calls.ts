@@ -11,6 +11,11 @@ import {
   listAssignedCustomerKeys,
   recordCustomerDeviceCalls,
 } from "../services/customerDeviceCallService.js";
+import {
+  callSessionOrigin,
+  createDataCentreCallSession,
+  submitDataCentreEvidence,
+} from "../services/dataCentreCallingService.js";
 import { leadService } from "../services/leadService.js";
 import {
   PersonalSimCallingError,
@@ -212,12 +217,18 @@ callsRoute.get("/summary", async (c) => {
   return c.json({ ok: true, data: summary });
 });
 
-const sessionSchema = z.object({
-  leadId: z.string().uuid(),
-  agentDeviceId: z.string().uuid(),
-  installationId: z.string().min(1),
-  destination: z.string().min(8),
-});
+const sessionSchema = z
+  .object({
+    leadId: z.string().uuid().optional(),
+    recordId: z.string().uuid().optional(),
+    agentDeviceId: z.string().uuid(),
+    installationId: z.string().min(1),
+    destination: z.string().min(8),
+    simSubscriptionId: z.string().min(1).max(128).optional(),
+  })
+  .refine((value) => Boolean(value.leadId) !== Boolean(value.recordId), {
+    message: "Send a sales lead or a Data Centre contact",
+  });
 
 callsRoute.get("/customer-match-keys", async (c) => {
   const authUser = c.get("authUser") as AuthUser;
@@ -267,10 +278,22 @@ callsRoute.post("/personal-sim/sessions", async (c) => {
     return c.json({ ok: false, error: { code: "VALIDATION_ERROR", message: "Invalid body" } }, 400);
   }
   try {
-    const data = await createPersonalSimSession({
-      actorUserId: authUser.id,
-      ...parsed.data,
-    });
+    const data = parsed.data.recordId
+      ? await createDataCentreCallSession({
+          actorUserId: authUser.id,
+          recordId: parsed.data.recordId,
+          agentDeviceId: parsed.data.agentDeviceId,
+          installationId: parsed.data.installationId,
+          destination: parsed.data.destination,
+          simSubscriptionId: parsed.data.simSubscriptionId ?? null,
+        })
+      : await createPersonalSimSession({
+          actorUserId: authUser.id,
+          leadId: parsed.data.leadId!,
+          agentDeviceId: parsed.data.agentDeviceId,
+          installationId: parsed.data.installationId,
+          destination: parsed.data.destination,
+        });
     return c.json({ ok: true, data: redactManagerCustomerView(authUser, data) });
   } catch (error) {
     if (error instanceof PersonalSimCallingError) {
@@ -290,6 +313,7 @@ const evidenceSchema = z.object({
   deviceObservedAt: z.string().datetime(),
   normalizedCallStart: z.string().datetime(),
   technicalFailure: z.boolean().default(false),
+  direction: z.enum(["incoming", "outgoing"]).default("outgoing"),
 });
 
 callsRoute.post("/personal-sim/evidence", async (c) => {
@@ -299,15 +323,40 @@ callsRoute.post("/personal-sim/evidence", async (c) => {
     return c.json({ ok: false, error: { code: "VALIDATION_ERROR", message: "Invalid body" } }, 400);
   }
   try {
-    const data = await submitPersonalSimEvidence({
-      actorUserId: authUser.id,
-      sessionId: parsed.data.sessionId,
-      callLogId: parsed.data.callLogId,
-      durationSeconds: parsed.data.durationSeconds,
-      deviceObservedAt: new Date(parsed.data.deviceObservedAt),
-      normalizedCallStart: new Date(parsed.data.normalizedCallStart),
-      technicalFailure: parsed.data.technicalFailure,
-    });
+    const origin = await callSessionOrigin(parsed.data.sessionId);
+    if (parsed.data.direction === "incoming" && origin !== "data_centre") {
+      return c.json(
+        {
+          ok: false,
+          error: {
+            code: "PERSONAL_SIM",
+            message: "incoming evidence is only stored for a Data Centre call",
+          },
+        },
+        400,
+      );
+    }
+    const data =
+      origin === "data_centre"
+        ? await submitDataCentreEvidence({
+            actorUserId: authUser.id,
+            sessionId: parsed.data.sessionId,
+            callLogId: parsed.data.callLogId,
+            durationSeconds: parsed.data.durationSeconds,
+            deviceObservedAt: new Date(parsed.data.deviceObservedAt),
+            normalizedCallStart: new Date(parsed.data.normalizedCallStart),
+            technicalFailure: parsed.data.technicalFailure,
+            direction: parsed.data.direction,
+          })
+        : await submitPersonalSimEvidence({
+            actorUserId: authUser.id,
+            sessionId: parsed.data.sessionId,
+            callLogId: parsed.data.callLogId,
+            durationSeconds: parsed.data.durationSeconds,
+            deviceObservedAt: new Date(parsed.data.deviceObservedAt),
+            normalizedCallStart: new Date(parsed.data.normalizedCallStart),
+            technicalFailure: parsed.data.technicalFailure,
+          });
     return c.json({ ok: true, data });
   } catch (error) {
     if (error instanceof PersonalSimCallingError) {
