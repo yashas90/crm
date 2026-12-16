@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildLeadsSearchParams,
   defaultLeadsUrlFilters,
+  filtersForOwnershipScope,
   leadsBaseFiltersToQuery,
   leadsFiltersToQuery,
   parseLeadsPageUrl,
@@ -180,7 +181,49 @@ describe("leads URL filters", () => {
       userId: "user-1",
     });
     expect(query.assignedTo).toBe("user-1");
-    expect(query.excludeDuplicates).toBe("true");
+    expect(query.excludeDuplicates).toBeUndefined();
+  });
+
+  it("shows every owned lead when My Leads has no status filter", () => {
+    const query = leadsFiltersToQuery(defaultLeadsUrlFilters(), {
+      scope: "my",
+      stage: "all",
+      userId: "user-1",
+    });
+    expect(query.assignedTo).toBe("user-1");
+    expect(query.status).toBeUndefined();
+    expect(query.activeOnly).toBeUndefined();
+    expect(query.excludeNew).toBeUndefined();
+    expect(query.exactStatus).toBeUndefined();
+  });
+
+  it("treats New as the stored lead status inside the current ownership scope", () => {
+    const query = leadsFiltersToQuery(defaultLeadsUrlFilters(), {
+      scope: "my",
+      stage: "new",
+      userId: "user-1",
+    });
+    expect(query.assignedTo).toBe("user-1");
+    expect(query.status).toBe("new");
+    expect(query.exactStatus).toBe("true");
+    expect(query.excludeNew).toBeUndefined();
+  });
+
+  it("clears a previously selected New status when opening My Leads", () => {
+    const cleared = filtersForOwnershipScope({
+      ...defaultLeadsUrlFilters(),
+      status: "new",
+      activeOnly: true,
+      missingNextAction: true,
+      search: "KIADB",
+    });
+    expect(cleared.status).toBe("");
+    expect(cleared.activeOnly).toBe(false);
+    expect(cleared.missingNextAction).toBe(false);
+    expect(cleared.search).toBe("KIADB");
+    const query = leadsFiltersToQuery(cleared, { scope: "my", stage: "all", userId: "admin" });
+    expect(query.status).toBeUndefined();
+    expect(query.assignedTo).toBe("admin");
   });
 
   it("requests the missing-next-action review without a conflicting stage status", () => {

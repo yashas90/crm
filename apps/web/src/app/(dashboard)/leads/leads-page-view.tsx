@@ -46,6 +46,7 @@ import {
   buildLeadsSearchParams,
   countAdvancedLeadsFilters,
   defaultLeadsUrlFilters,
+  filtersForOwnershipScope,
   leadsBaseFiltersToQuery,
   leadsFiltersToQuery,
   leadsSharedFiltersToQuery,
@@ -336,19 +337,46 @@ export function LeadsPageView() {
   const [openLeadId, setOpenLeadId] = useState<string | null>(null);
   const advancedFilterCount = countAdvancedLeadsFilters(filters);
 
+  const handleScopeChange = (nextScope: LeadsScope) => {
+    setScope(nextScope);
+    if (nextScope === "all" || nextScope === "my" || nextScope === "teams") {
+      setStage("all");
+      setFilters((current) => filtersForOwnershipScope(current));
+    }
+  };
+
+  const handleStageChange = (nextStage: LeadsStage) => {
+    setStage(nextStage);
+    setFilters((current) => ({
+      ...current,
+      status: "",
+      activeOnly: nextStage === "active",
+      followUpFilter: "",
+      missingNextAction: false,
+    }));
+  };
+
   const handleStatusChange = (status: string) => {
-    setFilters((current) => ({ ...current, status, activeOnly: false }));
+    setFilters((current) => ({
+      ...current,
+      status,
+      activeOnly: false,
+      followUpFilter: "",
+      missingNextAction: false,
+    }));
     if (status === "new") setStage("new");
     else if (status === "contacted") setStage("pending");
     else if (status === "qualified") setStage("eoi");
-    else setStage("active");
+    else if (status) setStage("active");
+    else setStage("all");
   };
 
   const handleClearFilters = () => {
     setFilters(defaultLeadsUrlFilters());
     setSearchDraft("");
-    setScope("all");
-    setStage("active");
+    if (scope !== "all" && scope !== "my" && scope !== "teams") setScope("all");
+    setStage("all");
+    setPage(1);
     setOpenLeadId(null);
   };
 
@@ -463,8 +491,8 @@ export function LeadsPageView() {
           scopeCounts={tabCounts.data?.scope}
           stageCounts={tabCounts.data?.stage}
           isLoading={scopeCountsLoading}
-          onScopeChange={setScope}
-          onStageChange={setStage}
+          onScopeChange={handleScopeChange}
+          onStageChange={handleStageChange}
           reviewSelected={filters.missingNextAction}
           reviewCount={tabCounts.data?.stage.needsFollowUpReview}
           onReviewChange={(selected) =>
@@ -475,10 +503,10 @@ export function LeadsPageView() {
 
       <LeadsWorkspaceToolbar
         scope={scope}
-        onScopeChange={setScope}
+        onScopeChange={handleScopeChange}
         scopeCounts={tabCounts.data?.scope}
         stage={stage}
-        onStageChange={setStage}
+        onStageChange={handleStageChange}
         stageCounts={tabCounts.data?.stage}
         searchDraft={searchDraft}
         onSearchDraftChange={setSearchDraft}
@@ -623,6 +651,13 @@ export function LeadsPageView() {
               onSelectionChange={setSelectedLeadIds}
               onEdit={setEditingLead}
               onAddLead={() => setShowForm(true)}
+              filtersActive={
+                stage !== "all" ||
+                (scope !== "all" && scope !== "my" && scope !== "teams") ||
+                advancedFilterCount > 0 ||
+                Boolean(filters.search || filters.dateFrom || filters.missingNextAction)
+              }
+              onClearFilters={handleClearFilters}
               highlightQuery={filters.search}
               showSlaColumn={scope === "sla"}
               slaInactiveDays={filters.slaInactiveDays}
@@ -644,10 +679,10 @@ export function LeadsPageView() {
         onOpenChange={setAdvancedOpen}
         filters={filters}
         scope={scope}
-        onScopeChange={setScope}
+        onScopeChange={handleScopeChange}
         scopeCounts={tabCounts.data?.scope}
         scopeCountsLoading={scopeCountsLoading}
-        onStageChange={setStage}
+        onStageChange={handleStageChange}
         onApply={(nextFilters, nextScope) => {
           setFilters(nextFilters);
           setScope(nextScope);
@@ -674,7 +709,7 @@ export function LeadsPageView() {
         onViewBatch={(batch) => {
           setPage(1);
           setScope("all");
-          setStage("active");
+          setStage("all");
           setFilters(
             postImportLeadsFilters({
               batchId: batch.id,

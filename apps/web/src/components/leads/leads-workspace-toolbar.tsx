@@ -19,7 +19,7 @@ import { Button } from "@propninja/ui/button";
 import { Input } from "@propninja/ui/input";
 import { Label } from "@propninja/ui/label";
 import { cn } from "@propninja/ui/lib/utils";
-import { Columns3, Filter, Search } from "lucide-react";
+import { Columns3, Filter, Search, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 const controlClass =
@@ -97,6 +97,24 @@ export function LeadsWorkspaceToolbar({
     stageFiltersApply,
     isAdmin,
   });
+
+  function clearSelection(id: string) {
+    if (id === "bucket") onScopeChange("all");
+    else if (id === "stage" || id === "status") onStageChange("all");
+    else if (id === "source") {
+      onFiltersChange({ ...filters, source: "", adLeadsOnly: false });
+    } else if (id === "project") onFiltersChange({ ...filters, filterProjectId: "" });
+    else if (id === "assignee") onFiltersChange({ ...filters, filterAssignTo: [] });
+    else if (id === "date") {
+      onDatePresetChange("all");
+    } else if (id === "search") {
+      onSearchDraftChange("");
+      onFiltersChange({ ...filters, search: "" });
+    } else if (id === "review") onFiltersChange({ ...filters, missingNextAction: false });
+    else if (id === "import") {
+      onFiltersChange({ ...filters, importBatchId: "", importBatchLabel: "" });
+    }
+  }
 
   useEffect(() => {
     function handlePointerDown(event: MouseEvent) {
@@ -303,6 +321,7 @@ export function LeadsWorkspaceToolbar({
           disabled={!stageFiltersApply}
           onChange={(event) => onStageChange(event.target.value as LeadsStage)}
         >
+          <option value="all">All statuses</option>
           {LEAD_STAGES.map((item) => (
             <option key={item.id} value={item.id}>
               {item.label}
@@ -422,9 +441,20 @@ export function LeadsWorkspaceToolbar({
       ) : null}
 
       {selections.length > 0 ? (
-        <p className="truncate text-xs text-muted-foreground" aria-live="polite">
-          {selections.length} active: {selections.join(" · ")}
-        </p>
+        <div className="flex flex-wrap gap-1.5" aria-label="Active filters">
+          {selections.map((selection) => (
+            <button
+              key={selection.id}
+              type="button"
+              className="inline-flex items-center gap-1 rounded-full border border-border bg-muted/50 px-2 py-0.5 text-xs text-foreground hover:bg-muted"
+              onClick={() => clearSelection(selection.id)}
+            >
+              {selection.label}
+              <X className="h-3 w-3" aria-hidden />
+              <span className="sr-only">Remove {selection.label}</span>
+            </button>
+          ))}
+        </div>
       ) : null}
     </div>
   );
@@ -443,36 +473,43 @@ function describeActiveFilters({
   stageFiltersApply: boolean;
   isAdmin: boolean;
 }) {
-  const selections: string[] = [];
+  const selections: { id: string; label: string }[] = [];
   const secondary = LEADS_SECONDARY_SCOPES.find(
     (item) => item.id === scope && (!item.adminOnly || isAdmin),
   );
-  if (secondary) selections.push(secondary.label);
-  else if (scope === "my") selections.push("My");
-  else if (scope === "teams") selections.push("Team");
+  if (secondary) selections.push({ id: "bucket", label: secondary.label });
 
-  if (stageFiltersApply && stage !== "active") {
-    selections.push(LEAD_STAGES.find((item) => item.id === stage)?.label ?? stage);
+  if (stageFiltersApply && stage !== "all") {
+    selections.push({
+      id: "stage",
+      label: LEAD_STAGES.find((item) => item.id === stage)?.label ?? stage,
+    });
   }
   if (filters.status && !["new", "contacted", "qualified"].includes(filters.status)) {
-    selections.push(STATUS_LABELS[filters.status] ?? filters.status);
+    selections.push({ id: "status", label: STATUS_LABELS[filters.status] ?? filters.status });
   }
-  if (filters.adLeadsOnly) selections.push("All Ad Leads");
-  else if (filters.source) selections.push(filters.source);
-  if (filters.filterProjectId) selections.push("Project");
+  if (filters.adLeadsOnly) selections.push({ id: "source", label: "All Ad Leads" });
+  else if (filters.source) selections.push({ id: "source", label: filters.source });
+  if (filters.filterProjectId) selections.push({ id: "project", label: "Project" });
   if (filters.filterAssignTo.length > 0) {
-    selections.push(
-      filters.filterAssignTo.length === 1
-        ? "1 assignee"
-        : `${filters.filterAssignTo.length} assignees`,
-    );
+    selections.push({
+      id: "assignee",
+      label:
+        filters.filterAssignTo.length === 1
+          ? "1 assignee"
+          : `${filters.filterAssignTo.length} assignees`,
+    });
   }
   if (filters.datePreset !== "all") {
     const label = LEADS_DATE_PRESETS.find((preset) => preset.id === filters.datePreset)?.label;
-    selections.push(label ?? "Date");
+    selections.push({ id: "date", label: label ?? "Date" });
   }
-  if (filters.search.trim()) selections.push(`Search “${filters.search.trim()}”`);
-  if (filters.missingNextAction) selections.push("Needs next action");
-  if (filters.importBatchId) selections.push(filters.importBatchLabel || "CSV upload");
+  if (filters.search.trim()) {
+    selections.push({ id: "search", label: `Search “${filters.search.trim()}”` });
+  }
+  if (filters.missingNextAction) selections.push({ id: "review", label: "Needs next action" });
+  if (filters.importBatchId) {
+    selections.push({ id: "import", label: filters.importBatchLabel || "CSV upload" });
+  }
   return selections;
 }

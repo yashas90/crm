@@ -53,6 +53,8 @@ type LeadsTableProps = {
   leads: LeadRow[];
   onEdit: (lead: LeadRow) => void;
   onAddLead?: () => void;
+  filtersActive?: boolean;
+  onClearFilters?: () => void;
   isLoading?: boolean;
   columnsToShow?: LeadsColumnVisibility;
   page?: number;
@@ -439,6 +441,8 @@ export const LeadsTable = memo(function LeadsTable({
   leads,
   onEdit,
   onAddLead,
+  filtersActive = false,
+  onClearFilters,
   isLoading = false,
   columnsToShow = DEFAULT_LEADS_COLUMN_VISIBILITY,
   page = 1,
@@ -514,8 +518,8 @@ export const LeadsTable = memo(function LeadsTable({
             ? "All active pipeline leads have recent engagement within the selected inactivity threshold."
             : "Try clearing filters or the CSV upload chip, or add a new lead to get started."
         }
-        actionLabel={showSlaColumn ? undefined : "Add Lead"}
-        onActionClick={showSlaColumn ? undefined : onAddLead}
+        actionLabel={filtersActive ? "Clear Filters" : showSlaColumn ? undefined : "Add Lead"}
+        onActionClick={filtersActive ? onClearFilters : showSlaColumn ? undefined : onAddLead}
         icon={<Users className="h-7 w-7" />}
       />
     );

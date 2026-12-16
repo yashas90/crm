@@ -41,7 +41,10 @@ describe("LeadWorkspaceMetrics", () => {
 
     expect(screen.getByRole("button", { name: /All leads/i })).toHaveTextContent("12");
     expect(screen.getByRole("button", { name: /My leads/i })).toHaveTextContent("3");
+    expect(screen.getByRole("button", { name: /^Team/i })).toHaveTextContent("0");
     expect(screen.getByRole("button", { name: /^New/i })).toHaveTextContent("4");
+    fireEvent.click(screen.getByRole("button", { name: /My leads/i }));
+    expect(onScopeChange).toHaveBeenCalledWith("my");
     fireEvent.click(screen.getByRole("button", { name: /Overdue follow-ups/i }));
     expect(onStageChange).toHaveBeenCalledWith("overdue");
   });

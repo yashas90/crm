@@ -2,7 +2,7 @@ import type { LeadsScope } from "@/lib/leads-scope";
 import type { LeadsUrlFilters } from "@/lib/leads-url-filters";
 
 /** Pipeline stage chips shown below scope tabs on the leads list. */
-export type LeadsStage = "active" | "new" | "pending" | "scheduled" | "overdue" | "eoi";
+export type LeadsStage = "all" | "active" | "new" | "pending" | "scheduled" | "overdue" | "eoi";
 
 export type LeadStageCounts = Record<LeadsStage, number>;
 
@@ -50,7 +50,7 @@ export const LEAD_STAGES: {
 ];
 
 export function defaultLeadsStage(): LeadsStage {
-  return "active";
+  return "all";
 }
 
 /** Inverse of stageFromUrlFilters — writes bookmarkable query params. */
@@ -60,6 +60,8 @@ export function stageToUrlParams(stage: LeadsStage): {
   followUp?: string;
 } {
   switch (stage) {
+    case "all":
+      return {};
     case "active":
       return { active: "true" };
     case "new":
@@ -73,7 +75,7 @@ export function stageToUrlParams(stage: LeadsStage): {
     case "eoi":
       return { status: "qualified" };
     default:
-      return { active: "true" };
+      return {};
   }
 }
 
@@ -86,13 +88,15 @@ export function stageFromUrlFilters(filters: LeadsUrlFilters): LeadsStage {
   if (filters.followUpFilter === "upcoming" || filters.followUpFilter === "due_today") {
     return "scheduled";
   }
-  return "active";
+  return "all";
 }
 
 type StageQuerySlice = {
   status?: string;
   activeOnly?: string;
   excludeNew?: string;
+  /** Web New/Pending use the stored lead status. Mobile omits this and keeps the 24h window. */
+  exactStatus?: string;
   followUpDueBefore?: string;
   followUpDueAfter?: string;
   orderByFollowUp?: string;
@@ -102,14 +106,17 @@ type StageQuerySlice = {
  * Map a stage chip to list API filters.
  * - Active = open pipeline excluding untouched `new` (worked / updated leads).
  * - Unassigned + Active = all open unassigned including `new` (pool is mostly untouched).
- * - New = `lead_status=new` and created within 24h (API enforces freshness).
- * - Pending = `lead_status=contacted` (called/touched or aged past 24h).
+ * - All = no status filter. Ownership tabs use this so every assigned lead stays visible.
+ * - New = stored `lead_status=new`, including leads older than 24 hours.
+ * - Pending = stored `lead_status=contacted` with no follow-up.
  * - EOI uses lead_status=qualified (pipeline stage before negotiation).
  */
 export function stageToQueryParams(stage: LeadsStage, scope?: LeadsScope): StageQuerySlice {
   const now = new Date().toISOString();
 
   switch (stage) {
+    case "all":
+      return {};
     case "active":
       // Unassigned leads are usually still `new`; excluding them emptied the list
       // while the Unassigned badge still showed a count.
@@ -118,9 +125,9 @@ export function stageToQueryParams(stage: LeadsStage, scope?: LeadsScope): Stage
       }
       return { activeOnly: "true", excludeNew: "true" };
     case "new":
-      return { status: "new" };
+      return { status: "new", exactStatus: "true" };
     case "pending":
-      return { status: "contacted" };
+      return { status: "contacted", exactStatus: "true" };
     case "scheduled":
       return {
         followUpDueAfter: now,
@@ -136,9 +143,6 @@ export function stageToQueryParams(stage: LeadsStage, scope?: LeadsScope): Stage
     case "eoi":
       return { status: "qualified" };
     default:
-      if (scope === "unassigned") {
-        return { activeOnly: "true" };
-      }
-      return { activeOnly: "true", excludeNew: "true" };
+      return {};
   }
 }

@@ -45,11 +45,8 @@ export function LeadWorkspaceMetrics({
       id: "all",
       label: "All leads",
       value: scopeCounts?.all,
-      selected: scope === "all" && stage === "active",
-      onSelect: () => {
-        onScopeChange("all");
-        onStageChange("active");
-      },
+      selected: scope === "all",
+      onSelect: () => onScopeChange("all"),
     },
     {
       id: "my",
@@ -59,6 +56,13 @@ export function LeadWorkspaceMetrics({
       onSelect: () => onScopeChange("my"),
     },
     {
+      id: "teams",
+      label: "Team",
+      value: scopeCounts?.teams,
+      selected: scope === "teams",
+      onSelect: () => onScopeChange("teams"),
+    },
+    {
       id: "new",
       label: "New",
       value: stageCounts?.new,
@@ -66,6 +70,7 @@ export function LeadWorkspaceMetrics({
       onSelect: () => {
         if (!scopeUsesStageFilters(scope)) onScopeChange(stageScope);
         onStageChange("new");
+        onReviewChange?.(false);
       },
     },
     {
@@ -76,6 +81,7 @@ export function LeadWorkspaceMetrics({
       onSelect: () => {
         if (!scopeUsesStageFilters(scope)) onScopeChange(stageScope);
         onStageChange("overdue");
+        onReviewChange?.(false);
       },
     },
   ];
@@ -86,7 +92,10 @@ export function LeadWorkspaceMetrics({
         label: "Needs next action",
         value: reviewCount,
         selected: reviewSelected,
-        onSelect: () => onReviewChange(!reviewSelected),
+        onSelect: () => {
+          if (!reviewSelected) onStageChange("all");
+          onReviewChange(!reviewSelected);
+        },
       }
     : null;
 

@@ -24,7 +24,12 @@ export function EmptyState({
   className,
 }: EmptyStateProps) {
   return (
-    <Card className={cn("border-dashed bg-neutral-50", className)}>
+    <Card
+      className={cn(
+        "border-dashed bg-neutral-50 dark:bg-card dark:text-card-foreground",
+        className,
+      )}
+    >
       <CardContent className="flex flex-col items-center justify-center px-6 py-12 text-center">
         <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl border border-slate-200 bg-slate-100 shadow-sm dark:border-white/10 dark:bg-white/10">
           {icon ?? <Inbox className="h-7 w-7" />}

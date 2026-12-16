@@ -90,13 +90,9 @@ export function scopeToQueryParams(
 } {
   switch (scope) {
     case "my":
-      return userId
-        ? { assignedTo: userId, excludeDuplicates: "true" }
-        : { excludeDuplicates: "true" };
+      return userId ? { assignedTo: userId } : {};
     case "teams":
-      return userId
-        ? { teamLeads: "true", excludeDuplicates: "true" }
-        : { excludeDuplicates: "true" };
+      return userId ? { teamLeads: "true" } : {};
     case "unassigned":
       return { unassigned: "true", excludeDuplicates: "true" };
     case "deleted":
@@ -110,6 +106,6 @@ export function scopeToQueryParams(
     case "sla":
       return { slaOnly: "true", excludeDuplicates: "true" };
     default:
-      return { excludeDuplicates: "true" };
+      return {};
   }
 }

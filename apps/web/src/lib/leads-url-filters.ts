@@ -218,6 +218,21 @@ export function buildLeadsSearchParams(
   return params.toString();
 }
 
+/** Ownership tabs drop status, buckets, and advanced filters. Search and visible source/date stay. */
+export function filtersForOwnershipScope(current: LeadsUrlFilters): LeadsUrlFilters {
+  return {
+    ...defaultLeadsUrlFilters(),
+    search: current.search,
+    source: current.source,
+    adLeadsOnly: current.adLeadsOnly,
+    temperature: current.temperature,
+    tags: current.tags,
+    datePreset: current.datePreset,
+    dateFrom: current.dateFrom,
+    dateTo: current.dateTo,
+  };
+}
+
 export function countAdvancedLeadsFilters(filters: LeadsUrlFilters) {
   let count = 0;
   if (filters.status) count += 1;
@@ -253,7 +268,7 @@ function resolveScopeAssignment(filters: LeadsUrlFilters, scope: LeadsScope, use
     deletedOnly: scopeParams.deletedOnly,
     teamLeads: undefined,
     duplicatesOnly: scopeParams.duplicatesOnly,
-    excludeDuplicates: scopeParams.excludeDuplicates ?? "true",
+    excludeDuplicates: scopeParams.excludeDuplicates,
     reEnquiredOnly: scopeParams.reEnquiredOnly,
     naLeadsOnly: undefined,
     slaOnly: undefined,
@@ -359,6 +374,7 @@ export function leadsFiltersToQuery(
     ...base,
     ...(hasSearch ? { excludeDuplicates: undefined } : {}),
     status: stageParams.status ?? explicitStatus,
+    exactStatus: stageParams.exactStatus,
     activeOnly: explicitStatus ? undefined : stageParams.activeOnly,
     excludeNew: explicitStatus ? undefined : stageParams.excludeNew,
     followUpDueBefore: explicitStatus ? undefined : stageParams.followUpDueBefore,

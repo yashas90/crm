@@ -63,6 +63,10 @@ export const listLeadsQuerySchema = z
       .enum(["true", "false"])
       .optional()
       .transform((v) => v === "true"),
+    exactStatus: z
+      .enum(["true", "false"])
+      .optional()
+      .transform((v) => v === "true"),
     deletedOnly: z
       .enum(["true", "false"])
       .optional()
