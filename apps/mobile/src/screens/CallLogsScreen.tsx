@@ -8,6 +8,7 @@ import {
   useCallLogsInfinite,
   useCallLogsSummaryBar,
 } from "@/hooks/use-call-logs";
+import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import { useRefreshOnFocus } from "@/hooks/useRefreshOnFocus";
 import {
   CALL_DATE_FILTERS,
@@ -138,6 +139,7 @@ function CallLogsScreenContent({ navigation, route }: Props) {
     [logs, summary],
   );
 
+  const pull = usePullToRefresh("call-logs", refetchAll);
   useRefreshOnFocus(refetchAll);
 
   const handleViewLead = useCallback(
@@ -247,8 +249,8 @@ function CallLogsScreenContent({ navigation, route }: Props) {
       }}
       refreshControl={
         <RefreshControl
-          refreshing={logs.isRefetching && !logs.isFetchingNextPage}
-          onRefresh={() => void refetchAll()}
+          refreshing={pull.refreshing}
+          onRefresh={() => void pull.onRefresh()}
           tintColor={colors.primary}
         />
       }

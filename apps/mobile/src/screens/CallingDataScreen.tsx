@@ -821,17 +821,19 @@ export function CallingDataScreen(_props: object = {}) {
           </View>
         </Modal>
       ) : null}
-      {pendingDial && !active && !simTarget ? (
-        <Pressable
-          testID="calling-log-outcome-banner"
-          style={styles.pendingBanner}
-          onPress={() => openOutcomeFor(pendingDial)}
-        >
-          <Text style={styles.pendingBannerText}>
-            Call in progress — tap to log outcome for {pendingDial.name}
-          </Text>
-        </Pressable>
-      ) : null}
+      <View testID="calling-banner-slot" style={styles.bannerSlot}>
+        {pendingDial && !active && !simTarget ? (
+          <Pressable
+            testID="calling-log-outcome-banner"
+            style={styles.pendingBanner}
+            onPress={() => openOutcomeFor(pendingDial)}
+          >
+            <Text style={styles.pendingBannerText} numberOfLines={2}>
+              Call in progress — tap to log outcome for {pendingDial.name}
+            </Text>
+          </Pressable>
+        ) : null}
+      </View>
       <View testID={`calling-state-${renderState}`} style={{ flex: 1 }}>
         {renderState === "INITIAL_LOADING" ? <ListSkeleton rows={6} /> : null}
         {renderState === "RECOVERABLE_ERROR" ? (
@@ -1252,13 +1254,18 @@ function formatCountdown(ms: number) {
 function createStyles(colors: { [key: string]: string }) {
   return StyleSheet.create({
     screen: { flex: 1, backgroundColor: colors.background },
-    pendingBanner: {
+    bannerSlot: {
+      height: 52,
       marginHorizontal: spacing.md,
       marginBottom: spacing.sm,
+      justifyContent: "center",
+    },
+    pendingBanner: {
+      height: 52,
       borderRadius: radii.md,
       backgroundColor: colors.primary,
-      paddingVertical: 12,
       paddingHorizontal: spacing.md,
+      justifyContent: "center",
     },
     pendingBannerText: {
       color: "#fff",

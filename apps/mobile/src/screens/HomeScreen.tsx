@@ -3,6 +3,7 @@ import { Card } from "@/components/ui/Card";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { SkeletonBox } from "@/components/ui/Skeleton";
 import { useIsAdmin, useIsAgent, useIsManager } from "@/hooks/use-role";
+import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import { apiGet, apiPost } from "@/lib/apiClient";
 import { callingReportRefetchInterval } from "@/lib/callingReportLive";
 import { dialPhoneNumber } from "@/lib/phoneActions";
@@ -215,6 +216,7 @@ export function HomeScreen({ navigation }: Props) {
 
   const data = brief.data;
   const loading = brief.isLoading && !data;
+  const pull = usePullToRefresh("home", () => Promise.all([brief.refetch(), workspace.refetch()]));
   const minutes = Math.max(0, Math.floor((Date.now() - brief.dataUpdatedAt) / 60_000));
 
   if (brief.isError && !data) {
@@ -236,11 +238,8 @@ export function HomeScreen({ navigation }: Props) {
         contentContainerStyle={[styles.content, { paddingBottom: TAB_BAR_SCROLL_PADDING }]}
         refreshControl={
           <RefreshControl
-            refreshing={brief.isRefetching}
-            onRefresh={() => {
-              void brief.refetch();
-              void workspace.refetch();
-            }}
+            refreshing={pull.refreshing}
+            onRefresh={() => void pull.onRefresh()}
             tintColor={colors.primary}
           />
         }

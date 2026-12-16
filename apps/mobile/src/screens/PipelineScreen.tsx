@@ -10,6 +10,7 @@ import { type PipelineFilter, usePipelineLeads, useUpdateLeadStage } from "@/hoo
 import { usePipelineStages } from "@/hooks/use-pipeline-stages";
 import { useIsManager } from "@/hooks/use-role";
 import { useTeamMembers } from "@/hooks/use-users";
+import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import { useRefreshOnFocus } from "@/hooks/useRefreshOnFocus";
 import { buildLeadBrowserParams } from "@/lib/lead-browser";
 import { isNaLeadStatus } from "@/lib/lead-status-options";
@@ -98,6 +99,7 @@ export function PipelineScreen({ navigation }: Props) {
 
   const refetch = useCallback(() => pipeline.refetch(), [pipeline]);
   useRefreshOnFocus(refetch);
+  const pull = usePullToRefresh("pipeline", () => refetch());
 
   const agentLabel =
     filter === "all"
@@ -201,8 +203,8 @@ export function PipelineScreen({ navigation }: Props) {
           }}
           refreshControl={
             <RefreshControl
-              refreshing={pipeline.isRefetching}
-              onRefresh={() => void refetch()}
+              refreshing={pull.refreshing}
+              onRefresh={() => void pull.onRefresh()}
               tintColor={colors.primary}
             />
           }

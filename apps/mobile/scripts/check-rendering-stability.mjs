@@ -4,6 +4,7 @@
  *   stability-allow-scroll: <reason>
  *   stability-allow-app-state: <reason>
  *   stability-allow-null: <reason>
+ *   stability-allow-invalidate: <reason>
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -16,6 +17,10 @@ const unstableKey = /key=\{(?:Date\.now|Math\.random|refresh)/;
 const reloadCall = /Updates\.reload|reloadAsync\s*\(/;
 const appStateCall = /AppState\.addEventListener/;
 const returnNull = /return null;/;
+const backgroundSpinner = /refreshing=\{[^}\n]*\bis(?:Refetching|Fetching)\b/;
+const indefiniteRefreshing = /is(?:Refetching|Fetching)\s*\?\s*["']Refreshing/;
+const zeroFocusInterval = /minIntervalMs:\s*0\b/;
+const invalidateAll = /invalidateQueries\(\s*(?:\{\s*refetchType:\s*["']active["']\s*\}|\s*)\s*\)/;
 
 const failures = [];
 
@@ -57,6 +62,18 @@ function walk(dir) {
         !previous.includes("stability-allow-null:")
       ) {
         failures.push(`${relative}:${index + 1} screen returns null`);
+      }
+      if (backgroundSpinner.test(line)) {
+        failures.push(`${relative}:${index + 1} background fetching is bound to RefreshControl`);
+      }
+      if (indefiniteRefreshing.test(line)) {
+        failures.push(`${relative}:${index + 1} Refreshing label follows background fetching`);
+      }
+      if (zeroFocusInterval.test(line)) {
+        failures.push(`${relative}:${index + 1} focus refresh has no interval`);
+      }
+      if (invalidateAll.test(line) && !previous.includes("stability-allow-invalidate:")) {
+        failures.push(`${relative}:${index + 1} invalidates every active query`);
       }
     }
     if (appStateCount > 1 && appStateAllowed !== appStateCount) {

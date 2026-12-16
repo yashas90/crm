@@ -33,7 +33,7 @@ describe("customer call sync plan", () => {
 
   it("schedules follow-up scans after a call and when the app returns", () => {
     expect(customerCallSyncDelays("call-finished")).toEqual([0, 8_000, 25_000]);
-    expect(customerCallSyncDelays("foreground")).toEqual([0, 8_000, 25_000]);
+    expect(customerCallSyncDelays("foreground")).toEqual([0]);
     expect(customerCallSyncDelays("online")).toEqual([0]);
     expect(customerCallSyncDelays("background")).toEqual([0]);
     expect(customerCallSyncDelays("manual")).toEqual([0]);

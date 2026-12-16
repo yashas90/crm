@@ -219,9 +219,9 @@ export function ProfilePerformanceSection({ onOpenCallLogs }: ProfilePerformance
         />
       ) : null}
 
-      {isRefetching ? (
-        <ActivityIndicator color={colors.primary} size="small" style={styles.refreshing} />
-      ) : null}
+      <View style={styles.refreshing}>
+        {isRefetching ? <ActivityIndicator color={colors.primary} size="small" /> : null}
+      </View>
     </View>
   );
 }
@@ -316,7 +316,7 @@ function createStyles(colors: { [key: string]: string }) {
     loader: { marginVertical: spacing.lg },
     errorBox: { padding: spacing.md },
     errorText: { color: colors.danger, textAlign: "center" },
-    refreshing: { marginTop: spacing.sm },
+    refreshing: { height: 16, marginTop: spacing.sm, alignItems: "center" },
   });
 }
 

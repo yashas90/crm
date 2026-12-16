@@ -6,6 +6,7 @@ import {
   useUploadDocument,
 } from "@/hooks/use-documents";
 import { useIsManager } from "@/hooks/use-role";
+import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import { getApiUrl } from "@/lib/apiClient";
 import { FLAT_LIST_PERF } from "@/lib/flatList";
 import { useTheme } from "@/providers/theme-provider";
@@ -39,7 +40,8 @@ export function DocumentsLibraryScreen() {
   const isManager = useIsManager();
   const [search, setSearch] = useState("");
   const [uploading, setUploading] = useState(false);
-  const { data, isLoading, isError, refetch, isRefetching } = useDocuments(search || undefined);
+  const { data, isLoading, isError, refetch } = useDocuments(search || undefined);
+  const pull = usePullToRefresh("documents", () => refetch());
   const upload = useUploadDocument();
   const deleteDoc = useDeleteDocument();
 
@@ -117,7 +119,7 @@ export function DocumentsLibraryScreen() {
           {...FLAT_LIST_PERF}
           contentContainerStyle={{ paddingBottom: insets.bottom + 100 }}
           refreshControl={
-            <RefreshControl refreshing={isRefetching} onRefresh={() => void refetch()} />
+            <RefreshControl refreshing={pull.refreshing} onRefresh={() => void pull.onRefresh()} />
           }
           renderItem={({ item }) => (
             <View style={styles.row}>

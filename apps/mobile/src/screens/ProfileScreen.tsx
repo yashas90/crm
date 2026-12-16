@@ -7,6 +7,7 @@ import { useTodayCallSummary } from "@/hooks/use-calls";
 import { useLeadScopeCounts } from "@/hooks/use-leads";
 import { useIsAdmin, useIsAgent } from "@/hooks/use-role";
 import { useMyTasks } from "@/hooks/use-tasks";
+import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import { getApiUrl } from "@/lib/apiClient";
 import { buildDiagnosticReport, loadStabilityTrace } from "@/lib/stabilityTrace";
 import { ScreenSuspense, lazyNamed } from "@/navigation/lazyScreen";
@@ -67,7 +68,7 @@ export function ProfileScreen({
   const isAdmin = useIsAdmin();
   const isAgent = useIsAgent();
   const [loggingOut, setLoggingOut] = useState(false);
-  const { data: user, isLoading, refetch, isRefetching } = useCurrentUser();
+  const { data: user, isLoading, refetch } = useCurrentUser();
   const { data: callSummary, refetch: refetchCalls } = useTodayCallSummary();
   const { data: scopeCounts, refetch: refetchScope } = useLeadScopeCounts();
   const { data: myTasks, refetch: refetchTasks } = useMyTasks();
@@ -82,9 +83,9 @@ export function ProfileScreen({
     }
   }
 
-  function handleRefresh() {
-    void Promise.all([refetch(), refetchCalls(), refetchScope(), refetchTasks()]);
-  }
+  const pull = usePullToRefresh("profile", () =>
+    Promise.all([refetch(), refetchCalls(), refetchScope(), refetchTasks()]),
+  );
 
   const themeModes = [
     ["light", "Light"],
@@ -102,8 +103,8 @@ export function ProfileScreen({
         ]}
         refreshControl={
           <RefreshControl
-            refreshing={isRefetching}
-            onRefresh={handleRefresh}
+            refreshing={pull.refreshing}
+            onRefresh={() => void pull.onRefresh()}
             tintColor={colors.primary}
           />
         }

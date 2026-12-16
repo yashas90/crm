@@ -4,6 +4,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { type TeamCallLogItem, useTeamCallLogsInfinite } from "@/hooks/use-team-calls";
 import { useTeamMembers } from "@/hooks/use-users";
+import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import { useRefreshOnFocus } from "@/hooks/useRefreshOnFocus";
 import {
   CALL_DATE_FILTERS,
@@ -77,6 +78,7 @@ function TeamCallLogsContent({ navigation }: Props) {
       : (members.data?.items.find((m) => m.id === agentId)?.name ?? "Agent");
 
   const refetchAll = useCallback(() => logs.refetch(), [logs]);
+  const pull = usePullToRefresh("team-call-logs", refetchAll);
   useRefreshOnFocus(refetchAll);
 
   const handleExport = () => {
@@ -189,8 +191,8 @@ function TeamCallLogsContent({ navigation }: Props) {
         }}
         refreshControl={
           <RefreshControl
-            refreshing={logs.isRefetching && !logs.isFetchingNextPage}
-            onRefresh={() => void refetchAll()}
+            refreshing={pull.refreshing}
+            onRefresh={() => void pull.onRefresh()}
             tintColor={colors.primary}
           />
         }

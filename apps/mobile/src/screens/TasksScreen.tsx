@@ -2,6 +2,7 @@ import { TaskDetailSheet, isTaskOverdue } from "@/components/TaskDetailSheet";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { ListSkeleton } from "@/components/ui/Skeleton";
 import { type Task, useMyOpenTasks } from "@/hooks/use-tasks";
+import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import { useRefreshOnFocus } from "@/hooks/useRefreshOnFocus";
 import { FLAT_LIST_PERF } from "@/lib/flatList";
 import type { LeadsStackParamList, MainTabParamList } from "@/navigation/types";
@@ -62,10 +63,11 @@ export function TasksScreen({ navigation }: Props) {
   const { colors, styles } = useScreenTheme();
 
   const insets = useSafeAreaInsets();
-  const { data, isLoading, isError, error, refetch, isRefetching } = useMyOpenTasks();
+  const { data, isLoading, isError, error, refetch } = useMyOpenTasks();
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
 
   useRefreshOnFocus(refetch);
+  const pull = usePullToRefresh("tasks", () => refetch());
 
   const tasks = data?.items ?? [];
   const openCount = data?.total ?? tasks.length;
@@ -168,8 +170,8 @@ export function TasksScreen({ navigation }: Props) {
             <TaskListRow task={item} onPress={() => setSelectedTaskId(item.id)} />
           )}
           contentContainerStyle={styles.list}
-          refreshing={isRefetching}
-          onRefresh={() => void refetch()}
+          refreshing={pull.refreshing}
+          onRefresh={() => void pull.onRefresh()}
         />
       )}
 

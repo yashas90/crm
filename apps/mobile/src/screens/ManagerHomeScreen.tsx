@@ -7,6 +7,7 @@ import { useUnreadNotificationCount } from "@/hooks/use-notifications";
 import { useRole } from "@/hooks/use-role";
 import { useTeamOpenTasks, useTeamTasksDueToday } from "@/hooks/use-tasks";
 import { useTeamTodayReport } from "@/hooks/use-team-report";
+import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import { useRefreshOnFocus } from "@/hooks/useRefreshOnFocus";
 import { isForbiddenError } from "@/lib/query-errors";
 import type { TeamStackParamList } from "@/navigation/types";
@@ -71,6 +72,7 @@ function TeamHomeContent({ navigation }: Props) {
       tasksDueToday.refetch(),
       teamOpenTasks.refetch(),
     ]);
+  const pull = usePullToRefresh("manager-home", refreshAll);
 
   useRefreshOnFocus(refreshAll);
 
@@ -93,8 +95,8 @@ function TeamHomeContent({ navigation }: Props) {
         ]}
         refreshControl={
           <RefreshControl
-            refreshing={teamReport.isRefetching}
-            onRefresh={refreshAll}
+            refreshing={pull.refreshing}
+            onRefresh={() => void pull.onRefresh()}
             tintColor={colors.primary}
           />
         }

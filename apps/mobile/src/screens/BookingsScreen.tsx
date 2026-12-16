@@ -6,6 +6,7 @@ import {
   useSalesBookingsList,
 } from "@/hooks/use-projects";
 import { useIsAdmin, useIsManager } from "@/hooks/use-role";
+import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import { useRefreshOnFocus } from "@/hooks/useRefreshOnFocus";
 import { FLAT_LIST_PERF } from "@/lib/flatList";
 import type { ProfileStackParamList } from "@/navigation/types";
@@ -56,7 +57,7 @@ export function BookingsScreen(_props: Props) {
   const insets = useSafeAreaInsets();
   const month = useMemo(() => monthKey(), []);
 
-  const { data, isLoading, isError, refetch, isRefetching } = useSalesBookingsList({
+  const { data, isLoading, isError, refetch } = useSalesBookingsList({
     page: 1,
     scope,
     search: search.trim() || undefined,
@@ -65,6 +66,7 @@ export function BookingsScreen(_props: Props) {
   const cancel = useCancelSalesBooking();
 
   useRefreshOnFocus(refetch);
+  const pull = usePullToRefresh("bookings", () => refetch());
 
   if (isLoading) {
     return (
@@ -89,8 +91,8 @@ export function BookingsScreen(_props: Props) {
       contentContainerStyle={{ paddingBottom: TAB_BAR_SCROLL_PADDING + insets.bottom }}
       refreshControl={
         <RefreshControl
-          refreshing={isRefetching}
-          onRefresh={() => void refetch()}
+          refreshing={pull.refreshing}
+          onRefresh={() => void pull.onRefresh()}
           tintColor={colors.primary}
         />
       }

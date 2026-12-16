@@ -1,4 +1,5 @@
 import { Button } from "@/components/ui/Button";
+import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import { apiGet } from "@/lib/apiClient";
 import {
   checkRequiredWorkPermissions,
@@ -53,10 +54,7 @@ export function TrackingStatusScreen() {
   const [perms, setPerms] = useState<{ locationGranted: boolean; callLogGranted: boolean } | null>(
     null,
   );
-  const [loading, setLoading] = useState(true);
-
   const refresh = useCallback(async () => {
-    setLoading(true);
     try {
       const [me, nextPerms] = await Promise.all([
         apiGet<MeStatus>("/api/locations/me/status"),
@@ -69,11 +67,10 @@ export function TrackingStatusScreen() {
       });
       void registerTrackingDevice();
     } catch {
-      // Keep previous
-    } finally {
-      setLoading(false);
+      // Keep the last authorized status when a background read fails.
     }
   }, []);
+  const pull = usePullToRefresh("tracking", refresh);
 
   useEffect(() => {
     void refresh();
@@ -141,7 +138,9 @@ export function TrackingStatusScreen() {
     <SafeAreaView style={styles.safe} edges={["bottom"]}>
       <ScrollView
         contentContainerStyle={styles.content}
-        refreshControl={<RefreshControl refreshing={loading} onRefresh={() => void refresh()} />}
+        refreshControl={
+          <RefreshControl refreshing={pull.refreshing} onRefresh={() => void pull.onRefresh()} />
+        }
       >
         <Text style={styles.title}>Location Tracking</Text>
         <Text

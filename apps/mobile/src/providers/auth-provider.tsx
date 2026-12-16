@@ -115,6 +115,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setStatus("authenticated");
       // Invalidate after paint so login UI can transition first.
       deferUntilIdle(() => {
+        // stability-allow-invalidate: a new sign-in replaces the previous employee's cache
         void queryClient.invalidateQueries({ refetchType: "active" });
         runAuthenticatedSideEffects();
       }, 400);

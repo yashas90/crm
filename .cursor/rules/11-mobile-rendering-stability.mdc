@@ -43,6 +43,12 @@ The server response is authoritative. An older GET must not overwrite a newer co
 
 Returning from the native dialler must not recreate the app, reload it, or drop the current screen, selected customer, scroll position, active call session, entered outcome, or authenticated session. Register each AppState listener once per file unless the previous line says `stability-allow-app-state:`.
 
-## RULE 8 — Proof
+## RULE 8 — Refresh ownership
+
+Never bind background fetching to RefreshControl. Never use a global fetching flag as screen loading. Never invalidate all active queries after a single call unless the previous line says `stability-allow-invalidate:` for a new sign-in. Never overlap equivalent sync cycles. Never start a network refresh directly from every render. Never let refresh move scroll. Never clear authorized content on a temporary background failure. Never show an indefinite Refreshing indicator. Never remount navigation on a successful auth refresh.
+
+The pull-to-refresh spinner is only for the employee's gesture and it stops when that gesture settles. A report poll, focus event, reconnect, or call-evidence sync uses the shared refresh cycle and does not turn the large spinner on.
+
+## RULE 9 — Proof
 
 Do not mark a screen stable from service-level database tests alone. Mounted component tests are required. When no device or emulator ran, native runtime verification is BLOCKED, not passed.

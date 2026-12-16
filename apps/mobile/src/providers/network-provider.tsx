@@ -10,6 +10,7 @@ import { flushOfflineQueue } from "@/lib/offlineQueue";
 import { flushPendingDataCentreOutcomes } from "@/lib/pendingDataCentreOutcome";
 import { flushPendingPersonalSimEvidence } from "@/lib/pendingPersonalSimEvidence";
 import { queryClient } from "@/lib/queryClient";
+import { runRefreshCycle } from "@/lib/refreshCoordinator";
 import { traceStability } from "@/lib/stabilityTrace";
 import { useToast } from "@/providers/toast-provider";
 import NetInfo from "@react-native-community/netinfo";
@@ -64,10 +65,12 @@ export function NetworkProvider({ children }: { children: ReactNode }) {
         // A short radio drop while the dialler is open is not a reason to refetch
         // every screen. That burst is what surfaced "Couldn't refresh".
         if (!dataCentreScreenRetained()) {
-          void queryClient.invalidateQueries({
-            refetchType: "active",
-            predicate: (query) => !isCallingListQueryKey(query.queryKey),
-          });
+          void runRefreshCycle("reconnect", () =>
+            queryClient.refetchQueries({
+              type: "active",
+              predicate: (query) => !isCallingListQueryKey(query.queryKey),
+            }),
+          );
         } else {
           traceStability("reconnect-skipped-during-call");
         }

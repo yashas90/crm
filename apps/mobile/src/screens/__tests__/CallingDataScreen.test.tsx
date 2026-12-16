@@ -24,7 +24,7 @@ import {
 } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import type { ReactNode } from "react";
-import { FlatList } from "react-native";
+import { FlatList, StyleSheet } from "react-native";
 
 jest.mock("@react-native-community/datetimepicker", () => {
   const React = require("react");
@@ -608,6 +608,9 @@ describe("CallingDataScreen", () => {
     act(() => {
       list().props.onScroll({ nativeEvent: { contentOffset: { y: 640 } } });
     });
+    const bannerHeight = () =>
+      StyleSheet.flatten(screen.getByTestId("calling-banner-slot").props.style).height;
+    expect(bannerHeight()).toBe(52);
 
     for (let index = 0; index < 50; index += 1) {
       const item = list().props.data[index];
@@ -625,6 +628,8 @@ describe("CallingDataScreen", () => {
         expect(saved?.status).toBe("retry");
       });
       expect(list().props.data[0].name).toBe("Contact 1");
+      expect(list().props.contentOffset).toBeUndefined();
+      expect(bannerHeight()).toBe(52);
       expect(screen.queryByText("Sign in")).toBeNull();
     }
 

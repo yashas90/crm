@@ -10,6 +10,7 @@ import {
   useMarkNotificationsRead,
   useNotifications,
 } from "@/hooks/use-notifications";
+import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import { useRefreshOnFocus } from "@/hooks/useRefreshOnFocus";
 import { formatDateTime } from "@/lib/dates";
 import { FLAT_LIST_PERF } from "@/lib/flatList";
@@ -99,6 +100,7 @@ export function NotificationsScreen({ navigation }: Props) {
   const markRead = useMarkNotificationsRead();
 
   const refetch = useCallback(() => notifications.refetch(), [notifications]);
+  const pull = usePullToRefresh("notifications", refetch);
   useRefreshOnFocus(refetch);
 
   const handlePress = useCallback(
@@ -157,8 +159,8 @@ export function NotificationsScreen({ navigation }: Props) {
           ]}
           refreshControl={
             <RefreshControl
-              refreshing={notifications.isRefetching}
-              onRefresh={refetch}
+              refreshing={pull.refreshing}
+              onRefresh={() => void pull.onRefresh()}
               tintColor={colors.primary}
             />
           }

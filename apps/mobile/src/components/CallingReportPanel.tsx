@@ -225,9 +225,7 @@ export function CallingReportPanel() {
   return (
     <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
       <Text style={[styles.title, { color: colors.text }]}>Calling report</Text>
-      <Text style={{ color: colors.textMuted, fontSize: 12 }}>
-        Report updated: {report.isFetching && report.data ? "Refreshing…" : updatedLabel}
-      </Text>
+      <Text style={{ color: colors.textMuted, fontSize: 12 }}>Report updated: {updatedLabel}</Text>
       {scope === "mine" ? (
         <Text style={{ color: colors.textMuted, fontSize: 12, marginBottom: spacing.sm }}>
           {handset.confirmedAt

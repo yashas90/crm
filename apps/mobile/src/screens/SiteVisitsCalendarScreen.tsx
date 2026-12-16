@@ -5,6 +5,7 @@ import { ListSkeleton } from "@/components/ui/Skeleton";
 import { useIsManager } from "@/hooks/use-role";
 import { type SiteVisit, useSiteVisitsCalendar } from "@/hooks/use-site-visits";
 import { useTeamMembers } from "@/hooks/use-users";
+import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import { useRefreshOnFocus } from "@/hooks/useRefreshOnFocus";
 import type { VisitsStackParamList } from "@/navigation/types";
 import { useTheme } from "@/providers/theme-provider";
@@ -50,13 +51,14 @@ export function SiteVisitsCalendarScreen(_props: Props) {
   const reference = useMemo(() => offsetReference(offset, mode), [offset, mode]);
   const { dateFrom, dateTo } = useMemo(() => rangeForMode(reference, mode), [reference, mode]);
 
-  const { data, isLoading, refetch, isRefetching } = useSiteVisitsCalendar(
+  const { data, isLoading, refetch } = useSiteVisitsCalendar(
     dateFrom,
     dateTo,
     isManager ? agentFilter : undefined,
   );
 
   useRefreshOnFocus(refetch);
+  const pull = usePullToRefresh("visit-calendar", () => refetch());
 
   const days = useMemo(() => {
     const grouped = data?.dates ?? {};
@@ -122,7 +124,7 @@ export function SiteVisitsCalendarScreen(_props: Props) {
       <ScrollView
         contentContainerStyle={styles.content}
         refreshControl={
-          <RefreshControl refreshing={isRefetching} onRefresh={() => void refetch()} />
+          <RefreshControl refreshing={pull.refreshing} onRefresh={() => void pull.onRefresh()} />
         }
       >
         {isLoading && !data ? (

@@ -1,3 +1,4 @@
+import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import { apiGet } from "@/lib/apiClient";
 import { useTheme } from "@/providers/theme-provider";
 import { colors, spacing, typography } from "@/theme";
@@ -77,13 +78,13 @@ export function LeaderboardScreen() {
     meta: { suppressErrorToast: true },
   });
 
-  async function refresh() {
-    await queryClient.fetchQuery({
+  const pull = usePullToRefresh("leaderboard", () =>
+    queryClient.fetchQuery({
       queryKey: ["leaderboard", period, scope],
       queryFn: () =>
         apiGet<Payload>(`/api/leaderboard?period=${period}&scope=${scope}&refresh=true`),
-    });
-  }
+    }),
+  );
 
   const data = query.data;
   const me = data?.me;
@@ -96,7 +97,7 @@ export function LeaderboardScreen() {
         paddingBottom: TAB_BAR_SCROLL_PADDING,
       }}
       refreshControl={
-        <RefreshControl refreshing={query.isRefetching} onRefresh={() => void refresh()} />
+        <RefreshControl refreshing={pull.refreshing} onRefresh={() => void pull.onRefresh()} />
       }
     >
       <Text style={styles.title}>🏆 Leaderboard</Text>

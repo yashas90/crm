@@ -8,6 +8,7 @@ import { ListSkeleton } from "@/components/ui/Skeleton";
 import { useIsManager } from "@/hooks/use-role";
 import { type SiteVisit, useManagerVisitBoard, useSiteVisits } from "@/hooks/use-site-visits";
 import { useTeamMembers } from "@/hooks/use-users";
+import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import { useRefreshOnFocus } from "@/hooks/useRefreshOnFocus";
 import { FLAT_LIST_PERF } from "@/lib/flatList";
 import { flushVisitPayloadQueue } from "@/lib/siteVisitOfflineQueue";
@@ -82,6 +83,7 @@ export function SiteVisitsHomeScreen({ navigation }: Props) {
   const scheduledCount = rows.filter((row) => row.kind === "visit").length;
 
   const refetch = useCallback(() => scheduledVisits.refetch(), [scheduledVisits]);
+  const pull = usePullToRefresh("site-visits", refetch);
   useRefreshOnFocus(refetch);
   useEffect(() => {
     const sub = AppState.addEventListener("change", (state) => {
@@ -133,8 +135,8 @@ export function SiteVisitsHomeScreen({ navigation }: Props) {
         contentContainerStyle={{ paddingBottom: TAB_BAR_SCROLL_PADDING + insets.bottom }}
         refreshControl={
           <RefreshControl
-            refreshing={scheduledVisits.isRefetching}
-            onRefresh={() => void refetch()}
+            refreshing={pull.refreshing}
+            onRefresh={() => void pull.onRefresh()}
             tintColor={colors.primary}
           />
         }

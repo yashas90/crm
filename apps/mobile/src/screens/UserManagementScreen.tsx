@@ -2,6 +2,7 @@ import { RoleGate } from "@/components/RoleGate";
 import { Button } from "@/components/ui/Button";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { type OrgUser, useUpdateUser, useUsers } from "@/hooks/use-users";
+import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import { useRefreshOnFocus } from "@/hooks/useRefreshOnFocus";
 import { FLAT_LIST_PERF } from "@/lib/flatList";
 import { isForbiddenError } from "@/lib/query-errors";
@@ -41,6 +42,7 @@ function UserManagementContent({ navigation: _navigation }: Props) {
   const [editActive, setEditActive] = useState(true);
 
   useRefreshOnFocus(() => users.refetch());
+  const pull = usePullToRefresh("users", () => users.refetch());
 
   if (users.isError && isForbiddenError(users.error)) {
     return <ErrorState message="Access denied. Admin role required." />;
@@ -79,8 +81,8 @@ function UserManagementContent({ navigation: _navigation }: Props) {
         {...FLAT_LIST_PERF}
         refreshControl={
           <RefreshControl
-            refreshing={users.isRefetching}
-            onRefresh={() => void users.refetch()}
+            refreshing={pull.refreshing}
+            onRefresh={() => void pull.onRefresh()}
             tintColor={colors.primary}
           />
         }

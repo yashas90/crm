@@ -8,6 +8,7 @@ import { QueryErrorBanner } from "@/components/ui/QueryErrorBanner";
 import { ListSkeleton } from "@/components/ui/Skeleton";
 import { type LeadRow, type LeadsQuery, useInfiniteLeads, useLeads } from "@/hooks/use-leads";
 import { useIsAgent } from "@/hooks/use-role";
+import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import { useRefreshOnFocus } from "@/hooks/useRefreshOnFocus";
 import { getCurrentUserId } from "@/lib/auth";
 import { FLAT_LIST_PERF } from "@/lib/flatList";
@@ -190,9 +191,10 @@ export function LeadsScreen({ navigation }: Props) {
     void fetchNextPage();
   }, [hasNextPage, isFetchingNextPage, isRefetching, fetchNextPage]);
 
+  const pull = usePullToRefresh("leads", () => refetch());
   const onRefresh = useCallback(() => {
-    void refetch();
-  }, [refetch]);
+    void pull.onRefresh();
+  }, [pull]);
 
   const onCreateLead = useCallback(() => {
     navigation.navigate("LeadCreateScreen");
@@ -315,7 +317,7 @@ export function LeadsScreen({ navigation }: Props) {
             />
             <Pressable onPress={onRefresh} style={styles.refreshHint} accessibilityRole="button">
               <Text style={styles.refreshHintText}>
-                {isRefetching ? "Refreshing…" : "Tap to refresh"}
+                {pull.refreshing ? "Refreshing" : "Tap to refresh"}
               </Text>
             </Pressable>
           </View>
@@ -334,7 +336,7 @@ export function LeadsScreen({ navigation }: Props) {
             onEndReached={onEndReached}
             refreshControl={
               <RefreshControl
-                refreshing={isRefetching && !isFetchingNextPage}
+                refreshing={pull.refreshing}
                 onRefresh={onRefresh}
                 tintColor={colors.primary}
               />

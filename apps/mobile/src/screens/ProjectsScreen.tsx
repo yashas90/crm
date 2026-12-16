@@ -1,5 +1,6 @@
 import { ErrorState } from "@/components/ui/ErrorState";
 import { type UnitSummary, useProjectsList } from "@/hooks/use-projects";
+import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import { FLAT_LIST_PERF } from "@/lib/flatList";
 import { projectSelectionLabel } from "@/lib/projectSelection";
 import type { ProfileStackParamList } from "@/navigation/types";
@@ -33,7 +34,8 @@ export function ProjectsScreen({ navigation }: Props) {
 
   const [draft, setDraft] = useState("");
   const [search, setSearch] = useState("");
-  const { data: projects, isLoading, isError, refetch, isRefetching } = useProjectsList(search);
+  const { data: projects, isLoading, isError, refetch } = useProjectsList(search);
+  const pull = usePullToRefresh("projects", () => refetch());
   const insets = useSafeAreaInsets();
 
   useEffect(() => {
@@ -72,8 +74,8 @@ export function ProjectsScreen({ navigation }: Props) {
       {...FLAT_LIST_PERF}
       refreshControl={
         <RefreshControl
-          refreshing={isRefetching}
-          onRefresh={() => void refetch()}
+          refreshing={pull.refreshing}
+          onRefresh={() => void pull.onRefresh()}
           tintColor={colors.primary}
         />
       }

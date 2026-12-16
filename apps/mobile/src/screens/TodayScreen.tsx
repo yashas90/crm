@@ -21,7 +21,7 @@ import { type LeadRow, useAddLeadNote, useTodayQueue, useUpdateLead } from "@/ho
 import { type SiteVisit, formatVisitTime, useTodaySiteVisits } from "@/hooks/use-site-visits";
 import { useAssignableUsers } from "@/hooks/use-users";
 import { useAutoDialerCallLog } from "@/hooks/useAutoDialerCallLog";
-import { useRefreshOnFocus } from "@/hooks/useRefreshOnFocus";
+import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import { getCurrentUserId, getUser } from "@/lib/auth";
 import { useCustomerCallSyncStatus } from "@/lib/customerCallSync";
 import { requestCustomerCallSync } from "@/lib/customerCallSyncScheduler";
@@ -36,7 +36,7 @@ import type { MainTabParamList } from "@/navigation/types";
 import { useTheme } from "@/providers/theme-provider";
 import { colors, radii, shadows, spacing, typography } from "@/theme";
 import { TAB_BAR_SCROLL_PADDING } from "@/theme/layout";
-import { neuCard, neuSticky } from "@/theme/neubrutal";
+import { neuCard } from "@/theme/neubrutal";
 import { Ionicons } from "@expo/vector-icons";
 import { outgoingConnectionRate } from "@propninja/types/call-metrics";
 import { callCountAvailability, callCountLabel } from "@propninja/types/call-sync";
@@ -446,28 +446,26 @@ export function TodayScreen({ route, navigation }: Props) {
     }
   }
 
+  const queueRefetch = queue.refetch;
+  const callsRefetch = calls.refetch;
+  const summaryRefetch = summary.refetch;
+  const callReportRefetch = callReport.refetch;
+  const visitsRefetch = todayVisits.refetch;
   const refreshAll = useCallback(
     () =>
       Promise.all([
         requestCustomerCallSync("manual"),
-        queue.refetch(),
-        calls.refetch(),
-        summary.refetch(),
-        callReport.refetch(),
-        todayVisits.refetch(),
+        queueRefetch(),
+        callsRefetch(),
+        summaryRefetch(),
+        callReportRefetch(),
+        visitsRefetch(),
       ]),
-    [queue, calls, summary, callReport, todayVisits],
+    [queueRefetch, callsRefetch, summaryRefetch, callReportRefetch, visitsRefetch],
   );
+  const pull = usePullToRefresh("today", refreshAll);
 
   const visitItems = todayVisits.data?.items ?? [];
-  const isRefreshing =
-    queue.isRefetching ||
-    calls.isRefetching ||
-    summary.isRefetching ||
-    callReport.isRefetching ||
-    todayVisits.isRefetching;
-
-  useRefreshOnFocus(refreshAll, { minIntervalMs: 0 });
 
   const isLoading = (queue.isLoading || calls.isLoading || summary.isLoading) && !queue.data;
 
@@ -479,7 +477,7 @@ export function TodayScreen({ route, navigation }: Props) {
     return (
       <ErrorState
         message={queue.error instanceof Error ? queue.error.message : undefined}
-        onRetry={refreshAll}
+        onRetry={() => void pull.onRefresh()}
       />
     );
   }
@@ -492,8 +490,8 @@ export function TodayScreen({ route, navigation }: Props) {
         {...FLAT_LIST_PERF}
         refreshControl={
           <RefreshControl
-            refreshing={isRefreshing}
-            onRefresh={refreshAll}
+            refreshing={pull.refreshing}
+            onRefresh={pull.onRefresh}
             tintColor={colors.primary}
           />
         }
@@ -509,7 +507,9 @@ export function TodayScreen({ route, navigation }: Props) {
                 {callReport.dataUpdatedAt
                   ? new Date(callReport.dataUpdatedAt).toLocaleString()
                   : "Not loaded yet"}
-                {callReport.isFetching ? " · Refreshing…" : ""}
+              </Text>
+              <Text style={styles.heroStatus} numberOfLines={1}>
+                {pull.refreshing ? "Refreshing" : " "}
               </Text>
               <View style={styles.reportGrid}>
                 {reportMetrics(
@@ -536,7 +536,7 @@ export function TodayScreen({ route, navigation }: Props) {
                   ? ` · ${handset.failure}`
                   : ""}
               </Text>
-              <Pressable onPress={() => void refreshAll()} style={styles.chip}>
+              <Pressable onPress={() => void pull.onRefresh()} style={styles.chip}>
                 <Text style={styles.chipText}>Manual refresh</Text>
               </Pressable>
               <View style={styles.chipRow}>
@@ -695,7 +695,13 @@ function createStyles(colors: { [key: string]: string }) {
       marginTop: spacing.md,
       marginBottom: spacing.lg,
       padding: spacing.lg,
-      ...neuSticky,
+      backgroundColor: colors.card,
+      borderRadius: radii.md,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderLeftWidth: 4,
+      borderLeftColor: colors.warning,
+      ...shadows.cardSm,
     },
     heroGreeting: {
       ...typography.heading,
@@ -709,6 +715,13 @@ function createStyles(colors: { [key: string]: string }) {
       fontWeight: "700",
       textTransform: "uppercase",
       fontSize: 12,
+    },
+    heroStatus: {
+      minHeight: 16,
+      marginTop: 4,
+      color: colors.text,
+      fontSize: 12,
+      fontWeight: "700",
     },
     reportGrid: {
       flexDirection: "row",

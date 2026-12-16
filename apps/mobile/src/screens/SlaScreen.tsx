@@ -1,6 +1,7 @@
 import { ErrorState } from "@/components/ui/ErrorState";
 import { ListSkeleton } from "@/components/ui/Skeleton";
 import { useSlaBreached, useSlaSummary } from "@/hooks/use-sla";
+import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import { useRefreshOnFocus } from "@/hooks/useRefreshOnFocus";
 import { FLAT_LIST_PERF } from "@/lib/flatList";
 import type { ProfileStackParamList } from "@/navigation/types";
@@ -39,6 +40,7 @@ export function SlaScreen({ navigation }: Props) {
   const breached = useSlaBreached(inactiveDays);
 
   useRefreshOnFocus(() => Promise.all([summary.refetch(), breached.refetch()]));
+  const pull = usePullToRefresh("sla", () => Promise.all([summary.refetch(), breached.refetch()]));
 
   if (summary.isError && breached.isError) {
     return (
@@ -66,11 +68,8 @@ export function SlaScreen({ navigation }: Props) {
         }}
         refreshControl={
           <RefreshControl
-            refreshing={summary.isRefetching || breached.isRefetching}
-            onRefresh={() => {
-              void summary.refetch();
-              void breached.refetch();
-            }}
+            refreshing={pull.refreshing}
+            onRefresh={() => void pull.onRefresh()}
             tintColor={colors.primary}
           />
         }

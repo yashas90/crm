@@ -24,7 +24,9 @@ export function customerCallScanSinceMs(now: number, lastConfirmedMs: number | n
 }
 
 export function customerCallSyncDelays(reason: CustomerCallSyncReason): number[] {
-  if (reason === "call-finished" || reason === "foreground") {
+  // Dialler return needs a second read after Android writes the call log.
+  // Opening the app or returning to the foreground is one cycle.
+  if (reason === "call-finished") {
     return [0, ...CUSTOMER_CALL_SYNC_FOLLOW_UP_DELAYS_MS];
   }
   return [0];

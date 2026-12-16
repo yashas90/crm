@@ -1,4 +1,4 @@
-export const CALLING_REPORT_REFETCH_MS = 30_000;
+export const CALLING_REPORT_REFETCH_MS = 60_000;
 
 export function callingReportRefetchInterval(visible: boolean): number | false {
   return visible ? CALLING_REPORT_REFETCH_MS : false;
