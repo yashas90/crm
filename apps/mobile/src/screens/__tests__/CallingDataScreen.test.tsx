@@ -1,9 +1,19 @@
+import { queryFailureShouldWarn } from "@/hooks/useStaleQueryBanner";
 import { ApiRequestError, apiGet, apiPost } from "@/lib/apiClient";
 import {
+  applyConfirmedCallingRows,
+  beginCallingListRead,
   callingListRestoreOffset,
+  confirmCallingOutcome,
   isCallingListQueryKey,
   mergeCallingRows,
+  resetCallingOutcomeAuthorityForTests,
 } from "@/lib/callingQueueList";
+import {
+  dataCentreScreenRetained,
+  resetDataCentreForegroundGuardForTests,
+  retainDataCentreScreen,
+} from "@/lib/dataCentreForegroundGuard";
 import { dialPhoneNumber } from "@/lib/phoneActions";
 import { CallingDataScreen } from "@/screens/CallingDataScreen";
 import {
@@ -127,7 +137,7 @@ describe("calling queue stability", () => {
   it("does not scroll the list during a call or back to the top", () => {
     expect(callingListRestoreOffset(true, 480)).toBeNull();
     expect(callingListRestoreOffset(false, 0)).toBeNull();
-    expect(callingListRestoreOffset(false, 480)).toBe(480);
+    expect(callingListRestoreOffset(false, 480)).toBeNull();
   });
 
   it("treats only the calling queue as off-limits for a reconnect refetch", () => {
@@ -141,6 +151,8 @@ describe("calling queue stability", () => {
 
 describe("CallingDataScreen", () => {
   beforeEach(() => {
+    resetCallingOutcomeAuthorityForTests();
+    resetDataCentreForegroundGuardForTests();
     jest.clearAllMocks();
     jest.useRealTimers();
     focusManager.setFocused(true);
@@ -528,5 +540,209 @@ describe("CallingDataScreen", () => {
     await waitFor(() => expect(screen.getAllByText(/Pending Sync/).length).toBeGreaterThan(0));
     expect(screen.getByText("Asha Rao")).toBeTruthy();
     expect(screen.queryByText(/created/i)).toBeNull();
+  });
+
+  it("runs 20 call-return outcome cycles without a scroll or a navigation reset", async () => {
+    const roster = Array.from({ length: 20 }, (_, index) => ({
+      recordId: `rec-${index + 1}`,
+      name: `Contact ${index + 1}`,
+      phone: `+919800000${String(index).padStart(3, "0")}`,
+      city: "Bangalore",
+      budget: null,
+      propertyType: null,
+      bedrooms: null,
+      status: "pending",
+      callAttempts: 0,
+      assignedAt: "2026-10-15T04:00:00.000Z",
+      callbackScheduledAt: null,
+    }));
+    let rows = roster.map((row) => ({ ...row }));
+    mockApiGet.mockImplementation(async (path: string) => {
+      if (path.includes("/api/agent/daily-status")) {
+        return {
+          contactsRequestedToday: 20,
+          maxDailyLimit: 100,
+          remaining: 80,
+          paused: false,
+          resetsAt: "2026-10-16T00:00:00.000Z",
+        };
+      }
+      if (path.includes("/api/agent/calling-data/stats")) {
+        return { remaining: rows.length, pending: rows.length, retry: 0, callbacks: 0 };
+      }
+      const ticket = beginCallingListRead();
+      return applyConfirmedCallingRows(rows, ticket.seqAtStart);
+    });
+    mockApiPost.mockImplementation(async (path: string, body: unknown) => {
+      const recordId =
+        body && typeof body === "object" && "record_id" in body
+          ? String((body as { record_id?: string }).record_id ?? "")
+          : "";
+      if (String(path).includes("log-outcome")) {
+        rows = rows.map((row) =>
+          row.recordId === recordId ? { ...row, status: "retry", callAttempts: 1 } : row,
+        );
+        return {
+          message: "Attempt 1 of 3. Moved to retry.",
+          leadCode: null,
+          removed: false,
+          callingStatus: "retry",
+          callAttempts: 1,
+        };
+      }
+      return {};
+    });
+
+    const scrollToOffset = jest
+      .spyOn(FlatList.prototype, "scrollToOffset")
+      .mockImplementation(() => {});
+    const scrollToIndex = jest
+      .spyOn(FlatList.prototype, "scrollToIndex")
+      .mockImplementation(() => {});
+    renderCallingData();
+    await waitFor(() => expect(screen.getByText("Contact 1")).toBeTruthy());
+    const list = () => screen.UNSAFE_getByType(FlatList);
+    expect(list().props.maintainVisibleContentPosition).toEqual({ minIndexForVisible: 1 });
+    act(() => {
+      list().props.onScroll({ nativeEvent: { contentOffset: { y: 640 } } });
+    });
+
+    for (let index = 0; index < 20; index += 1) {
+      const item = list().props.data[index];
+      act(() => {
+        list().props.renderItem({ item }).props.onCall(item);
+      });
+      await waitFor(() => expect(screen.getByTestId("calling-log-outcome-banner")).toBeTruthy());
+      fireEvent.press(screen.getByTestId("calling-log-outcome-banner"));
+      fireEvent.press(screen.getByTestId("calling-outcome-no_answer"));
+      fireEvent.press(screen.getByTestId("save-calling-outcome"));
+      await waitFor(() => {
+        const saved = list().props.data.find(
+          (row: { recordId: string }) => row.recordId === `rec-${index + 1}`,
+        );
+        expect(saved?.status).toBe("retry");
+      });
+      expect(list().props.data[0].name).toBe("Contact 1");
+      expect(screen.queryByText("Sign in")).toBeNull();
+    }
+
+    expect(list().props.data).toHaveLength(20);
+    expect(list().props.data[0].recordId).toBe("rec-1");
+    expect(list().props.data.every((row: { status: string }) => row.status === "retry")).toBe(true);
+    expect(scrollToOffset).not.toHaveBeenCalled();
+    expect(scrollToIndex).not.toHaveBeenCalled();
+    expect(
+      mockApiPost.mock.calls.filter(([path]) => String(path).includes("log-outcome")),
+    ).toHaveLength(20);
+    scrollToOffset.mockRestore();
+    scrollToIndex.mockRestore();
+  });
+});
+
+describe("calling outcome authority", () => {
+  beforeEach(() => {
+    resetCallingOutcomeAuthorityForTests();
+    resetDataCentreForegroundGuardForTests();
+  });
+
+  it("simulates 200 outcomes across two daily batches without stale overwrites or duplicate leads", () => {
+    const leads = new Set<string>();
+    let operationalRecords = 0;
+    for (const batch of [1, 2]) {
+      expect(batch).toBeLessThanOrEqual(2);
+      let rows = Array.from({ length: 100 }, (_, index) => ({
+        recordId: `batch-${batch}-${index}`,
+        status: "pending",
+        callAttempts: 0,
+      }));
+      const staleRead = beginCallingListRead();
+      const ids = rows.map((item) => item.recordId);
+      for (let index = 0; index < ids.length; index += 1) {
+        const recordId = ids[index];
+        const row = rows.find((item) => item.recordId === recordId);
+        if (!row) continue;
+        const kind = index % 4;
+        const result =
+          kind === 0
+            ? { removed: true, callingStatus: "interested" }
+            : kind === 1
+              ? { removed: true, callingStatus: "not_interested" }
+              : kind === 2
+                ? { removed: false, callingStatus: "callback", callAttempts: 1 }
+                : { removed: false, callingStatus: "retry", callAttempts: 1 };
+        confirmCallingOutcome(row.recordId, result);
+        operationalRecords += 1;
+        if (kind === 0) {
+          const leadId = `lead-${row.recordId}`;
+          expect(leads.has(leadId)).toBe(false);
+          leads.add(leadId);
+        }
+        const stale = applyConfirmedCallingRows(rows, staleRead.seqAtStart);
+        const server = rows
+          .map((item) =>
+            item.recordId === row.recordId
+              ? {
+                  ...item,
+                  status: result.callingStatus ?? item.status,
+                  callAttempts: result.callAttempts ?? item.callAttempts,
+                }
+              : item,
+          )
+          .filter((item) => item.recordId !== row.recordId || result.removed !== true);
+        const fresh = applyConfirmedCallingRows(server, beginCallingListRead().seqAtStart);
+        expect(stale.some((item) => item.recordId === row.recordId && result.removed)).toBe(false);
+        if (result.removed) {
+          expect(fresh.some((item) => item.recordId === row.recordId)).toBe(false);
+        } else {
+          expect(fresh.find((item) => item.recordId === row.recordId)?.status).toBe(
+            result.callingStatus,
+          );
+        }
+        const merged = mergeCallingRows(stale, fresh);
+        expect(new Set(merged.map((item) => item.recordId)).size).toBe(merged.length);
+        rows = fresh;
+      }
+      expect(rows.length).toBe(50);
+    }
+    expect(operationalRecords).toBe(200);
+    expect(leads.size).toBe(50);
+  });
+
+  it("does not warn for a cancelled refresh or a suppressed calling-list error", () => {
+    expect(
+      queryFailureShouldWarn({
+        observers: 1,
+        status: "error",
+        data: [{ recordId: "rec-1" }],
+        error: Object.assign(new Error("aborted"), { name: "CancelledError" }),
+        meta: undefined,
+      }),
+    ).toBe(false);
+    expect(
+      queryFailureShouldWarn({
+        observers: 1,
+        status: "error",
+        data: [{ recordId: "rec-1" }],
+        error: new Error("timeout"),
+        meta: { suppressErrorToast: true },
+      }),
+    ).toBe(false);
+    expect(
+      queryFailureShouldWarn({
+        observers: 1,
+        status: "error",
+        data: [{ recordId: "rec-1" }],
+        error: new Error("timeout"),
+        meta: undefined,
+      }),
+    ).toBe(true);
+  });
+
+  it("does not let a permission re-check tear down an open calling session", () => {
+    expect(dataCentreScreenRetained()).toBe(false);
+    const release = retainDataCentreScreen();
+    expect(dataCentreScreenRetained()).toBe(true);
+    release();
+    expect(dataCentreScreenRetained()).toBe(false);
   });
 });

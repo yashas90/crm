@@ -71,15 +71,74 @@ export function resolveDisplayedCallingRows<T extends RowIdentity>(
 }
 
 /**
- * Pixel offset to put back after a call. Never scroll during the call, and never to the top.
+ * The list must not call scrollToOffset or scrollToIndex on its own.
+ * Visible position is kept by the list's maintainVisibleContentPosition.
  */
 export function callingListRestoreOffset(
-  callInProgress: boolean,
-  offset: number | null,
+  _callInProgress: boolean,
+  _offset: number | null,
 ): number | null {
-  if (callInProgress) return null;
-  if (offset == null || !(offset > 0)) return null;
-  return offset;
+  return null;
+}
+
+type ConfirmedCallingOutcome = {
+  seq: number;
+  removed: boolean;
+  callingStatus?: string;
+  callAttempts?: number;
+};
+
+let callingConfirmSeq = 0;
+const confirmedCallingOutcomes = new Map<string, ConfirmedCallingOutcome>();
+
+/** A list read records the confirm counter at start so an older payload cannot win. */
+export function beginCallingListRead(): { seqAtStart: number } {
+  return { seqAtStart: callingConfirmSeq };
+}
+
+export function confirmCallingOutcome(
+  recordId: string,
+  result: { removed?: boolean; callingStatus?: string; callAttempts?: number },
+): number {
+  callingConfirmSeq += 1;
+  confirmedCallingOutcomes.set(recordId, {
+    seq: callingConfirmSeq,
+    removed: result.removed === true,
+    callingStatus: result.callingStatus,
+    callAttempts: result.callAttempts,
+  });
+  return callingConfirmSeq;
+}
+
+/**
+ * Drop or patch rows a newer confirmed save already decided.
+ * A read that started after that save returns the server payload unchanged.
+ */
+export function applyConfirmedCallingRows<
+  T extends { recordId: string; status: string; callAttempts: number },
+>(rows: readonly T[], seqAtStart: number): T[] {
+  const next: T[] = [];
+  for (const row of rows) {
+    const stamp = confirmedCallingOutcomes.get(row.recordId);
+    if (!stamp || stamp.seq <= seqAtStart) {
+      next.push(row);
+      continue;
+    }
+    if (stamp.removed) continue;
+    const status = stamp.callingStatus ?? row.status;
+    const callAttempts = stamp.callAttempts ?? row.callAttempts;
+    if (status === row.status && callAttempts === row.callAttempts) {
+      next.push(row);
+      continue;
+    }
+    next.push({ ...row, status, callAttempts });
+  }
+  return next;
+}
+
+export function resetCallingOutcomeAuthorityForTests() {
+  callingConfirmSeq = 0;
+  confirmedCallingOutcomes.clear();
 }
 
 /** Queue payload. Stats may refresh the tab badge; they must not replace this list. */

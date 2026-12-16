@@ -3,12 +3,14 @@ import { QueryErrorBanner } from "@/components/ui/QueryErrorBanner";
 import { useStaleQueryBanner } from "@/hooks/useStaleQueryBanner";
 import { isCallingListQueryKey } from "@/lib/callingQueueList";
 import { requestCustomerCallSync } from "@/lib/customerCallSyncScheduler";
+import { dataCentreScreenRetained } from "@/lib/dataCentreForegroundGuard";
 import { flushLocationPingQueue } from "@/lib/locationTracking";
 import { setNetworkOnline } from "@/lib/networkState";
 import { flushOfflineQueue } from "@/lib/offlineQueue";
 import { flushPendingDataCentreOutcomes } from "@/lib/pendingDataCentreOutcome";
 import { flushPendingPersonalSimEvidence } from "@/lib/pendingPersonalSimEvidence";
 import { queryClient } from "@/lib/queryClient";
+import { traceStability } from "@/lib/stabilityTrace";
 import { useToast } from "@/providers/toast-provider";
 import NetInfo from "@react-native-community/netinfo";
 import {
@@ -33,6 +35,7 @@ export function NetworkProvider({ children }: { children: ReactNode }) {
   const showStaleBanner = useStaleQueryBanner();
   const { showToast } = useToast();
   const wasOffline = useRef(false);
+  const offlineTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     const unsubscribe = NetInfo.addEventListener((state) => {
@@ -41,19 +44,33 @@ export function NetworkProvider({ children }: { children: ReactNode }) {
       setNetworkOnline(online);
 
       if (!online) {
-        wasOffline.current = true;
+        if (offlineTimer.current == null) {
+          offlineTimer.current = setTimeout(() => {
+            wasOffline.current = true;
+            offlineTimer.current = null;
+          }, 1_500);
+        }
         return;
+      }
+
+      if (offlineTimer.current != null) {
+        clearTimeout(offlineTimer.current);
+        offlineTimer.current = null;
       }
 
       if (wasOffline.current) {
         wasOffline.current = false;
         void queryClient.resumePausedMutations();
-        // Phone calls flicker NetInfo. Refreshing the calling queue here replaces
-        // the FlatList data and Android scrolls it back to the top under the agent.
-        void queryClient.invalidateQueries({
-          refetchType: "active",
-          predicate: (query) => !isCallingListQueryKey(query.queryKey),
-        });
+        // A short radio drop while the dialler is open is not a reason to refetch
+        // every screen. That burst is what surfaced "Couldn't refresh".
+        if (!dataCentreScreenRetained()) {
+          void queryClient.invalidateQueries({
+            refetchType: "active",
+            predicate: (query) => !isCallingListQueryKey(query.queryKey),
+          });
+        } else {
+          traceStability("reconnect-skipped-during-call");
+        }
         void Promise.all([
           flushOfflineQueue(),
           flushLocationPingQueue(),
@@ -83,7 +100,10 @@ export function NetworkProvider({ children }: { children: ReactNode }) {
       }
     });
 
-    return unsubscribe;
+    return () => {
+      if (offlineTimer.current != null) clearTimeout(offlineTimer.current);
+      unsubscribe();
+    };
   }, [showToast]);
 
   const value = useMemo(() => ({ isOnline }), [isOnline]);

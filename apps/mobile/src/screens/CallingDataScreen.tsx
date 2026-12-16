@@ -1,10 +1,13 @@
+import { isCancelledQueryError } from "@/hooks/useStaleQueryBanner";
 import { ApiRequestError, apiGet, apiPost } from "@/lib/apiClient";
 import { waitForOutgoingCall } from "@/lib/callLogNative";
 import {
   CALLING_LIST_QUERY,
   CALLING_QUEUE_QUERY,
+  applyConfirmedCallingRows,
   applyOutcomeToCallingRows,
-  callingListRestoreOffset,
+  beginCallingListRead,
+  confirmCallingOutcome,
   resolveDisplayedCallingRows,
 } from "@/lib/callingQueueList";
 import { requestCustomerCallSync } from "@/lib/customerCallSyncScheduler";
@@ -13,6 +16,7 @@ import {
   listHandsetSims,
   openDataCentreCallSession,
 } from "@/lib/dataCentreDial";
+import { retainDataCentreScreen } from "@/lib/dataCentreForegroundGuard";
 import { FLAT_LIST_PERF } from "@/lib/flatList";
 import {
   onDataCentreOutcomeSynced,
@@ -20,6 +24,8 @@ import {
 } from "@/lib/pendingDataCentreOutcome";
 import { queuePendingPersonalSimEvidence } from "@/lib/pendingPersonalSimEvidence";
 import { dialPhoneNumber } from "@/lib/phoneActions";
+import { queryRetryCount, queryRetryDelay } from "@/lib/queryRetry";
+import { traceStability } from "@/lib/stabilityTrace";
 import { useTheme } from "@/providers/theme-provider";
 import { colors, radii, spacing, typography } from "@/theme";
 import { TAB_BAR_SCROLL_PADDING } from "@/theme/layout";
@@ -31,7 +37,6 @@ import {
   useCallback,
   useContext,
   useEffect,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -180,7 +185,6 @@ export function CallingDataScreen(_props: object = {}) {
 
   const listRef = useRef<FlatList<CallingRow>>(null);
   const scrollOffsetRef = useRef(0);
-  const heldOffsetRef = useRef<number | null>(null);
   const displayedRef = useRef<readonly CallingRow[]>(EMPTY_CALLING_ROWS);
   const searchRef = useRef(search);
   const activeRef = useRef(active);
@@ -241,12 +245,23 @@ export function CallingDataScreen(_props: object = {}) {
   });
   const list = useQuery({
     queryKey: ["calling-data", search],
-    queryFn: () =>
-      apiGet<CallingRow[]>(
-        `/api/agent/calling-data${search.trim() ? `?search=${encodeURIComponent(search.trim())}` : ""}`,
-      ),
+    queryFn: async ({ signal }) => {
+      const ticket = beginCallingListRead();
+      try {
+        const rows = await apiGet<CallingRow[]>(
+          `/api/agent/calling-data${search.trim() ? `?search=${encodeURIComponent(search.trim())}` : ""}`,
+          { signal },
+        );
+        return applyConfirmedCallingRows(rows ?? [], ticket.seqAtStart);
+      } catch (error) {
+        if (!isCancelledQueryError(error)) traceStability("calling-list-refresh-failed");
+        throw error;
+      }
+    },
     placeholderData: keepPreviousData,
     ...CALLING_LIST_QUERY,
+    retry: queryRetryCount,
+    retryDelay: queryRetryDelay,
   });
 
   const request = useMutation({
@@ -299,6 +314,7 @@ export function CallingDataScreen(_props: object = {}) {
     mutationFn: async () => {
       const row = activeRef.current;
       const chosen = outcomeRef.current;
+      traceStability("outcome-submit");
       const noteDraft = notesRef.current;
       const mode = qualifyModeRef.current;
       const reasonKey = disqualifyKeyRef.current;
@@ -345,9 +361,13 @@ export function CallingDataScreen(_props: object = {}) {
         project_id: chosen === "interested" ? selectedProject : null,
       });
     },
-    onSuccess: async (data) => {
+    onSuccess: (data) => {
       const row = activeRef.current;
-      if (row) publishCallingOutcome(row.recordId, data, row.status);
+      if (row) {
+        confirmCallingOutcome(row.recordId, data);
+        publishCallingOutcome(row.recordId, data, row.status);
+      }
+      traceStability("outcome-confirm");
       detectedDurationRef.current = null;
       detectedCallLogRef.current = null;
       sessionRef.current = null;
@@ -359,30 +379,35 @@ export function CallingDataScreen(_props: object = {}) {
       setActive(null);
       setOutcome(null);
       setNotes("");
-      await Promise.all([
+      void queryClient.cancelQueries({ queryKey: ["calling-data"] });
+      void Promise.all([
         queryClient.refetchQueries({ queryKey: ["calling-data"], type: "active" }),
         queryClient.refetchQueries({ queryKey: ["calling-stats"], type: "active" }),
         queryClient.refetchQueries({ queryKey: ["calling-daily-status"], type: "active" }),
-        queryClient.invalidateQueries({ queryKey: ["leads"] }),
-        queryClient.invalidateQueries({ queryKey: ["my-leads"] }),
-        queryClient.invalidateQueries({ queryKey: ["my-leads-stats"] }),
-        queryClient.invalidateQueries({ queryKey: ["reports"] }),
-        queryClient.invalidateQueries({ queryKey: ["calling-report-workspace"] }),
       ]);
+      if (data.leadCode) {
+        void queryClient.invalidateQueries({ queryKey: ["leads"] });
+        void queryClient.invalidateQueries({ queryKey: ["my-leads"] });
+        void queryClient.invalidateQueries({ queryKey: ["my-leads-stats"] });
+      }
     },
     onError: (error) => {
       const row = activeRef.current;
-      if (row && outcome && error instanceof ApiRequestError && error.code === "NETWORK_ERROR") {
-        const reason = DISQUALIFY.find((item) => item[0] === disqualifyKey);
-        const noteText = notes.trim() || (qualifyMode === "disqualify" ? (reason?.[1] ?? "") : "");
+      const chosen = outcomeRef.current;
+      traceStability("outcome-failed");
+      if (row && chosen && error instanceof ApiRequestError && error.code === "NETWORK_ERROR") {
+        const reason = DISQUALIFY.find((item) => item[0] === disqualifyKeyRef.current);
+        const noteText =
+          notesRef.current.trim() ||
+          (qualifyModeRef.current === "disqualify" ? (reason?.[1] ?? "") : "");
         void queuePendingDataCentreOutcome({
           recordId: row.recordId,
-          outcome,
+          outcome: chosen,
           notes: noteText || null,
-          callbackTime: outcome === "callback" ? callbackAt.toISOString() : null,
-          followUpAt: outcome === "interested" ? callbackAt.toISOString() : null,
+          callbackTime: chosen === "callback" ? callbackAtRef.current.toISOString() : null,
+          followUpAt: chosen === "interested" ? callbackAtRef.current.toISOString() : null,
           durationSeconds: detectedDurationRef.current ?? undefined,
-          projectId: outcome === "interested" ? projectId : null,
+          projectId: chosen === "interested" ? projectIdRef.current : null,
         });
         setMessage("Pending Sync. This is not confirmed until the server accepts it.");
         return;
@@ -410,6 +435,11 @@ export function CallingDataScreen(_props: object = {}) {
       setNotes("");
     });
   }, [publishCallingOutcome]);
+
+  useEffect(() => {
+    if (!pendingDial && !active) return;
+    return retainDataCentreScreen();
+  }, [pendingDial, active]);
 
   const dialing = pendingDial != null && active == null;
   const incoming = list.data ?? EMPTY_CALLING_ROWS;
@@ -452,15 +482,20 @@ export function CallingDataScreen(_props: object = {}) {
       limitReached,
       search: searchDraft,
       onSearch: setSearchDraft,
+      message:
+        list.isError && rows.length > 0 && !isCancelledQueryError(list.error)
+          ? "Calling list could not refresh. Showing the last confirmed contacts."
+          : message,
       onCity: setCity,
       propertyType,
       onPropertyType: setPropertyType,
       onRequest,
-      message,
     }),
     [
       headerCounts,
       limitReached,
+      list.error,
+      list.isError,
       message,
       onRequest,
       propertyType,
@@ -545,6 +580,7 @@ export function CallingDataScreen(_props: object = {}) {
         return;
       }
       sessionRef.current = sessionId;
+      traceStability("session-created");
       if (activeRef.current?.recordId === item.recordId) {
         dialingRef.current = null;
         setPressingId(null);
@@ -565,7 +601,6 @@ export function CallingDataScreen(_props: object = {}) {
     (item: CallingRow) => {
       if (dialingRef.current) return;
       dialingRef.current = item.recordId;
-      heldOffsetRef.current = scrollOffsetRef.current;
       Keyboard.dismiss();
       setPressingId(item.recordId);
       setPendingDial(item);
@@ -644,6 +679,7 @@ export function CallingDataScreen(_props: object = {}) {
         return;
       }
       if (next !== "active" || !pendingDialRef.current) return;
+      traceStability("dialler-return");
       const waitedMs = Date.now() - dialStartedAtRef.current;
       if (!(dialerBackgroundRef.current || waitedMs >= 2_500)) return;
       const item = pendingDialRef.current;
@@ -671,13 +707,6 @@ export function CallingDataScreen(_props: object = {}) {
   const saveBlocked =
     (qualifyMode === "disqualify" && disqualifyKey === "other" && notes.trim().length === 0) ||
     (qualifyMode === "lead" && projects.length > 0 && !projectId);
-
-  useLayoutEffect(() => {
-    const offset = callingListRestoreOffset(dialing, heldOffsetRef.current);
-    if (offset == null) return;
-    heldOffsetRef.current = null;
-    listRef.current?.scrollToOffset({ offset, animated: false });
-  }, [dialing]);
 
   return (
     <View style={[styles.screen, { paddingTop: insets.top + spacing.sm }]}>
@@ -731,6 +760,7 @@ export function CallingDataScreen(_props: object = {}) {
           ListEmptyComponent={CallingListEmpty}
           onScroll={onListScroll}
           scrollEventThrottle={16}
+          maintainVisibleContentPosition={{ minIndexForVisible: 1 }}
           keyboardShouldPersistTaps="handled"
           {...FLAT_LIST_PERF}
           removeClippedSubviews={false}
@@ -997,7 +1027,9 @@ function CallingListHeader({
           <Text style={styles.primaryText}>Request Data</Text>
         </Pressable>
       )}
-      {message ? <Text style={styles.sub}>{message}</Text> : null}
+      <Text style={styles.sub} numberOfLines={2}>
+        {message || " "}
+      </Text>
     </View>
   );
 }

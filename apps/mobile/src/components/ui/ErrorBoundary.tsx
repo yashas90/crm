@@ -1,3 +1,4 @@
+import { traceStability } from "@/lib/stabilityTrace";
 import { useTheme } from "@/providers/theme-provider";
 import { spacing, typography } from "@/theme";
 import { Ionicons } from "@expo/vector-icons";
@@ -26,9 +27,10 @@ export class ErrorBoundary extends Component<Props, State> {
   }
 
   componentDidCatch(error: Error, info: ErrorInfo) {
+    traceStability("js-error");
     console.error(
       this.props.screenName ? `[${this.props.screenName}]` : "[ErrorBoundary]",
-      error,
+      error.name,
       info.componentStack,
     );
   }

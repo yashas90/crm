@@ -1,5 +1,7 @@
 import { startCustomerCallSync } from "@/lib/customerCallSyncScheduler";
+import { dataCentreScreenRetained } from "@/lib/dataCentreForegroundGuard";
 import { checkRequiredWorkPermissions, startLocationTracking } from "@/lib/locationTracking";
+import { traceStability } from "@/lib/stabilityTrace";
 import { ScreenSuspense, lazyNamed } from "@/navigation/lazyScreen";
 import { useAuth } from "@/providers/auth-provider";
 import { colors } from "@/theme";
@@ -25,6 +27,10 @@ export function RootNavigator() {
   const consecutiveFailRef = useRef(0);
 
   const evaluatePermissions = useCallback(async (opts?: { force?: boolean }) => {
+    if (dataCentreScreenRetained()) {
+      traceStability("permission-recheck-skipped");
+      return;
+    }
     const now = Date.now();
     if (!opts?.force && now - lastEvalAtRef.current < PERMISSION_REEVAL_DEBOUNCE_MS) {
       return;
@@ -48,6 +54,7 @@ export function RootNavigator() {
     consecutiveFailRef.current += 1;
     setNeedsPermissions((prev) => {
       if (prev === false && consecutiveFailRef.current < 2) return false;
+      if (prev === false) traceStability("navigation-reset-permissions");
       return true;
     });
   }, []);
@@ -97,7 +104,10 @@ export function RootNavigator() {
   useEffect(() => {
     if (status !== "authenticated") return;
     const sub = AppState.addEventListener("change", (state) => {
-      if (state === "active") void evaluatePermissions();
+      if (state === "active") {
+        traceStability("app-state-active");
+        void evaluatePermissions();
+      }
     });
     return () => sub.remove();
   }, [status, evaluatePermissions]);

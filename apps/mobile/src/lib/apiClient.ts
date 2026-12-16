@@ -54,6 +54,7 @@ export function invalidateSession() {
 }
 
 export type ApiRequestOptions = {
+  signal?: AbortSignal;
   skipSessionLogout?: boolean;
   skipOfflineQueue?: boolean;
   /** Do not auto-retry transient errors (use for login — avoids multiplying rate-limit hits). */

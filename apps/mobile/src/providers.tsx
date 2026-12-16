@@ -8,6 +8,7 @@ import { deferUntilIdle } from "@/lib/deferUntilIdle";
 import { queryClient } from "@/lib/queryClient";
 import { setupQueryFocusManager } from "@/lib/setupQueryFocusManager";
 import { setupQueryOnlineManager } from "@/lib/setupQueryOnlineManager";
+import { traceStability } from "@/lib/stabilityTrace";
 import { AuthProvider, useAuth } from "@/providers/auth-provider";
 import { NetworkProvider } from "@/providers/network-provider";
 import { ThemeProvider } from "@/providers/theme-provider";
@@ -124,6 +125,10 @@ function AppUpdateGate({ children }: { children: ReactNode }) {
 }
 
 function AppEffects() {
+  useEffect(() => {
+    traceStability("startup");
+  }, []);
+
   useEffect(() => {
     return deferUntilIdle(() => {
       setupQueryOnlineManager();
