@@ -174,8 +174,19 @@ export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> 
   return json.data;
 }
 
+const inflightGets = new Map<string, Promise<unknown>>();
+
 export function apiGet<T>(path: string, init?: { signal?: AbortSignal }) {
-  return apiFetch<T>(path, { method: "GET", cache: "no-store", signal: init?.signal });
+  if (init?.signal) {
+    return apiFetch<T>(path, { method: "GET", cache: "no-store", signal: init.signal });
+  }
+  const existing = inflightGets.get(path);
+  if (existing) return existing as Promise<T>;
+  const flight = apiFetch<T>(path, { method: "GET", cache: "no-store" }).finally(() => {
+    inflightGets.delete(path);
+  });
+  inflightGets.set(path, flight);
+  return flight;
 }
 
 export async function apiDownload(path: string, filename: string) {

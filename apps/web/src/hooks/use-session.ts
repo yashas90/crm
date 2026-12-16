@@ -1,24 +1,24 @@
 "use client";
 
-import { type SessionUser, fetchCurrentUser, getSession } from "@/lib/auth";
-import { useEffect, useState } from "react";
+import { fetchCurrentUser, getSession, subscribeSession } from "@/lib/auth";
+import { useEffect, useState, useSyncExternalStore } from "react";
 
-/** Client-only session state. Initial render matches SSR (null) to avoid hydration mismatches. */
+/**
+ * Client session. The server snapshot is null so hydration matches.
+ * After hydration the stored profile is read immediately, and one shared /api/auth/me refresh runs.
+ */
 export function useSession() {
-  const [session, setSession] = useState<SessionUser | null>(null);
-  const [ready, setReady] = useState(false);
+  const session = useSyncExternalStore(subscribeSession, getSession, () => null);
+  const [checked, setChecked] = useState(false);
 
   useEffect(() => {
-    setSession(getSession());
-    setReady(true);
-    void fetchCurrentUser().then((user) => {
-      if (user) setSession(user);
-    });
+    setChecked(true);
+    void fetchCurrentUser();
   }, []);
 
   return {
     session,
-    ready,
+    ready: checked || session !== null,
     isAdmin: session?.role === "admin",
     isManager: session?.role === "manager",
     isAgent: session?.role === "agent",

@@ -311,9 +311,14 @@ export function Sidebar({
   const pathname = usePathname();
   const { session, ready } = useSession();
   const role = roleFromSession(session?.role);
-  const unread = useWhatsAppUnreadCount(ready && role === "admin");
+  const [backgroundReady, setBackgroundReady] = useState(false);
+  useEffect(() => {
+    const id = window.setTimeout(() => setBackgroundReady(true), 800);
+    return () => window.clearTimeout(id);
+  }, []);
+  const unread = useWhatsAppUnreadCount(backgroundReady && ready && role === "admin");
   const unreadCount = unread.data?.count ?? 0;
-  const rankBoard = useLeaderboard("month", "team", ready);
+  const rankBoard = useLeaderboard("month", "team", backgroundReady && ready);
   const [rankImproved, setRankImproved] = useState(false);
   const currentRank = rankBoard.data?.me.rank;
 

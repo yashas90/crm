@@ -35,6 +35,15 @@ describe("apiGet error bodies", () => {
     expect((err as ApiRequestError).message).toBe("Lead not found");
   });
 
+  it("shares one in-flight GET for the same path", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(makeResponse({ ok: true, data: { items: [] } }));
+    vi.stubGlobal("fetch", fetchMock);
+    const [left, right] = await Promise.all([apiGet("/api/projects"), apiGet("/api/projects")]);
+    expect(left).toEqual({ items: [] });
+    expect(right).toEqual({ items: [] });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it("does not throw TypeError when gateway JSON has no error.code", async () => {
     vi.stubGlobal(
       "fetch",

@@ -21,10 +21,12 @@ describe("lead enquiry sort source", () => {
     const listStart = source.indexOf("async listLeads");
     const listEnd = source.indexOf("async createLead", listStart);
     const list = source.slice(listStart, listEnd);
-    const orderAt = list.indexOf("LATEST_ENQUIRY_AT_SQL");
+    const orderAt = list.indexOf("latest_enquiry");
     const limitAt = list.indexOf(".limit(pageSize)");
     expect(orderAt).toBeGreaterThan(0);
+    expect(list).toContain("max(");
     expect(limitAt).toBeGreaterThan(orderAt);
+    expect(list.indexOf("LATEST_ENQUIRY_AT_SQL")).toBeGreaterThan(limitAt);
     expect(list.indexOf("orderByFollowUp")).toBeLessThan(orderAt);
     expect(list.indexOf("slaOnly")).toBeLessThan(orderAt);
     expect(LATEST_ENQUIRY_AT_SQL).toContain("facebook_leads");

@@ -42,27 +42,56 @@ export function getToken(): string | null {
   return null;
 }
 
-export function getSession(): SessionUser | null {
+let cachedRaw: string | null | undefined;
+let cachedUser: SessionUser | null = null;
+const sessionListeners = new Set<() => void>();
+
+function readStoredUser(): SessionUser | null {
   if (typeof window === "undefined") return null;
   const raw = localStorage.getItem(USER_KEY);
-  if (!raw) return null;
-  try {
-    return JSON.parse(raw) as SessionUser;
-  } catch {
+  if (raw === cachedRaw) return cachedUser;
+  cachedRaw = raw;
+  if (!raw) {
+    cachedUser = null;
     return null;
   }
+  try {
+    cachedUser = JSON.parse(raw) as SessionUser;
+  } catch {
+    cachedUser = null;
+  }
+  return cachedUser;
+}
+
+function publishSession() {
+  cachedRaw = undefined;
+  for (const listener of sessionListeners) listener();
+}
+
+/** Stable snapshot for useSyncExternalStore. The same object is returned until storage changes. */
+export function subscribeSession(listener: () => void) {
+  sessionListeners.add(listener);
+  return () => {
+    sessionListeners.delete(listener);
+  };
+}
+
+export function getSession(): SessionUser | null {
+  return readStoredUser();
 }
 
 export function setAuth(_token: string, user: SessionUser) {
   localStorage.removeItem("propninja_token");
   localStorage.setItem(USER_KEY, JSON.stringify(user));
   setSessionCookie();
+  publishSession();
 }
 
 export function clearSession() {
   localStorage.removeItem("propninja_token");
   localStorage.removeItem(USER_KEY);
   clearSessionCookie();
+  publishSession();
 }
 
 /** Revoke HttpOnly API session and clear local web session state. */
@@ -79,14 +108,30 @@ export function isAuthenticated() {
   return Boolean(getSession());
 }
 
-/** Refresh the cached user from GET /api/auth/me (uses HttpOnly session cookie). */
-export async function fetchCurrentUser(): Promise<SessionUser | null> {
-  if (!getSession()) return null;
+let currentUserFlight: Promise<SessionUser | null> | null = null;
+
+async function loadCurrentUser(): Promise<SessionUser | null> {
   try {
     const user = await apiGet<SessionUser>("/api/auth/me");
     localStorage.setItem(USER_KEY, JSON.stringify(user));
-    return user;
+    publishSession();
+    return getSession();
   } catch {
     return getSession();
   }
+}
+
+/**
+ * Refresh the cached user from GET /api/auth/me (uses HttpOnly session cookie).
+ * Sidebar, topbar, and the page each call this on mount; one in-flight request serves all of them.
+ * The result is not cached after it settles, so a later navigation still sees a role change.
+ */
+export async function fetchCurrentUser(): Promise<SessionUser | null> {
+  if (!getSession()) return null;
+  if (!currentUserFlight) {
+    currentUserFlight = loadCurrentUser().finally(() => {
+      currentUserFlight = null;
+    });
+  }
+  return currentUserFlight;
 }

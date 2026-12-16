@@ -71,7 +71,11 @@ export default function LoginPage() {
             {loading ? "Signing in..." : "Sign in"}
           </Button>
           <p className="text-center text-sm font-medium text-neutral-600">
-            <Link href="/forgot-password" className="font-bold text-[#204060] hover:underline">
+            <Link
+              href="/forgot-password"
+              prefetch={false}
+              className="font-bold text-[#204060] hover:underline"
+            >
               Forgot your password?
             </Link>
           </p>
@@ -83,7 +87,11 @@ export default function LoginPage() {
         ) : null}
         <p className="mt-2 text-center text-sm text-neutral-600">
           No account?{" "}
-          <Link href="/register" className="font-bold text-[#204060] hover:underline">
+          <Link
+            href="/register"
+            prefetch={false}
+            className="font-bold text-[#204060] hover:underline"
+          >
             Register
           </Link>
         </p>

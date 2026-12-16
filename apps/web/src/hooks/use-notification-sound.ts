@@ -35,8 +35,8 @@ function browserToastBody(type: string, payload: Record<string, unknown>): strin
 }
 
 /** Plays the swish sound for any new unread notification (agents & admins). */
-export function useNotificationSound() {
-  const { data } = useNotifications();
+export function useNotificationSound(enabled = true) {
+  const { data } = useNotifications(enabled);
   const seenIdsRef = useRef<Set<string>>(new Set());
   const bootstrappedRef = useRef(false);
 

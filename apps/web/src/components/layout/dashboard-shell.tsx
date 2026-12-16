@@ -48,7 +48,12 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
       return next;
     });
   }
-  useNotificationSound();
+  const [alertsReady, setAlertsReady] = useState(false);
+  useEffect(() => {
+    const id = window.setTimeout(() => setAlertsReady(true), 800);
+    return () => window.clearTimeout(id);
+  }, []);
+  useNotificationSound(alertsReady);
 
   useEffect(() => {
     if (!isAuthenticated()) {

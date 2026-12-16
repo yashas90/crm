@@ -805,12 +805,34 @@ export const leadService = {
 
     // Page by lead id before joining assignee/project. A join match must not
     // turn one lead into many rows or shift OFFSET onto the same id again.
+    // Newest Meta submission is max(facebook_leads.created_time), which is the
+    // same timestamp the per-row enquiry expression returns. One grouped join
+    // avoids running that lookup once per lead before LIMIT.
     const idQuery = db.select({ id: leads.id }).from(leads).where(whereClause);
     const orderedIdQuery = params.slaOnly
       ? idQuery.orderBy(sql`${lastEngagementAtSql()} asc`, asc(leads.id))
       : params.orderByFollowUp
         ? idQuery.orderBy(asc(leads.nextFollowupAt), asc(leads.id))
-        : idQuery.orderBy(sql`${sql.raw(LATEST_ENQUIRY_AT_SQL)} desc`, asc(leads.id));
+        : (() => {
+            const latestEnquiry = db
+              .select({
+                leadId: facebookLeads.leadId,
+                createdTime: sql<Date | null>`max(${facebookLeads.createdTime})`.as("created_time"),
+              })
+              .from(facebookLeads)
+              .where(isNotNull(facebookLeads.createdTime))
+              .groupBy(facebookLeads.leadId)
+              .as("latest_enquiry");
+            return db
+              .select({ id: leads.id })
+              .from(leads)
+              .leftJoin(latestEnquiry, eq(latestEnquiry.leadId, leads.id))
+              .where(whereClause)
+              .orderBy(
+                sql`coalesce(${latestEnquiry.createdTime}, ${leads.createdAt}) desc`,
+                asc(leads.id),
+              );
+          })();
 
     const [idRows, [{ count }]] = await Promise.all([
       orderedIdQuery.limit(pageSize).offset(offset),

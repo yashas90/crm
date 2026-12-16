@@ -67,6 +67,9 @@ const nextConfig = {
   output: "standalone",
   distDir: isolatedWebDev ? ".next-isolated" : ".next",
   transpilePackages: ["@propninja/ui", "@propninja/types"],
+  experimental: {
+    optimizePackageImports: ["lucide-react", "date-fns", "recharts"],
+  },
   async rewrites() {
     const apiBase = resolveApiRewriteBase();
     return [
