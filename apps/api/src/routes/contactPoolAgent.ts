@@ -10,7 +10,7 @@ import { getDb } from "../lib/db.js";
 import { AppError, badRequest } from "../lib/errors.js";
 import { incrementRateLimit } from "../lib/rateLimitStore.js";
 import { jsonError, jsonOk } from "../lib/response.js";
-import { clearCacheByRoutePrefix } from "../lib/responseCache.js";
+import { clearCachesAfterCallMutation, clearMorningBriefCache } from "../lib/responseCache.js";
 import { validate } from "../lib/validate.js";
 import type { AuthUser } from "../middleware/auth.js";
 import {
@@ -146,7 +146,8 @@ contactPoolAgentRoutes.post("/log-outcome", validate("json", outcomeSchema), asy
     followUpAt: body.followUpAt ?? body.follow_up_at,
     durationSeconds: body.durationSeconds,
   });
-  clearCacheByRoutePrefix("/api/leads");
+  clearCachesAfterCallMutation(authUser.id);
+  clearMorningBriefCache();
   return jsonOk(c, result);
 });
 
@@ -164,7 +165,8 @@ contactPoolAgentRoutes.post("/log-call", validate("json", outcomeSchema), async 
     followUpAt: body.followUpAt ?? body.follow_up_at,
     durationSeconds: body.durationSeconds,
   });
-  clearCacheByRoutePrefix("/api/leads");
+  clearCachesAfterCallMutation(authUser.id);
+  clearMorningBriefCache();
   return jsonOk(c, result);
 });
 
@@ -174,14 +176,14 @@ contactPoolAgentRoutes.post(
   async (c) => {
     const authUser = c.get("authUser") as AuthUser;
     const body = c.req.valid("json");
-    return jsonOk(
-      c,
-      await logOutcome({
-        agentId: authUser.id,
-        recordId: body.recordId,
-        outcome: "interested",
-      }),
-    );
+    const created = await logOutcome({
+      agentId: authUser.id,
+      recordId: body.recordId,
+      outcome: "interested",
+    });
+    clearCachesAfterCallMutation(authUser.id);
+    clearMorningBriefCache();
+    return jsonOk(c, created);
   },
 );
 

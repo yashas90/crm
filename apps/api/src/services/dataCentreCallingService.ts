@@ -341,18 +341,29 @@ async function insertDataCentreEvidence(input: {
     if (plan.recordCall) {
       const status =
         input.direction === "incoming" && input.durationSeconds <= 0 ? "missed" : "completed";
+      const logged = rowsOf<{ outcome: string }>(
+        await tx.execute(sql`
+          select outcome
+          from contact_call_logs
+          where record_id = ${session.calling_data_record_id}::uuid
+            and agent_id = ${session.actor_user_id}::uuid
+          order by called_at desc
+          limit 1
+        `),
+      )[0];
       const outcome =
-        input.direction === "outgoing" && input.durationSeconds <= 0 ? "no_answer" : null;
+        logged?.outcome ??
+        (input.direction === "outgoing" && input.durationSeconds <= 0 ? "no_answer" : null);
       const call = rowsOf<{ id: string }>(
         await tx.execute(sql`
           insert into call_records (
             org_id, user_id, lead_id, phone_number, direction, status, source, started_at,
-            duration_seconds, outcome, call_attempt_session_id, origin, contact_pool_id,
+            duration_seconds, outcome, disposition, call_attempt_session_id, origin, contact_pool_id,
             calling_data_record_id
           ) values (
             ${session.org_id}::uuid, ${session.actor_user_id}::uuid, null, ${session.destination_e164},
             ${input.direction}, ${status}, 'mobile-auto', ${input.normalizedCallStart.toISOString()}::timestamptz,
-            ${Math.max(0, Math.floor(input.durationSeconds))}, ${outcome}, ${session.id}::uuid,
+            ${Math.max(0, Math.floor(input.durationSeconds))}, ${outcome}, ${outcome}, ${session.id}::uuid,
             'data_centre', ${session.contact_pool_id}::uuid, ${session.calling_data_record_id}::uuid
           )
           returning id

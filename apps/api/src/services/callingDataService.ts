@@ -34,6 +34,7 @@ import {
 } from "../lib/nextActionRequirement.js";
 import { sqlTimestamptz } from "../lib/sqlTimestamp.js";
 import { countEligibleCallingData, getDailyStatus } from "./contactPoolService.js";
+import { dataCentreCallOriginReady } from "./dataCentreCallingService.js";
 import { openAssignmentEscalation } from "./personalSimCallingService.js";
 
 type Tx = Parameters<Parameters<Database["transaction"]>[0]>[0];
@@ -222,7 +223,7 @@ async function applyOutcome(
   );
   const row = locked[0];
   if (!row) throw notFound("Calling contact not found");
-  if (String(row.agent_id) !== input.agentId) {
+  if (!(await actorMaySaveCallingOutcome(tx, row, input.agentId))) {
     throw forbidden("You can only update your own calling data");
   }
   if (row.deleted_at) {
@@ -383,6 +384,7 @@ async function applyOutcome(
     leadCreated: createdNewLead,
     leadId,
   });
+  await stampDataCentreCallDisposition(tx, input.recordId, input.agentId, input.outcome, notes);
   if (prior.length === 0) {
     await tx.execute(sql`
       UPDATE agent_daily_limits
@@ -413,6 +415,51 @@ async function applyOutcome(
     message,
     bucketsAfter: plan.bucketsAfter,
   };
+}
+
+/** The current owner, or the employee who still has this contact's authorized call. */
+async function actorMaySaveCallingOutcome(tx: Tx, row: Record<string, unknown>, actorId: string) {
+  if (String(row.agent_id) === actorId) return true;
+  if (!(await dataCentreCallOriginReady())) return false;
+  const open = sqlRows(
+    await tx.execute(sql`
+      SELECT 1
+      FROM call_attempt_sessions
+      WHERE calling_data_record_id = ${String(row.record_id)}::uuid
+        AND actor_user_id = ${actorId}::uuid
+        AND origin = 'data_centre'
+        AND state IN ('authorized', 'consumed')
+        AND evidence_accept_until > clock_timestamp()
+      LIMIT 1
+    `),
+  );
+  return open.length > 0;
+}
+
+/** The calls report reads call_records. Evidence stores a placeholder before the employee chooses. */
+async function stampDataCentreCallDisposition(
+  tx: Tx,
+  recordId: string,
+  actorId: string,
+  outcome: string,
+  notes: string | null,
+) {
+  if (!(await dataCentreCallOriginReady())) return;
+  await tx.execute(sql`
+    UPDATE call_records
+    SET outcome = ${outcome},
+        disposition = ${outcome},
+        notes = COALESCE(${notes}, notes)
+    WHERE id = (
+      SELECT id
+      FROM call_records
+      WHERE calling_data_record_id = ${recordId}::uuid
+        AND origin = 'data_centre'
+        AND user_id = ${actorId}::uuid
+      ORDER BY started_at DESC
+      LIMIT 1
+    )
+  `);
 }
 
 async function findOpenLead(tx: Tx, phone: string) {
@@ -1093,7 +1140,7 @@ function mapLead(lead: typeof leads.$inferSelect) {
     budget: lead.maxBudget ?? lead.minBudget,
     propertyType: lead.propertyType,
     bedrooms: lead.bhk,
-    pipelineStage: lead.pipelineStage ?? "new",
+    pipelineStage: lead.pipelineStage ?? lead.leadStatus ?? "new",
     leadStatus: lead.leadStatus,
     priority: lead.temperature ?? "hot",
     qualifiedAt,

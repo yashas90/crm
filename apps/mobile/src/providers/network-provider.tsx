@@ -6,6 +6,7 @@ import { requestCustomerCallSync } from "@/lib/customerCallSyncScheduler";
 import { flushLocationPingQueue } from "@/lib/locationTracking";
 import { setNetworkOnline } from "@/lib/networkState";
 import { flushOfflineQueue } from "@/lib/offlineQueue";
+import { flushPendingDataCentreOutcomes } from "@/lib/pendingDataCentreOutcome";
 import { flushPendingPersonalSimEvidence } from "@/lib/pendingPersonalSimEvidence";
 import { queryClient } from "@/lib/queryClient";
 import { useToast } from "@/providers/toast-provider";
@@ -57,11 +58,13 @@ export function NetworkProvider({ children }: { children: ReactNode }) {
           flushOfflineQueue(),
           flushLocationPingQueue(),
           flushPendingPersonalSimEvidence(),
+          flushPendingDataCentreOutcomes(),
           requestCustomerCallSync("online").then((result) =>
             result.status === "synced" ? result.uploaded : 0,
           ),
-        ]).then(([callSynced, locationSynced, evidenceSynced, handsetSynced]) => {
-          const synced = callSynced + locationSynced + evidenceSynced + handsetSynced;
+        ]).then(([callSynced, locationSynced, evidenceSynced, outcomeSynced, handsetSynced]) => {
+          const synced =
+            callSynced + locationSynced + evidenceSynced + outcomeSynced + handsetSynced;
           if (synced > 0) {
             showToast(`Synced ${synced} pending update${synced === 1 ? "" : "s"}`);
           }
@@ -75,6 +78,7 @@ export function NetworkProvider({ children }: { children: ReactNode }) {
       setNetworkOnline(online);
       if (online) {
         void flushPendingPersonalSimEvidence();
+        void flushPendingDataCentreOutcomes();
         void requestCustomerCallSync("online");
       }
     });

@@ -10,6 +10,10 @@ import {
 import { requestCustomerCallSync } from "@/lib/customerCallSyncScheduler";
 import { listHandsetSims, openDataCentreCallSession } from "@/lib/dataCentreDial";
 import { FLAT_LIST_PERF } from "@/lib/flatList";
+import {
+  onDataCentreOutcomeSynced,
+  queuePendingDataCentreOutcome,
+} from "@/lib/pendingDataCentreOutcome";
 import { queuePendingPersonalSimEvidence } from "@/lib/pendingPersonalSimEvidence";
 import { dialPhoneNumber } from "@/lib/phoneActions";
 import { useTheme } from "@/providers/theme-provider";
@@ -214,6 +218,27 @@ export function CallingDataScreen(_props: object = {}) {
     onError: (error) => setMessage(error instanceof Error ? error.message : "Request failed"),
   });
 
+  const publishCallingOutcome = useCallback(
+    (
+      recordId: string,
+      result: { removed?: boolean; callingStatus?: string; callAttempts?: number },
+      previousStatus?: string,
+    ) => {
+      const queueKey = ["calling-data", searchRef.current] as const;
+      queryClient.setQueryData<CallingRow[]>(queueKey, (current) => {
+        const next = applyOutcomeToCallingRows(current, recordId, result);
+        const visible = next ? [...next] : current;
+        if (visible) displayedRef.current = visible;
+        return visible;
+      });
+      if (!previousStatus) return;
+      queryClient.setQueryData<CallingStats>(["calling-stats"], (current) =>
+        shiftCallingStats(current, previousStatus, result),
+      );
+    },
+    [queryClient],
+  );
+
   const save = useMutation({
     mutationFn: async () => {
       if (!active || !outcome) throw new Error("Choose an outcome");
@@ -256,28 +281,60 @@ export function CallingDataScreen(_props: object = {}) {
     },
     onSuccess: async (data) => {
       const row = activeRef.current;
-      const queueKey = ["calling-data", searchRef.current] as const;
-      await queryClient.cancelQueries({ queryKey: ["calling-data"] });
-      setMessage(data.leadCode ? `Lead ${data.leadCode} created` : data.message);
-      if (row) {
-        queryClient.setQueryData<CallingRow[]>(queueKey, (current) => {
-          const next = applyOutcomeToCallingRows(current, row.recordId, data);
-          return next ? [...next] : current;
-        });
-      }
+      if (row) publishCallingOutcome(row.recordId, data, row.status);
       detectedDurationRef.current = null;
       detectedCallLogRef.current = null;
       sessionRef.current = null;
+      setPendingDial(null);
+      setMessage(data.leadCode ? `Lead ${data.leadCode} created` : data.message);
       setActive(null);
       setOutcome(null);
       setNotes("");
-      await queryClient.cancelQueries({ queryKey: ["calling-stats"] });
-      await queryClient.invalidateQueries({ queryKey: ["calling-stats"] });
-      await queryClient.invalidateQueries({ queryKey: ["leads"] });
-      await queryClient.invalidateQueries({ queryKey: ["my-leads"] });
+      await Promise.all([
+        queryClient.refetchQueries({ queryKey: ["calling-data"], type: "active" }),
+        queryClient.refetchQueries({ queryKey: ["calling-stats"], type: "active" }),
+        queryClient.refetchQueries({ queryKey: ["calling-daily-status"], type: "active" }),
+        queryClient.invalidateQueries({ queryKey: ["leads"] }),
+        queryClient.invalidateQueries({ queryKey: ["my-leads"] }),
+        queryClient.invalidateQueries({ queryKey: ["my-leads-stats"] }),
+        queryClient.invalidateQueries({ queryKey: ["reports"] }),
+        queryClient.invalidateQueries({ queryKey: ["calling-report-workspace"] }),
+      ]);
     },
-    onError: (error) => setMessage(error instanceof Error ? error.message : "Could not save"),
+    onError: (error) => {
+      const row = activeRef.current;
+      if (row && outcome && error instanceof ApiRequestError && error.code === "NETWORK_ERROR") {
+        void queuePendingDataCentreOutcome({
+          recordId: row.recordId,
+          outcome,
+          notes: notes || null,
+          callbackTime: outcome === "callback" ? callbackAt.toISOString() : null,
+          followUpAt: outcome === "interested" ? callbackAt.toISOString() : null,
+          durationSeconds: detectedDurationRef.current ?? undefined,
+        });
+        setMessage("No connection. This outcome stays here and syncs when you are back online.");
+        return;
+      }
+      setMessage(error instanceof Error ? error.message : "Could not save");
+    },
   });
+
+  useEffect(() => {
+    return onDataCentreOutcomeSynced((synced) => {
+      const row = activeRef.current;
+      publishCallingOutcome(
+        synced.recordId,
+        synced,
+        row?.recordId === synced.recordId ? row.status : undefined,
+      );
+      if (row?.recordId !== synced.recordId) return;
+      setPendingDial(null);
+      setMessage(synced.leadCode ? `Lead ${synced.leadCode} created` : synced.message);
+      setActive(null);
+      setOutcome(null);
+      setNotes("");
+    });
+  }, [publishCallingOutcome]);
 
   const callInProgress = pendingDial != null || active != null;
   const incoming = list.data ?? EMPTY_CALLING_ROWS;
@@ -747,6 +804,24 @@ function DailyResetCountdown({ resetsAt, limit }: { resetsAt: string; limit: num
       {formatCountdown(resetMs)}
     </Text>
   );
+}
+
+function shiftCallingStats(
+  current: CallingStats | undefined,
+  previousStatus: string,
+  result: { removed?: boolean; callingStatus?: string },
+): CallingStats | undefined {
+  if (!current) return current;
+  const next = { ...current };
+  if (previousStatus === "pending") next.pending = Math.max(0, next.pending - 1);
+  if (previousStatus === "retry") next.retry = Math.max(0, next.retry - 1);
+  if (previousStatus === "callback") next.callbacks = Math.max(0, next.callbacks - 1);
+  if (result.removed) next.remaining = Math.max(0, next.remaining - 1);
+  else if (result.callingStatus === "retry") next.retry += 1;
+  else if (result.callingStatus === "callback") next.callbacks += 1;
+  if (result.callingStatus === "interested") next.interested = (next.interested ?? 0) + 1;
+  next.attempted = (next.attempted ?? 0) + 1;
+  return next;
 }
 
 function labelFor(status: string) {

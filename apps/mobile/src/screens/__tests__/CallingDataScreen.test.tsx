@@ -1,4 +1,4 @@
-import { apiGet } from "@/lib/apiClient";
+import { apiGet, apiPost } from "@/lib/apiClient";
 import {
   callingListRestoreOffset,
   isCallingListQueryKey,
@@ -37,6 +37,7 @@ jest.mock("@/lib/dataCentreDial", () => ({
 }));
 
 const mockApiGet = apiGet as jest.MockedFunction<typeof apiGet>;
+const mockApiPost = apiPost as jest.MockedFunction<typeof apiPost>;
 const mockDial = dialPhoneNumber as jest.MockedFunction<typeof dialPhoneNumber>;
 
 const contacts = [
@@ -296,5 +297,64 @@ describe("CallingDataScreen", () => {
     expect(mockDial).toHaveBeenCalledTimes(1);
     scrollToOffset.mockRestore();
     scrollToIndex.mockRestore();
+  });
+
+  it("shows the saved contact status after the server confirms", async () => {
+    let rows = contacts.map((row) => ({ ...row }));
+    mockApiGet.mockImplementation(async (path: string) => {
+      if (path.includes("/api/agent/daily-status")) {
+        return {
+          contactsRequestedToday: 10,
+          maxDailyLimit: 100,
+          remaining: 90,
+          paused: false,
+          resetsAt: "2026-10-16T00:00:00.000Z",
+        };
+      }
+      if (path.includes("/api/agent/calling-data/stats")) {
+        return { remaining: 2, pending: 1, retry: 1, callbacks: 0 };
+      }
+      return rows;
+    });
+    mockApiPost.mockImplementation(async (path: string, body: unknown) => {
+      const recordId =
+        body && typeof body === "object" && "record_id" in body
+          ? String((body as { record_id?: string }).record_id ?? "")
+          : "";
+      if (String(path).includes("log-outcome")) {
+        rows = rows.map((row) =>
+          row.recordId === recordId ? { ...row, status: "retry", callAttempts: 1 } : row,
+        );
+        return {
+          message: "Attempt 1 of 3. Moved to retry.",
+          leadCode: null,
+          removed: false,
+          callingStatus: "retry",
+          callAttempts: 1,
+        };
+      }
+      return {};
+    });
+
+    renderCallingData();
+    await waitFor(() => {
+      expect(screen.getByText("Asha Rao")).toBeTruthy();
+    });
+    fireEvent.press(screen.getAllByText("Call")[0]);
+    await waitFor(() => {
+      expect(screen.getByTestId("calling-log-outcome-banner")).toBeTruthy();
+    });
+    fireEvent.press(screen.getByTestId("calling-log-outcome-banner"));
+    fireEvent.press(screen.getByText("No Answer"));
+    fireEvent.press(screen.getByText("Save Outcome"));
+
+    await waitFor(() => {
+      expect(screen.queryByText(/Not Called/)).toBeNull();
+    });
+    expect(screen.getByText("Asha Rao")).toBeTruthy();
+    expect(mockApiPost).toHaveBeenCalledWith(
+      "/api/agent/log-outcome",
+      expect.objectContaining({ record_id: "rec-1", outcome: "no_answer" }),
+    );
   });
 });
