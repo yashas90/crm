@@ -130,6 +130,9 @@ type LeadsQuery = {
   followUpDueAfter?: string;
   activeOnly?: string;
   excludeNew?: string;
+  exactStatus?: string;
+  dateFrom?: string;
+  dateTo?: string;
   orderByFollowUp?: string;
   page?: string;
   pageSize?: string;
@@ -190,6 +193,9 @@ const QUERY_KEYS: (keyof LeadsQuery)[] = [
   "followUpDueAfter",
   "activeOnly",
   "excludeNew",
+  "exactStatus",
+  "dateFrom",
+  "dateTo",
   "orderByFollowUp",
 ];
 
@@ -211,8 +217,8 @@ function buildLeadsParams(query: LeadsQuery, page: number | string) {
   const params = new URLSearchParams({
     page: String(page),
     pageSize: scoped.pageSize ?? LEADS_PAGE_SIZE,
-    excludeDuplicates: scoped.excludeDuplicates ?? "true",
   });
+  if (scoped.excludeDuplicates) params.set("excludeDuplicates", scoped.excludeDuplicates);
   for (const key of QUERY_KEYS) {
     const value = scoped[key];
     if (value) params.set(key, value);
@@ -562,7 +568,6 @@ export function useMyLeadsTotal() {
   const params = new URLSearchParams({
     page: "1",
     pageSize: "1",
-    excludeDuplicates: "true",
   });
   if (userId) params.set("assignedTo", userId);
 

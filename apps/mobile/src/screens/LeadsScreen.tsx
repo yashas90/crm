@@ -13,18 +13,18 @@ import { getCurrentUserId } from "@/lib/auth";
 import { FLAT_LIST_PERF } from "@/lib/flatList";
 import { buildLeadBrowserParams } from "@/lib/lead-browser";
 import { flattenLeadPages } from "@/lib/lead-list";
-import { isNaLeadStatus } from "@/lib/lead-status-options";
 import {
   type MobileLeadFilters,
+  clearMobileLeadFilters,
+  composeMobileLeadListQuery,
   countActiveMobileLeadFilters,
   defaultMobileLeadFilters,
-  mobileFiltersToApiParams,
 } from "@/lib/leads-advanced-filters";
 import {
   MOBILE_LEAD_STAGES,
   type MobileLeadsStage,
   defaultMobileLeadsStage,
-  stageQueryForLeadSearch,
+  stageForFilterStatus,
 } from "@/lib/leads-stage";
 import { queryErrorMessage } from "@/lib/query-errors";
 import type { LeadsStackParamList } from "@/navigation/types";
@@ -63,6 +63,7 @@ export function LeadsScreen({ navigation }: Props) {
     defaultMobileLeadFilters(isAgent),
   );
   const [filterSheetOpen, setFilterSheetOpen] = useState(false);
+  const [searchReset, setSearchReset] = useState(0);
   const insets = useSafeAreaInsets();
   const fabBottom = TAB_BAR_HEIGHT + insets.bottom + spacing.md;
   const listBottomPadding = TAB_BAR_SCROLL_PADDING + insets.bottom + 72;
@@ -79,18 +80,41 @@ export function LeadsScreen({ navigation }: Props) {
     setFilterSheetOpen(false);
   }, []);
 
-  const queryParams = useMemo(() => {
-    const params: Omit<LeadsQuery, "page"> = {
-      ...mobileFiltersToApiParams(leadFilters),
-      ...stageQueryForLeadSearch(stage, debouncedSearch),
-    };
-    if (debouncedSearch) params.search = debouncedSearch;
-    if (isAgent) {
-      const userId = getCurrentUserId();
-      if (userId) params.assignedTo = userId;
-    }
-    return params;
-  }, [debouncedSearch, stage, leadFilters, isAgent]);
+  const queryParams = useMemo(
+    () =>
+      composeMobileLeadListQuery({
+        stage,
+        filters: leadFilters,
+        search: debouncedSearch,
+        isAgent,
+        userId: getCurrentUserId(),
+      }) as Omit<LeadsQuery, "page">,
+    [debouncedSearch, stage, leadFilters, isAgent],
+  );
+
+  const onApplyFilters = useCallback(
+    (next: MobileLeadFilters) => {
+      const ownership = next.scope === "all" || next.scope === "my" || next.scope === "teams";
+      if (next.scope !== leadFilters.scope && ownership) {
+        setStage(stageForFilterStatus(next.status));
+      }
+      setLeadFilters(next);
+    },
+    [leadFilters.scope],
+  );
+
+  const onClearFilters = useCallback(() => {
+    setLeadFilters((current) => clearMobileLeadFilters(current));
+    setStage("all");
+    setDebouncedSearch("");
+    setSearchReset((current) => current + 1);
+    setFilterSheetOpen(false);
+  }, []);
+
+  const onSelectStage = useCallback((next: MobileLeadsStage) => {
+    setStage(next);
+    setLeadFilters((current) => (current.status ? { ...current, status: "" } : current));
+  }, []);
 
   const activeFilterCount = countActiveMobileLeadFilters(leadFilters, { isAgent });
 
@@ -140,13 +164,7 @@ export function LeadsScreen({ navigation }: Props) {
     setNewLeadsAvailable(true);
   }, [head.data, priorityQueue, refetch]);
 
-  const visibleLeads = useMemo(
-    () =>
-      flattenLeadPages(data?.pages, {
-        omit: (lead) => !debouncedSearch && isAgent && isNaLeadStatus(lead.leadStatus),
-      }),
-    [data?.pages, isAgent, debouncedSearch],
-  );
+  const visibleLeads = useMemo(() => flattenLeadPages(data?.pages), [data?.pages]);
 
   const total = data?.pages[0]?.total ?? visibleLeads.length;
   const showInitialLoading = (isPending || isLoading) && !data;
@@ -182,7 +200,7 @@ export function LeadsScreen({ navigation }: Props) {
 
   const emptyTitle =
     stage === "new"
-      ? "No fresh New leads"
+      ? "No New leads"
       : stage === "pending"
         ? "No Pending leads"
         : stage === "active"
@@ -190,20 +208,14 @@ export function LeadsScreen({ navigation }: Props) {
           : "No leads found";
   const emptyMessage =
     stage === "new"
-      ? "New only shows leads from the last 24 hours. Try Active for your assigned book."
+      ? "New is the stored New status, including leads older than 24 hours. Last 24 Hours is a separate date filter."
       : stage === "pending"
-        ? "Pending is contacted / aged New with no follow-up. Try Active or Follow up."
-        : stage === "active"
-          ? "Active is your open assigned book (excluding fresh New). Try New or Pending."
+        ? "Pending is the stored Contacted status with no follow-up."
+        : stage === "all"
+          ? "This view includes every status in the selected ownership scope."
           : "Try a different filter or create a new lead.";
-  const emptyActionLabel =
-    stage === "active" ? "Show New" : stage === "new" || stage === "pending" ? "Show Active" : null;
-  const onEmptyAction =
-    stage === "active"
-      ? () => setStage("new")
-      : stage === "new" || stage === "pending"
-        ? () => setStage("active")
-        : onCreateLead;
+  const emptyActionLabel = stage === "all" ? "Create lead" : "Show all leads";
+  const onEmptyAction = stage === "all" ? onCreateLead : () => onSelectStage("all");
 
   const listHeaderExtra = useMemo(
     () => (
@@ -212,7 +224,7 @@ export function LeadsScreen({ navigation }: Props) {
           <Pressable
             key={item.id}
             style={[styles.chip, stage === item.id && styles.chipActive]}
-            onPress={() => setStage(item.id)}
+            onPress={() => onSelectStage(item.id)}
           >
             <Text style={[styles.chipText, stage === item.id && styles.chipTextActive]}>
               {item.label}
@@ -221,7 +233,7 @@ export function LeadsScreen({ navigation }: Props) {
         ))}
       </View>
     ),
-    [stage, styles],
+    [onSelectStage, stage, styles],
   );
 
   // Keep chrome visible on errors — only block the list when we have no data at all.
@@ -253,6 +265,7 @@ export function LeadsScreen({ navigation }: Props) {
         ) : null}
 
         <LeadsSearchBar
+          key={searchReset}
           activeFilterCount={activeFilterCount}
           onDebouncedSearchChange={onDebouncedSearchChange}
           onOpenFilters={onOpenFilters}
@@ -280,7 +293,8 @@ export function LeadsScreen({ navigation }: Props) {
             visible
             filters={leadFilters}
             onClose={onCloseFilters}
-            onApply={setLeadFilters}
+            onApply={onApplyFilters}
+            onClear={onClearFilters}
           />
         ) : null}
 

@@ -4,7 +4,8 @@ import { LEAD_SOURCE_FILTER_CHIPS } from "@/lib/lead-sources";
 import {
   type MobileLeadFilters,
   type MobileLeadScope,
-  defaultMobileLeadFilters,
+  clearMobileLeadFilters,
+  filtersForOwnershipScope,
 } from "@/lib/leads-advanced-filters";
 import { useTheme } from "@/providers/theme-provider";
 import { colors, radii, shadows, spacing, typography } from "@/theme";
@@ -28,6 +29,7 @@ type LeadFilterSheetProps = {
   filters: MobileLeadFilters;
   onClose: () => void;
   onApply: (filters: MobileLeadFilters) => void;
+  onClear: () => void;
 };
 
 const SCOPE_OPTIONS: { id: MobileLeadScope; label: string; managerOnly?: boolean }[] = [
@@ -171,13 +173,18 @@ function AgentMultiPicker({
   );
 }
 
-export function LeadFilterSheet({ visible, filters, onClose, onApply }: LeadFilterSheetProps) {
+export function LeadFilterSheet({
+  visible,
+  filters,
+  onClose,
+  onApply,
+  onClear,
+}: LeadFilterSheetProps) {
   const { styles } = useScreenTheme();
 
   const { data: teamMembers } = useTeamMembers();
   const role = normalizeRole(getUser()?.role ?? "agent");
   const isManager = role === "admin" || role === "manager";
-  const isAgent = role === "agent";
   const agents = teamMembers?.items ?? [];
 
   const [draft, setDraft] = useState(filters);
@@ -207,8 +214,17 @@ export function LeadFilterSheet({ visible, filters, onClose, onApply }: LeadFilt
     });
   }
 
+  function selectScope(nextScope: MobileLeadScope) {
+    if (nextScope === "all" || nextScope === "my" || nextScope === "teams") {
+      setDraft((current) => filtersForOwnershipScope({ ...current, scope: nextScope }));
+      return;
+    }
+    patch({ scope: nextScope });
+  }
+
   function handleReset() {
-    setDraft(defaultMobileLeadFilters(isAgent));
+    setDraft((current) => clearMobileLeadFilters(current));
+    onClear();
   }
 
   function handleApply() {
@@ -271,7 +287,7 @@ export function LeadFilterSheet({ visible, filters, onClose, onApply }: LeadFilt
                   <Pressable
                     key={opt.id}
                     style={[styles.chip, draft.scope === opt.id && styles.chipActive]}
-                    onPress={() => patch({ scope: opt.id })}
+                    onPress={() => selectScope(opt.id)}
                   >
                     <Text
                       style={[styles.chipText, draft.scope === opt.id && styles.chipTextActive]}
@@ -291,7 +307,7 @@ export function LeadFilterSheet({ visible, filters, onClose, onApply }: LeadFilt
                     <Pressable
                       key={opt.id}
                       style={[styles.chip, draft.scope === opt.id && styles.chipActive]}
-                      onPress={() => patch({ scope: opt.id })}
+                      onPress={() => selectScope(opt.id)}
                     >
                       <Text
                         style={[styles.chipText, draft.scope === opt.id && styles.chipTextActive]}
@@ -337,6 +353,28 @@ export function LeadFilterSheet({ visible, filters, onClose, onApply }: LeadFilt
                     style={[styles.chipText, draft.source === chip.value && styles.chipTextActive]}
                   >
                     {chip.label}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+
+            <SectionTitle title="Created" />
+            <View style={styles.chipsRow}>
+              {(
+                [
+                  ["all", "Any time"],
+                  ["last_24_hours", "Last 24 Hours"],
+                ] as const
+              ).map(([value, label]) => (
+                <Pressable
+                  key={value}
+                  style={[styles.chip, draft.datePreset === value && styles.chipActive]}
+                  onPress={() => patch({ datePreset: value })}
+                >
+                  <Text
+                    style={[styles.chipText, draft.datePreset === value && styles.chipTextActive]}
+                  >
+                    {label}
                   </Text>
                 </Pressable>
               ))}
@@ -493,7 +531,7 @@ export function LeadFilterSheet({ visible, filters, onClose, onApply }: LeadFilt
 
           <View style={styles.footer}>
             <Pressable style={styles.footerBtnSecondary} onPress={handleReset}>
-              <Text style={styles.footerBtnSecondaryText}>Reset</Text>
+              <Text style={styles.footerBtnSecondaryText}>Clear</Text>
             </Pressable>
             <Pressable style={styles.footerBtnPrimary} onPress={handleApply}>
               <Text style={styles.footerBtnPrimaryText}>Search</Text>

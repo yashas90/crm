@@ -1,4 +1,5 @@
 import { getCurrentUserId, getUser, normalizeRole } from "@/lib/auth";
+import { type MobileLeadsStage, stageQueryForLeadSearch } from "@/lib/leads-stage";
 import {
   type LeadsAdvancedFilters,
   advancedFiltersToApiQuery,
@@ -11,11 +12,15 @@ export { defaultLeadsAdvancedFilters, countActiveAdvancedFilters };
 
 export type MobileLeadScope = "all" | "my" | "teams" | "unassigned";
 
+/** Rolling created-at window. Independent of the New status chip. */
+export type MobileLeadDatePreset = "all" | "last_24_hours";
+
 export type MobileLeadFilters = LeadsAdvancedFilters & {
   scope: MobileLeadScope;
   status: string;
   source: string;
   temperature: string;
+  datePreset: MobileLeadDatePreset;
 };
 
 export function defaultMobileLeadFilters(isAgent = false): MobileLeadFilters {
@@ -25,6 +30,36 @@ export function defaultMobileLeadFilters(isAgent = false): MobileLeadFilters {
     status: "",
     source: "",
     temperature: "",
+    datePreset: "all",
+  };
+}
+
+const OWNERSHIP_SCOPES = new Set<MobileLeadScope>(["all", "my", "teams"]);
+
+/** My / All / Team drop a previous status. Search is held outside this object. */
+export function filtersForOwnershipScope(current: MobileLeadFilters): MobileLeadFilters {
+  const defaults = defaultMobileLeadFilters(false);
+  return {
+    ...defaults,
+    scope: current.scope,
+    source: current.source,
+    temperature: current.temperature,
+    datePreset: current.datePreset,
+  };
+}
+
+/** Secondary filters go away. The selected ownership scope stays. */
+export function clearMobileLeadFilters(current: MobileLeadFilters): MobileLeadFilters {
+  return {
+    ...defaultMobileLeadFilters(false),
+    scope: current.scope,
+  };
+}
+
+export function last24HourLeadRange(now = new Date()): { dateFrom: string; dateTo: string } {
+  return {
+    dateFrom: new Date(now.getTime() - 24 * 60 * 60 * 1000).toISOString(),
+    dateTo: now.toISOString(),
   };
 }
 
@@ -42,11 +77,15 @@ export function countActiveMobileLeadFilters(
   if (filters.status) count += 1;
   if (filters.source) count += 1;
   if (filters.temperature) count += 1;
+  if (filters.datePreset === "last_24_hours") count += 1;
   return count;
 }
 
 /** Map mobile filter state to flat API query params for GET /api/leads. */
-export function mobileFiltersToApiParams(filters: MobileLeadFilters): Record<string, string> {
+export function mobileFiltersToApiParams(
+  filters: MobileLeadFilters,
+  now = new Date(),
+): Record<string, string> {
   const out: Record<string, string> = {};
   const setBool = (key: string, value?: boolean) => {
     if (value) out[key] = "true";
@@ -66,7 +105,10 @@ export function mobileFiltersToApiParams(filters: MobileLeadFilters): Record<str
   } else if (filters.filterAssignTo.length > 0) {
     out.assignedTo = filters.filterAssignTo.join(",");
   }
-  if (filters.scope === "unassigned") out.unassigned = "true";
+  if (filters.scope === "unassigned") {
+    out.unassigned = "true";
+    out.excludeDuplicates = "true";
+  }
   if (filters.scope === "teams" || filters.assignWithTeam) out.teamLeads = "true";
 
   setBool("assignWithHistory", api.assignWithHistory);
@@ -110,7 +152,17 @@ export function mobileFiltersToApiParams(filters: MobileLeadFilters): Record<str
   setNum("builtUpAreaFrom", api.builtUpAreaFrom);
   setNum("builtUpAreaTo", api.builtUpAreaTo);
 
-  if (filters.status) out.status = filters.status;
+  if (filters.status === "new" || filters.status === "contacted") {
+    out.status = filters.status;
+    out.exactStatus = "true";
+  } else if (filters.status) {
+    out.status = filters.status;
+  }
+  if (filters.datePreset === "last_24_hours") {
+    const range = last24HourLeadRange(now);
+    out.dateFrom = range.dateFrom;
+    out.dateTo = range.dateTo;
+  }
   if (filters.source) out.source = filters.source;
   if (filters.temperature) out.temperature = filters.temperature;
 
@@ -123,9 +175,45 @@ export function mobileFiltersToApiParams(filters: MobileLeadFilters): Record<str
   const cleaned: Record<string, string> = {};
   for (const [key, value] of Object.entries(out)) {
     if (typeof value !== "string" || value.length === 0) continue;
-    if (isAgent && (key === "unassigned" || key === "teamLeads")) continue;
+    if (isAgent && (key === "unassigned" || key === "teamLeads" || key === "excludeDuplicates")) {
+      continue;
+    }
     cleaned[key] = value;
   }
 
   return cleaned;
+}
+
+/**
+ * One predicate for the leads list and its total.
+ * Ownership scopes do not send excludeDuplicates. New sends exactStatus.
+ * Last 24 Hours is only the created-at window.
+ */
+export function composeMobileLeadListQuery(input: {
+  stage: MobileLeadsStage;
+  filters: MobileLeadFilters;
+  search: string;
+  isAgent: boolean;
+  userId?: string | null;
+  now?: Date;
+}): Record<string, string> {
+  const search = input.search.trim();
+  const merged: Record<string, string> = {
+    ...mobileFiltersToApiParams(input.filters, input.now),
+    ...stageQueryForLeadSearch(input.stage, input.search),
+  };
+  if (search) merged.search = search;
+  if (input.isAgent && input.userId) merged.assignedTo = input.userId;
+  const dropDuplicateExclusion =
+    Boolean(search) ||
+    Boolean(input.isAgent && input.userId) ||
+    OWNERSHIP_SCOPES.has(input.filters.scope);
+  const params: Record<string, string> = {};
+  for (const [key, value] of Object.entries(merged)) {
+    if (!value) continue;
+    if (dropDuplicateExclusion && key === "excludeDuplicates") continue;
+    if (input.isAgent && input.userId && (key === "unassigned" || key === "teamLeads")) continue;
+    params[key] = value;
+  }
+  return params;
 }

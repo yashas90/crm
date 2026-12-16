@@ -1,28 +1,40 @@
-/** Segment chips on the mobile Leads list (aligned with web stage filters). */
-export type MobileLeadsStage = "active" | "overdue" | "pending" | "new" | "follow_up" | "hot";
+/** Segment chips on the mobile Leads list (aligned with the deployed web stages). */
+export type MobileLeadsStage =
+  | "all"
+  | "active"
+  | "overdue"
+  | "pending"
+  | "new"
+  | "follow_up"
+  | "hot";
 
 export const MOBILE_LEAD_STAGES: { id: MobileLeadsStage; label: string }[] = [
+  { id: "all", label: "All" },
   { id: "active", label: "Active" },
-  { id: "pending", label: "Pending" },
   { id: "new", label: "New" },
+  { id: "pending", label: "Pending" },
   { id: "overdue", label: "Overdue" },
   { id: "follow_up", label: "Follow up" },
   { id: "hot", label: "Hot" },
 ];
 
-/**
- * Default to Active — same as web. Pending only has contacted/stale-new with no
- * follow-up; New is ≤24h only. Active shows the open assigned book.
- */
+/** Unfiltered book. My Leads then includes every assigned status. */
 export function defaultMobileLeadsStage(): MobileLeadsStage {
-  return "active";
+  return "all";
 }
 
-/** Map a segment chip to GET /api/leads query params. */
+/**
+ * Map a segment chip to GET /api/leads query params.
+ * New and Pending send exactStatus so the server uses the stored lead_status.
+ * Clients that omit exactStatus keep the previous 24-hour New window.
+ * Last 24 Hours is a date filter, not a stage.
+ */
 export function stageToLeadQuery(stage: MobileLeadsStage): Record<string, string> {
   const now = new Date().toISOString();
 
   switch (stage) {
+    case "all":
+      return {};
     case "active":
       return { activeOnly: "true", excludeNew: "true" };
     case "overdue":
@@ -32,9 +44,9 @@ export function stageToLeadQuery(stage: MobileLeadsStage): Record<string, string
         orderByFollowUp: "true",
       };
     case "pending":
-      return { status: "contacted" };
+      return { status: "contacted", exactStatus: "true" };
     case "new":
-      return { status: "new" };
+      return { status: "new", exactStatus: "true" };
     case "follow_up":
       return {
         followUpDueAfter: now,
@@ -44,7 +56,7 @@ export function stageToLeadQuery(stage: MobileLeadsStage): Record<string, string
     case "hot":
       return { temperature: "hot" };
     default:
-      return { activeOnly: "true", excludeNew: "true" };
+      return {};
   }
 }
 
@@ -55,4 +67,12 @@ export function stageQueryForLeadSearch(
 ): Record<string, string> {
   if (search.trim()) return {};
   return stageToLeadQuery(stage);
+}
+
+/** Status chosen in the filter sheet after an ownership change. */
+export function stageForFilterStatus(status: string): MobileLeadsStage {
+  if (status === "new") return "new";
+  if (status === "contacted") return "pending";
+  if (!status) return "all";
+  return "active";
 }
