@@ -265,6 +265,53 @@ describe("unauthorized logout", () => {
     expect(mockUpdateTokens).toHaveBeenCalledWith("next-access", "refresh-2");
     expect(handler).not.toHaveBeenCalled();
   });
+
+  it("refreshes a heartbeat 401 without signing the session out", async () => {
+    const handler = jest.fn();
+    setUnauthorizedHandler(handler);
+    mockGetToken.mockReturnValue("expired-access");
+    mockRefreshToken.mockReturnValue("refresh-1");
+    mockUpdateTokens.mockResolvedValue(undefined);
+    let refreshCalls = 0;
+    jest.spyOn(globalThis, "fetch").mockImplementation((input) => {
+      const url = String(input);
+      if (url.endsWith("/api/auth/refresh")) {
+        refreshCalls += 1;
+        return Promise.resolve(
+          makeResponse({ ok: true, data: { token: "next-access", refreshToken: "refresh-2" } }),
+        );
+      }
+      if (refreshCalls === 0) {
+        return Promise.resolve(
+          makeResponse({ ok: false, error: { code: "UNAUTHORIZED", message: "expired" } }, 401),
+        );
+      }
+      return Promise.resolve(makeResponse({ ok: true, data: { ok: true } }));
+    });
+
+    await expect(
+      apiPost("/api/locations/device/heartbeat", { at: "now" }, { skipSessionLogout: true }),
+    ).resolves.toEqual({ ok: true });
+    expect(refreshCalls).toBe(1);
+    expect(handler).not.toHaveBeenCalled();
+  });
+
+  it("does not sign out when a suppressed heartbeat cannot refresh", async () => {
+    const handler = jest.fn();
+    setUnauthorizedHandler(handler);
+    mockGetToken.mockReturnValue("expired-access");
+    mockRefreshToken.mockReturnValue(null);
+    jest
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(
+        makeResponse({ ok: false, error: { code: "UNAUTHORIZED", message: "expired" } }, 401),
+      );
+
+    await expect(
+      apiPost("/api/locations/device/heartbeat", { at: "now" }, { skipSessionLogout: true }),
+    ).rejects.toBeInstanceOf(ApiRequestError);
+    expect(handler).not.toHaveBeenCalled();
+  });
 });
 
 describe("QueuedOfflineError", () => {

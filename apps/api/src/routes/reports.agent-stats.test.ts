@@ -2,12 +2,19 @@ import { Hono } from "hono";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const getAgentStats = vi.fn();
+const visibleUserIds = vi.fn();
 
 vi.mock("../services/reportService.js", () => ({
   reportService: {
     getAgentStats,
     getTeamToday: vi.fn(),
   },
+}));
+
+vi.mock("../services/reportingHierarchyService.js", () => ({
+  createReportingHierarchyService: () => ({
+    visibleUserIds,
+  }),
 }));
 
 const adminUser = {
@@ -63,6 +70,7 @@ describe("GET /api/reports/agent-stats", () => {
   beforeEach(async () => {
     vi.clearAllMocks();
     getAgentStats.mockResolvedValue(mockStats);
+    visibleUserIds.mockResolvedValue([otherAgentId]);
 
     const { reportsRoutes } = await import("./reports.js");
     app = new Hono();
@@ -101,6 +109,21 @@ describe("GET /api/reports/agent-stats", () => {
     const res = await managerApp.request(`/api/reports/agent-stats?agentId=${otherAgentId}`);
     expect(res.status).toBe(200);
     expect(getAgentStats).toHaveBeenCalledWith(otherAgentId);
+  });
+
+  it("forbids a manager from requesting an agent outside the team", async () => {
+    visibleUserIds.mockResolvedValue([]);
+    const { reportsRoutes } = await import("./reports.js");
+    const managerApp = new Hono();
+    managerApp.use("*", async (c, next) => {
+      c.set("authUser", { ...adminUser, role: "manager" as const });
+      await next();
+    });
+    managerApp.route("/api/reports", reportsRoutes);
+
+    const res = await managerApp.request(`/api/reports/agent-stats?agentId=${otherAgentId}`);
+    expect(res.status).toBe(403);
+    expect(getAgentStats).not.toHaveBeenCalled();
   });
 
   it("rejects invalid agentId", async () => {

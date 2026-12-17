@@ -8,6 +8,12 @@ vi.mock("../services/leadAssignmentService.js", () => ({
   getAssignmentHistory,
 }));
 
+vi.mock("../services/reportingHierarchyService.js", () => ({
+  createReportingHierarchyService: () => ({
+    visibleUserIds: async () => ["agent-1"],
+  }),
+}));
+
 vi.mock("../services/leadService.js", () => ({
   leadService: {
     getLeadById,

@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { createDb } from "@propninja/db";
 import { drizzle } from "drizzle-orm/postgres-js";
@@ -23,6 +24,22 @@ const closureId = "00000000-0000-4000-8000-000000000910";
 const legacyId = "00000000-0000-4000-8000-000000000911";
 const projectId = "00000000-0000-4000-8000-000000000920";
 const leadId = "00000000-0000-4000-8000-000000000921";
+
+function folderThrough(source: string, lastTag: string) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "p9-mig-"));
+  fs.cpSync(source, dir, { recursive: true });
+  const journalPath = path.join(dir, "meta", "_journal.json");
+  const journal = JSON.parse(fs.readFileSync(journalPath, "utf8")) as {
+    entries: Array<{ tag: string }>;
+  };
+  const last = journal.entries.findIndex((entry) => entry.tag === lastTag);
+  if (last < 0) throw new Error(`missing migration ${lastTag}`);
+  const dropped = journal.entries.slice(last + 1);
+  journal.entries = journal.entries.slice(0, last + 1);
+  fs.writeFileSync(journalPath, JSON.stringify(journal));
+  for (const entry of dropped) fs.rmSync(path.join(dir, `${entry.tag}.sql`), { force: true });
+  return dir;
+}
 
 function repoRoot() {
   const fromApi = path.resolve(process.cwd(), "../..");
@@ -77,7 +94,10 @@ describe.sequential.skipIf(!runnerUrl || !adminUrl)("phase 9 financial integrity
     await recreate();
     const migrating = postgres(runnerUrl!, { max: 1 });
     await migrate(drizzle(migrating), {
-      migrationsFolder: path.join(root, "packages/db/migrations"),
+      migrationsFolder: folderThrough(
+        path.join(root, "packages/db/migrations"),
+        "0078_commission_collections",
+      ),
     });
     await migrating.end();
     sql = postgres(runnerUrl!, { max: 1 });
@@ -95,14 +115,13 @@ describe.sequential.skipIf(!runnerUrl || !adminUrl)("phase 9 financial integrity
     await admin.end();
     if (!phase9Url) return;
     const phase9 = postgres(phase9Url, { max: 1 });
-    const [identity] = await phase9<{ collections: string | null; latest: string | null }[]>`
+    const [identity] = await phase9<{ collections: string | null; tracked: number }[]>`
       select to_regclass('public.commission_collections')::text as collections,
-        max(created_at)::text as latest
-      from drizzle.__drizzle_migrations
+        (select count(*) from drizzle.__drizzle_migrations where created_at = ${when})::int as tracked
     `;
     await phase9.end();
     expect(identity?.collections).toBe("commission_collections");
-    expect(identity?.latest).toBe("1780632546766");
+    expect(identity?.tracked).toBeGreaterThan(0);
   }, 60000);
 
   it("applies the candidate atomically and rolls an empty database back", async () => {

@@ -1,5 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+const dedicatedDatabaseUrl = process.env.CALLING_DATA_DATABASE_URL?.trim();
+if (dedicatedDatabaseUrl) process.env.DATABASE_URL = dedicatedDatabaseUrl;
 const databaseUrl = process.env.DATABASE_URL ?? "";
 const target = new URL(databaseUrl);
 const databaseName = target.pathname.replace(/^\//, "");
@@ -93,7 +95,7 @@ describe("calling data allocation and conversion", () => {
     const [live] = await getDb().execute(sql`
       SELECT current_database() AS name, inet_server_port() AS port, host(inet_server_addr()) AS host
     `);
-    if (String(live?.name) !== "propninja_phase9_test" || Number(live?.port) !== 5434) {
+    if (String(live?.name) !== "propninja_final_phase9_test" || Number(live?.port) !== 5434) {
       throw new Error("connected database is not the isolated phase 9 test database");
     }
     if (String(live?.host) !== "127.0.0.1") {
@@ -105,6 +107,11 @@ describe("calling data allocation and conversion", () => {
     if (Number(pool?.n ?? 0) !== 0) {
       throw new Error("phase9 calling inventory is not empty; refusing to allocate");
     }
+    await getDb().execute(sql`
+      INSERT INTO organizations (id, name, slug)
+      VALUES (${ORG}::uuid, 'Final phase 9', 'final-phase9')
+      ON CONFLICT (id) DO NOTHING
+    `);
   });
 
   afterAll(async () => {
@@ -616,10 +623,13 @@ describe("calling data allocation and conversion", () => {
     const data = aggregateCombinedCalls(parts.data).totals;
     const lead = aggregateCombinedCalls(parts.lead).totals;
     const combined = aggregateCombinedCalls(parts.combined).totals;
+    // The handset row matches the owned lead. The same number is only in the
+    // unassigned pool, and an active lead cannot also be allocated calling
+    // data, so the row is a sales call rather than an ambiguous desk.
     expect(parts.data).toHaveLength(3);
-    expect(parts.lead).toHaveLength(7);
-    expect(parts.combined).toHaveLength(10);
-    expect(parts.ambiguous).toHaveLength(1);
+    expect(parts.lead).toHaveLength(8);
+    expect(parts.combined).toHaveLength(11);
+    expect(parts.ambiguous).toHaveLength(0);
     expect(data.totalCalls + lead.totalCalls).toBe(combined.totalCalls);
     expect(data.incomingTotal + lead.incomingTotal).toBe(combined.incomingTotal);
     expect(data.outgoingTotal + lead.outgoingTotal).toBe(combined.outgoingTotal);
@@ -631,11 +641,16 @@ describe("calling data allocation and conversion", () => {
     expect(data.totalTalkTimeSeconds + lead.totalTalkTimeSeconds).toBe(
       combined.totalTalkTimeSeconds,
     );
-    expect(combined.totalTalkTimeSeconds).toBe(555);
+    expect(combined.totalTalkTimeSeconds).toBe(585);
   });
 
   it("persists each of 50 lead and calling-data status saves on the first attempt", async () => {
     const agentId = await insertUser("agent", "fifty");
+    await getDb().execute(sql`
+      UPDATE contact_pool
+      SET status = 'invalid'
+      WHERE notes = ${RUN} AND status = 'unassigned'
+    `);
     const leadStart = nextPhones(50);
     const leadRows = await getDb().execute(sql`
       INSERT INTO leads (

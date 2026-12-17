@@ -1,5 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+const dedicatedDatabaseUrl = process.env.JOURNAL_DATABASE_URL?.trim();
+if (dedicatedDatabaseUrl) process.env.DATABASE_URL = dedicatedDatabaseUrl;
 const databaseUrl = process.env.DATABASE_URL ?? "";
 let isolated = false;
 try {
@@ -9,7 +11,7 @@ try {
     target.hostname === "127.0.0.1" &&
     target.port === "5434" &&
     target.username === "propninja_test_runner" &&
-    databaseName === "propninja_m0079_journal_test";
+    databaseName === "propninja_final_journal_test";
 } catch {
   isolated = false;
 }
@@ -26,7 +28,8 @@ const loaded = isolated
   : null;
 
 describe.skipIf(!isolated)("data centre outcome status persistence", () => {
-  const sql = loaded![0].sql;
+  if (!loaded) return;
+  const sql = loaded[0].sql;
   const getDb = loaded![1].getDb;
   const logOutcome = loaded![2].logOutcome;
   const callingStats = loaded![2].callingStats;
@@ -78,7 +81,7 @@ describe.skipIf(!isolated)("data centre outcome status persistence", () => {
       SELECT current_database() AS name, inet_server_port() AS port, host(inet_server_addr()) AS host
     `);
     if (
-      String(live?.name) !== "propninja_m0079_journal_test" ||
+      String(live?.name) !== "propninja_final_journal_test" ||
       Number(live?.port) !== 5434 ||
       String(live?.host) !== "127.0.0.1"
     ) {

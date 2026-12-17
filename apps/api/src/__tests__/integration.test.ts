@@ -146,6 +146,12 @@ describe("API integration", () => {
       });
       expect(reactivateRes.status).toBe(200);
     }
+    // Revocation rejects every token issued in the same unix second. The next
+    // login must fall in a later second or /api/auth/me correctly returns 401.
+    const revokedSecond = Math.floor(Date.now() / 1000);
+    while (Math.floor(Date.now() / 1000) <= revokedSecond) {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
   });
 
   it("POST /api/leads creates a lead", async ({ skip }) => {

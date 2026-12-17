@@ -129,6 +129,10 @@ describe("Last admin protection", () => {
       body: JSON.stringify({ isActive: false }),
     });
     expect(deactivateRes.status).toBe(200);
+    const revokedSecond = Math.floor(Date.now() / 1000);
+    while (Math.floor(Date.now() / 1000) <= revokedSecond) {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
 
     const backupLogin = await loginToken(backupEmail, VALID_PASSWORD);
     expect(backupLogin.status).toBe(200);
@@ -149,6 +153,16 @@ describe("Last admin protection", () => {
     const restored = await loginToken();
     expect(restored.status).toBe(200);
     adminToken = restored.token;
+    const backupId = await findUserIdByEmail(adminToken, backupEmail);
+    const retireRes = await app.request(`/api/users/${backupId}`, {
+      method: "PATCH",
+      headers: {
+        Authorization: `Bearer ${adminToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ isActive: false }),
+    });
+    expect(retireRes.status).toBe(200);
   });
 
   it("non-admin user deactivation is always allowed", async ({ skip }) => {

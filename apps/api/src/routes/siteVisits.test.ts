@@ -1,6 +1,16 @@
 import { Hono } from "hono";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+function futureVisitDate() {
+  const future = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(future);
+}
+
 const listToday = vi.fn();
 const list = vi.fn();
 const create = vi.fn();
@@ -255,7 +265,7 @@ describe("POST /api/site-visits overlap", () => {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         leadId: "00000000-0000-4000-8000-000000000010",
-        visitDate: "2026-12-16",
+        visitDate: futureVisitDate(),
         visitTime: "10:00",
       }),
     });

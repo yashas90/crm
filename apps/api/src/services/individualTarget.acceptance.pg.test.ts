@@ -3,7 +3,7 @@ import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 import { type Database, drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { SINGLE_TENANT_ORG_ID } from "../lib/constants.js";
 import type { AuthUser } from "../middleware/auth.js";
 import {
@@ -27,7 +27,7 @@ function phase4aUrl(): string | null {
     parsed.hostname !== "127.0.0.1" ||
     parsed.port !== "5434" ||
     parsed.username !== "propninja_test_runner" ||
-    database !== "propninja_phase4a_test"
+    database !== "propninja_final_phase4a_test"
   ) {
     return null;
   }
@@ -118,6 +118,21 @@ async function triggerEnabled() {
 }
 
 describe.skipIf(!client || !db)("phase 4a acceptance on the isolated database", () => {
+  beforeAll(async () => {
+    await client!`
+      insert into organizations (id, name, slug)
+      values (${org}, 'Final phase 4a', 'final-phase4a')
+      on conflict (id) do nothing
+    `;
+    await client!`
+      insert into users (id, org_id, username, email, name, role, is_active)
+      values (
+        ${adminId}, ${org}, 'p4a-admin', 'p4a-admin@example.test', 'Synthetic Admin', 'admin', true
+      )
+      on conflict (id) do nothing
+    `;
+  });
+
   afterAll(async () => {
     if (!client) return;
     await triggerEnabled();
@@ -144,7 +159,7 @@ describe.skipIf(!client || !db)("phase 4a acceptance on the isolated database", 
       from pg_roles
       where rolname = current_user
     `;
-    expect(row?.database).toBe("propninja_phase4a_test");
+    expect(row?.database).toBe("propninja_final_phase4a_test");
     expect(row?.addr).toContain("127.0.0.1");
     expect(row?.port).toBe(5434);
     expect(row?.user).toBe("propninja_test_runner");
@@ -436,6 +451,7 @@ describe.skipIf(!client || !db)("phase 4a acceptance on the isolated database", 
     });
     expect(replay.evidenceId).toBeTruthy();
 
+    const incomingWorld = await world();
     const incoming = await failure(
       () =>
         client!`
@@ -448,7 +464,7 @@ describe.skipIf(!client || !db)("phase 4a acceptance on the isolated database", 
           ${randomUUID()}, 'incoming', 4, created_at, created_at, destination_digits,
           created_at + interval '30 seconds', true
         from call_attempt_sessions
-        where id = ${zero.sessionId}
+        where id = ${incomingWorld.sessionId}
       `,
     );
     expect(incoming.message).toMatch(/direction_check|outgoing/);
@@ -460,7 +476,7 @@ describe.skipIf(!client || !db)("phase 4a acceptance on the isolated database", 
     const [records] = await client!<{ count: number }[]>`
       select count(*)::int as count from call_records where user_id = ${userId}
     `;
-    expect(records?.count).toBe(1);
+    expect(records?.count).toBe(2);
     const [openEscalations] = await client!<{ count: number }[]>`
       select count(*)::int as count
       from lead_assignment_escalations
@@ -495,7 +511,7 @@ describe.skipIf(!client || !db)("phase 4a acceptance on the isolated database", 
     expect(answered.dailyTalkSeconds.actual).toBe(10);
   });
 
-  it("keeps booking achievement unavailable while the target stays configurable", async () => {
+  it("counts zero confirmed bookings in the current month while the target stays configurable", async () => {
     const pendingUser = await insertUser();
     const saved = await saveTargetRevision(db!, admin, {
       userId: pendingUser,
@@ -529,10 +545,10 @@ describe.skipIf(!client || !db)("phase 4a acceptance on the isolated database", 
     `;
     const workspace = await loadWorkspaceTargets(db!, [currentUser], asOf);
     expect(workspace.monthlyBookings.target).toBe(4);
-    expect(workspace.monthlyBookings.actual).toBeNull();
-    expect(workspace.monthlyBookings.actualState).toBe("unavailable");
-    expect(workspace.monthlyBookings.state).toBe("unavailable");
-    expect(workspace.monthlyBookings.percent).toBeNull();
+    expect(workspace.monthlyBookings.actual).toBe(0);
+    expect(workspace.monthlyBookings.actualState).toBe("value");
+    expect(workspace.monthlyBookings.state).toBe("actual_zero");
+    expect(workspace.monthlyBookings.percent).toBe(0);
     await triggerEnabled();
   });
 
@@ -546,9 +562,9 @@ describe.skipIf(!client || !db)("phase 4a acceptance on the isolated database", 
       insert into transaction_closures (
         id, org_id, tcf_code, status, invoice_status, net_revenue, deal_closure_date, created_by
       ) values
-        (${collected}, ${org}, ${`P4A-${stamp()}`}, 'approved', 'collected', 1000, ${asOf}, ${adminId}),
+        (${collected}, ${org}, ${`P4A-${stamp()}`}, 'approved', 'raised', 1000, ${asOf}, ${adminId}),
         (${raised}, ${org}, ${`P4A-${stamp()}`}, 'approved', 'raised', 8000, ${asOf}, ${adminId}),
-        (${pending}, ${org}, ${`P4A-${stamp()}`}, 'pending_approval', 'collected', 7000, ${asOf}, ${adminId})
+        (${pending}, ${org}, ${`P4A-${stamp()}`}, 'pending_approval', 'raised', 7000, ${asOf}, ${adminId})
     `;
     await client!`
       insert into transaction_closure_shares (tcf_id, user_id, employee_name, share_percent)
@@ -556,6 +572,11 @@ describe.skipIf(!client || !db)("phase 4a acceptance on the isolated database", 
         (${collected}, ${userId}, 'Synthetic', 50),
         (${raised}, ${userId}, 'Synthetic', 100),
         (${pending}, ${userId}, 'Synthetic', 100)
+    `;
+    await client!`
+      update transaction_closures
+      set invoice_status = 'collected'
+      where id in (${collected}, ${pending})
     `;
     const workspace = await loadWorkspaceTargets(db!, [userId], asOf);
     expect(workspace.monthlyRevenue.actual).toBe(500);

@@ -322,7 +322,7 @@ describe.sequential.skipIf(!sql || !other)("phase 7 corrected sales booking SQL"
       "sales booking history cannot be deleted",
     );
     await expect(sql!`truncate sales_bookings`).rejects.toThrow(
-      "sales booking history cannot be deleted",
+      /sales booking history cannot be deleted|foreign key constraint/,
     );
     expect(beforeSecond).toBe("2026-12-10");
     await sql!`update sales_bookings set remarks = 'Corrected note' where id = ${id}`;

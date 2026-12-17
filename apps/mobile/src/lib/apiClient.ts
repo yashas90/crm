@@ -275,8 +275,7 @@ export async function apiFetch<T>(
         error.status === 401 &&
         path !== "/api/auth/login" &&
         path !== "/api/auth/refresh" &&
-        path !== "/api/auth/logout" &&
-        !options.skipSessionLogout
+        path !== "/api/auth/logout"
       ) {
         try {
           const refreshed = await refreshAccessToken();
@@ -288,7 +287,9 @@ export async function apiFetch<T>(
             throw refreshErr;
           }
         }
-        if (!sessionLogoutSuppressed) {
+        // Location heartbeats suppress logout so a transient 401 cannot
+        // sign the employee out, but the expired access token still refreshes.
+        if (!options.skipSessionLogout && !sessionLogoutSuppressed) {
           unauthorizedHandler?.();
         }
       }
