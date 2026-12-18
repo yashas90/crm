@@ -4,7 +4,7 @@
 
 ## Current employee release
 
-Android **1.0.53** (versionCode 54) is the employee release, commit `aa61848` and later test-only commits on `main`. Physical handset acceptance is pending. Do not build 1.0.54 unless a phone diagnostic report shows a new defect. The APK, checksum, and certificate are recorded in `CHANGELOG.md` and `FINAL_ACCEPTANCE_TRACKER.md`.
+Android **1.0.54** (versionCode 55) is the employee release. The Calling Data header stays compact and a confirmed completed contact leaves the list. Physical handset install is pending. If a phone scrolls by itself, collect Profile → Share diagnostic report before another list change. The APK, checksum, and certificate are in `CHANGELOG.md`.
 
 ## Product
 

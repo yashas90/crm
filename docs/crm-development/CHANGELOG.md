@@ -1,5 +1,18 @@
 # CRM Development Changelog
 
+## 2026-12-18 — Employee release 1.0.54
+
+### Recorded
+
+- Android 1.0.54, versionCode 55, is the current employee release. APK `C:\Users\Admin\Desktop\PropNinja-CRM-2.0-v1.0.54.apk`, 35,418,494 bytes, SHA-256 `46C88AF7CBB5D79DAE2F9FF27731B53A2C7D1F7D94B630DDCC2AA7A8226F8800`, certificate SHA-256 `3f3f3e61d6b19662461ff7a34dbd81d2a1d2a4298a306c214e4d37b10920a511`, arm64-v8a, package `com.propninja.crm`, production API `https://crm-production-e81d.up.railway.app`, manifest resource `xml/production_cleartext_disabled` (`0x7f150004`). 1.0.53 was not overwritten.
+- Calling Data header is one fixed block: title, two stat lines, search, one sideways filter row, and a 40px Request Data button. City and property filters no longer wrap. The 52px call-banner slot stays reserved. On a 720×1600 emulator the list viewport was 891px and the customer name and Call Now sat on the same card. At 720×1280 the viewport was 571px. At font scale 1.3 it was 847px. Filters stayed on one row.
+- A contact leaves the list when the server confirms Not Interested, Invalid, Do Not Call, a lead conversion, or removal after three attempts. Callback and retry stay. A failed or pending save does not remove the card. A stale list payload cannot put a confirmed removal back. Counters update from that confirmed result, then the stats request replaces them with the server totals. The list offset is not restored, so the next customer moves up once.
+- Emulator, 10 minutes idle on Calling Data: 36 samples, stayed on the screen, 35 samples at y=674, one 36px shift on the last sample, no reversal. Isolated API logs from the device: 11 not interested, 9 invalid, 8 do not call, 8 callback, 8 no-answer, and one lead after the project was selected. The retained callback stayed (`status=callback`, not deleted) and the remaining count stayed 40. Header after that save: Pending 39, Attempted 99, Connected 74, Not connected 17, Interested 1, Leads 1, Callbacks 1. No duplicate pool lead. No Railway deploy. No Vercel deploy. No schema change.
+
+### Not done
+
+- The physical employee handset has not installed 1.0.54. If Calling Data scrolls by itself, collect Profile → Share diagnostic report before another list change.
+
 ## 2026-12-18 — Employee release 1.0.53 freeze
 
 ### Recorded

@@ -1,8 +1,25 @@
 # Final acceptance tracker
 
+## Release — 18 Dec 2026 — Android 1.0.54
+
+Android 1.0.54 / versionCode 55 is the employee release.
+
+- APK: `C:\Users\Admin\Desktop\PropNinja-CRM-2.0-v1.0.54.apk`
+- Size: 35,418,494 bytes
+- SHA-256: `46C88AF7CBB5D79DAE2F9FF27731B53A2C7D1F7D94B630DDCC2AA7A8226F8800`
+- Certificate SHA-256: `3f3f3e61d6b19662461ff7a34dbd81d2a1d2a4298a306c214e4d37b10920a511`
+- ABI: arm64-v8a. Package: `com.propninja.crm`. versionCode 55, versionName 1.0.54
+- API: `https://crm-production-e81d.up.railway.app`
+- Cleartext: manifest `@xml/production_cleartext_disabled` resource `0x7f150004`
+- List viewport on the 720×1600 emulator: 891px. Short display 720×1280: 571px. Font scale 1.3: 847px
+- Idle: 36 samples, 35 at y=674, one 36px shift, no reversal
+- Calling Data tests 19, mobile Jest 60 suites / 365 tests, `tsc --noEmit` clean, stability gate passed
+
+1.0.53 remains the previous employee APK. This release does not replace that file.
+
 ## Release freeze — 18 Dec 2026
 
-Android 1.0.53 / versionCode 54 is the employee release. Development stops here.
+Android 1.0.53 / versionCode 54 was the previous employee release.
 
 - APK: `C:\Users\Admin\Desktop\PropNinja-CRM-2.0-v1.0.53.apk`
 - Size: 35,417,956 bytes

@@ -72,7 +72,8 @@ export function resolveDisplayedCallingRows<T extends RowIdentity>(
 
 /**
  * Session order stays put. A background payload may patch a row, but it may
- * not drop or reorder rows. Completed cards stay until an explicit release.
+ * not drop or reorder rows that are still on the calling list. A card the
+ * server already removed leaves as soon as that payload omits it.
  */
 export function holdSessionCallingRows<T extends RowIdentity & { actionable?: boolean }>(
   previous: readonly T[],
@@ -80,7 +81,10 @@ export function holdSessionCallingRows<T extends RowIdentity & { actionable?: bo
   callInProgress: boolean,
 ): readonly T[] {
   if (incoming === previous) return previous;
-  if (previous.length === 0) return incoming;
+  if (previous.length === 0) {
+    const kept = incoming.filter((row) => !removedByConfirmedSave(row.recordId));
+    return kept.length === incoming.length ? incoming : kept;
+  }
   if (callInProgress) return previous;
 
   const incomingById = new Map(incoming.map((row) => [row.recordId, row]));
@@ -89,7 +93,11 @@ export function holdSessionCallingRows<T extends RowIdentity & { actionable?: bo
   for (const row of previous) {
     const next = incomingById.get(row.recordId);
     if (next) incomingById.delete(row.recordId);
-    if (row.actionable === false || !next) {
+    if (removedByConfirmedSave(row.recordId) || (row.actionable === false && !next)) {
+      changed = true;
+      continue;
+    }
+    if (!next) {
       merged.push(row);
       continue;
     }
@@ -99,10 +107,18 @@ export function holdSessionCallingRows<T extends RowIdentity & { actionable?: bo
   for (const row of incoming) {
     if (!incomingById.has(row.recordId)) continue;
     incomingById.delete(row.recordId);
+    if (removedByConfirmedSave(row.recordId)) {
+      changed = true;
+      continue;
+    }
     merged.push(row);
     changed = true;
   }
   return changed ? merged : previous;
+}
+
+function removedByConfirmedSave(recordId: string): boolean {
+  return confirmedCallingOutcomes.get(recordId)?.removed === true;
 }
 
 /** Pull-to-refresh or leaving the screen. Completed cards leave; survivors keep order. */
@@ -124,21 +140,25 @@ export function markSessionCallingOutcome<
   result: { removed?: boolean; callingStatus?: string; callAttempts?: number },
 ): readonly T[] {
   let changed = false;
-  const next = rows.map((row) => {
-    if (row.recordId !== recordId) return row;
+  const next: T[] = [];
+  for (const row of rows) {
+    if (row.recordId !== recordId) {
+      next.push(row);
+      continue;
+    }
+    if (result.removed === true) {
+      changed = true;
+      continue;
+    }
     const status = result.callingStatus ?? row.status;
     const callAttempts = result.callAttempts ?? row.callAttempts;
-    const actionable = result.removed === true ? false : row.actionable;
-    if (
-      status === row.status &&
-      callAttempts === row.callAttempts &&
-      actionable === row.actionable
-    ) {
-      return row;
+    if (status === row.status && callAttempts === row.callAttempts) {
+      next.push(row);
+      continue;
     }
     changed = true;
-    return { ...row, status, callAttempts, actionable };
-  });
+    next.push({ ...row, status, callAttempts });
+  }
   return changed ? next : rows;
 }
 

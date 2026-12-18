@@ -7,6 +7,7 @@ import {
   confirmCallingOutcome,
   holdSessionCallingRows,
   isCallingListQueryKey,
+  markSessionCallingOutcome,
   mergeCallingRows,
   releaseSessionCallingRows,
   resetCallingOutcomeAuthorityForTests,
@@ -26,7 +27,7 @@ import {
 } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import type { ReactNode } from "react";
-import { FlatList, StyleSheet } from "react-native";
+import { FlatList, ScrollView, StyleSheet } from "react-native";
 
 jest.mock("@react-native-community/datetimepicker", () => {
   const React = require("react");
@@ -136,17 +137,32 @@ describe("calling queue stability", () => {
     }
   });
 
-  it("keeps a confirmed card until the session releases it", () => {
+  it("drops a removed card instead of leaving it on the calling list", () => {
     const previous = [
-      { recordId: "a", status: "interested", callAttempts: 1, actionable: false as const },
+      { recordId: "a", status: "not_interested", callAttempts: 1, actionable: false as const },
       { recordId: "b", status: "pending", callAttempts: 0 },
     ];
     const incoming = [{ recordId: "b", status: "pending", callAttempts: 0 }];
     expect(holdSessionCallingRows(previous, incoming, false).map((row) => row.recordId)).toEqual([
-      "a",
       "b",
     ]);
+    expect(
+      markSessionCallingOutcome(previous, "a", {
+        removed: true,
+        callingStatus: "not_interested",
+      }).map((row) => row.recordId),
+    ).toEqual(["b"]);
     expect(releaseSessionCallingRows(previous, incoming).map((row) => row.recordId)).toEqual(["b"]);
+    resetCallingOutcomeAuthorityForTests();
+    confirmCallingOutcome("a", { removed: true, callingStatus: "not_interested" });
+    const retained = [{ recordId: "b", status: "pending", callAttempts: 0 }];
+    const stale = [
+      { recordId: "a", status: "pending", callAttempts: 0 },
+      { recordId: "b", status: "pending", callAttempts: 0 },
+    ];
+    expect(holdSessionCallingRows(retained, stale, false).map((row) => row.recordId)).toEqual([
+      "b",
+    ]);
   });
 
   it("does not scroll the list during a call or back to the top", () => {
@@ -225,6 +241,22 @@ describe("CallingDataScreen", () => {
     expect(screen.getByText("Contact Two")).toBeTruthy();
     expect(mockDial).not.toHaveBeenCalled();
     scrollToOffset.mockRestore();
+  });
+
+  it("keeps the filters on one row so the contact list stays on screen", async () => {
+    renderCallingData();
+    await waitFor(() => {
+      expect(screen.getByText("Asha Rao")).toBeTruthy();
+    });
+
+    expect(screen.queryByText(/You have requested/)).toBeNull();
+    expect(screen.queryByText(/more available today/)).toBeNull();
+    expect(screen.getByText("Any city")).toBeTruthy();
+    expect(screen.getByText("apartment")).toBeTruthy();
+    const filters = screen.UNSAFE_getAllByType(ScrollView).find((node) => node.props.horizontal);
+    expect(filters).toBeTruthy();
+    expect(StyleSheet.flatten(filters?.props.style).height).toBe(40);
+    expect(screen.UNSAFE_getByType(FlatList).props.ListHeaderComponent).toBeUndefined();
   });
 
   it("dials only the contact the agent taps", async () => {
@@ -460,12 +492,11 @@ describe("CallingDataScreen", () => {
     fireEvent.press(screen.getByTestId("save-calling-outcome"));
     await waitFor(() => {
       const list = screen.UNSAFE_getByType(FlatList);
-      expect(list.props.data[0]).toEqual(
-        expect.objectContaining({ recordId: "rec-1", actionable: false }),
-      );
+      expect(list.props.data.map((row: { recordId: string }) => row.recordId)).toEqual(["rec-2"]);
     });
-    expect(screen.getByText("Asha Rao")).toBeTruthy();
-    expect(screen.getByTestId("calling-call-rec-1")).toBeDisabled();
+    expect(screen.queryByText("Asha Rao")).toBeNull();
+    expect(screen.queryByTestId("calling-call-rec-1")).toBeNull();
+    expect(screen.getByText("Contact Two")).toBeTruthy();
     expect(mockApiPost).toHaveBeenCalledWith(
       "/api/agent/log-outcome",
       expect.objectContaining({
@@ -517,12 +548,11 @@ describe("CallingDataScreen", () => {
     fireEvent.press(screen.getByTestId("save-calling-outcome"));
     await waitFor(() => {
       const list = screen.UNSAFE_getByType(FlatList);
-      expect(list.props.data[0]).toEqual(
-        expect.objectContaining({ recordId: "rec-1", actionable: false }),
-      );
+      expect(list.props.data.map((row: { recordId: string }) => row.recordId)).toEqual(["rec-2"]);
     });
-    expect(screen.getByText("Asha Rao")).toBeTruthy();
-    expect(screen.getByTestId("calling-call-rec-1")).toBeDisabled();
+    expect(screen.queryByText("Asha Rao")).toBeNull();
+    expect(screen.queryByTestId("calling-call-rec-1")).toBeNull();
+    expect(screen.getByText("Contact Two")).toBeTruthy();
     expect(mockApiPost).toHaveBeenCalledWith(
       "/api/agent/log-outcome",
       expect.objectContaining({

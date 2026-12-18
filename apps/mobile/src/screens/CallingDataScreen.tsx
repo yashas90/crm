@@ -63,6 +63,7 @@ import {
   type NativeSyntheticEvent,
   Pressable,
   RefreshControl,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -390,6 +391,11 @@ export function CallingDataScreen(_props: object = {}) {
         outcome: outcomeRef.current,
         recordId: row?.recordId ?? null,
       });
+      // Stats come from the confirmed save. Do not refetch the calling list:
+      // replacing it moves the employee. The list offset stays where it is,
+      // so the next customer moves up once and the list does not jump back.
+      void queryClient.refetchQueries({ queryKey: ["calling-stats"] });
+      void queryClient.refetchQueries({ queryKey: ["calling-daily-status"] });
       detectedDurationRef.current = null;
       detectedCallLogRef.current = null;
       sessionRef.current = null;
@@ -1220,64 +1226,68 @@ function CallingListHeader({
       <Text style={styles.title} numberOfLines={1}>
         Calling Data — {remainingLabel} contacts remaining
       </Text>
-      <Text style={styles.sub} numberOfLines={1}>
-        Available {available} · Limit {limit} · Allocated {requested} · Remaining {remainingToday}
-      </Text>
-      <Text style={styles.sub} numberOfLines={1}>
-        Pending {pending} · Attempted {attempted} · Connected {connected} · Not connected{" "}
-        {notConnected}
-      </Text>
-      <Text style={styles.sub} numberOfLines={1}>
-        Interested {interested} · Converted leads {convertedLeads} · Retry {retry} · Callbacks{" "}
-        {callbacks}
-      </Text>
-      <Text style={styles.sub} numberOfLines={1}>
-        You have requested {requested}/{limit} contacts today
-      </Text>
-      <Text style={styles.sub} numberOfLines={1}>
-        {remainingToday} more available today
-      </Text>
-      <View style={styles.track}>
-        <View style={[styles.fill, { width: `${Math.min(100, (requested / limit) * 100)}%` }]} />
+      <View style={styles.statsBlock}>
+        <Text style={styles.sub} numberOfLines={1}>
+          Pending {pending} · Attempted {attempted} · Connected {connected} · Not connected{" "}
+          {notConnected}
+        </Text>
+        <Text style={styles.sub} numberOfLines={1}>
+          Interested {interested} · Leads {convertedLeads} · Retry {retry} · Callbacks {callbacks} ·{" "}
+          {requested}/{limit} today · {available} available · {remainingToday} left
+        </Text>
       </View>
       <TextInput
         value={search}
         onChangeText={onSearch}
         placeholder="Search this calling list"
         placeholderTextColor={colors.textMuted}
-        style={styles.input}
+        style={styles.searchInput}
       />
-      <View style={styles.row}>
+      <ScrollView
+        horizontal
+        keyboardShouldPersistTaps="handled"
+        showsHorizontalScrollIndicator={false}
+        style={styles.filterScroll}
+        contentContainerStyle={styles.filterRow}
+      >
         {CITIES.map((item) => (
-          <Pressable key={item || "any"} onPress={() => onCity(item)} style={styles.chip}>
-            <Text style={styles.chipText}>{item || "Any city"}</Text>
+          <Pressable key={item || "any"} onPress={() => onCity(item)} style={styles.headerChip}>
+            <Text style={styles.chipText} numberOfLines={1}>
+              {item || "Any city"}
+            </Text>
           </Pressable>
         ))}
-      </View>
-      <View style={styles.row}>
         {["apartment", "villa", "plot"].map((item) => (
           <Pressable
             key={item}
             onPress={() => onPropertyType(propertyType === item ? null : item)}
-            style={styles.chip}
+            style={styles.headerChip}
           >
-            <Text style={styles.chipText}>{item}</Text>
+            <Text style={styles.chipText} numberOfLines={1}>
+              {item}
+            </Text>
           </Pressable>
         ))}
-      </View>
-      {paused ? <Text style={styles.warn}>Data requests are paused.</Text> : null}
-      {limitReached && resetsAt ? <DailyResetCountdown resetsAt={resetsAt} limit={limit} /> : null}
-      {paused ? null : (
-        <Pressable
-          style={[styles.primary, (requesting || limitReached) && styles.disabled]}
-          disabled={requesting || limitReached}
-          onPress={onRequest}
-        >
-          <Text style={styles.primaryText}>Request Data</Text>
-        </Pressable>
-      )}
-      <Text style={styles.sub} numberOfLines={1}>
-        {message || " "}
+      </ScrollView>
+      <Pressable
+        style={[styles.headerButton, (requesting || limitReached || paused) && styles.disabled]}
+        disabled={requesting || limitReached || paused}
+        onPress={onRequest}
+      >
+        <Text style={styles.primaryText} numberOfLines={1}>
+          Request Data
+        </Text>
+      </Pressable>
+      <Text style={styles.messageLine} numberOfLines={1}>
+        {message ? (
+          message
+        ) : paused ? (
+          "Data requests are paused."
+        ) : limitReached && resetsAt ? (
+          <DailyResetCountdown resetsAt={resetsAt} limit={limit} />
+        ) : (
+          " "
+        )}
       </Text>
     </View>
   );
@@ -1305,8 +1315,12 @@ const CallingRowCard = memo(function CallingRowCard({
   const locked = item.actionable === false;
   return (
     <View style={styles.card} testID={`calling-card-${item.recordId}`}>
-      <Text style={styles.name}>{item.name}</Text>
-      <Text style={styles.phone}>{item.phone}</Text>
+      <Text style={styles.name} numberOfLines={1}>
+        {item.name}
+      </Text>
+      <Text style={styles.phone} numberOfLines={1}>
+        {item.phone}
+      </Text>
       <Text style={styles.sub} numberOfLines={1}>
         {[item.city, item.budget, item.propertyType, item.bedrooms].filter(Boolean).join(" · ")}
       </Text>
@@ -1381,7 +1395,19 @@ function shiftCallingStats(
   if (result.removed) next.remaining = Math.max(0, next.remaining - 1);
   else if (result.callingStatus === "retry") next.retry += 1;
   else if (result.callingStatus === "callback") next.callbacks += 1;
-  if (result.callingStatus === "interested") next.interested = (next.interested ?? 0) + 1;
+  if (result.callingStatus === "interested") {
+    next.interested = (next.interested ?? 0) + 1;
+    next.convertedLeads = (next.convertedLeads ?? 0) + 1;
+  }
+  if (
+    result.callingStatus === "interested" ||
+    result.callingStatus === "not_interested" ||
+    result.callingStatus === "callback"
+  ) {
+    next.connected = (next.connected ?? 0) + 1;
+  } else if (result.callingStatus === "invalid" || result.callingStatus === "retry") {
+    next.notConnected = (next.notConnected ?? 0) + 1;
+  }
   next.attempted = (next.attempted ?? 0) + 1;
   return next;
 }
@@ -1434,7 +1460,39 @@ function createStyles(colors: { [key: string]: string }) {
       fontWeight: "600",
       textAlign: "center",
     },
-    header: { gap: spacing.sm, marginBottom: spacing.md },
+    header: {
+      gap: spacing.xs,
+      marginBottom: spacing.sm,
+      paddingHorizontal: spacing.md,
+    },
+    statsBlock: { gap: 2 },
+    filterScroll: { height: 40, flexGrow: 0 },
+    filterRow: { flexDirection: "row", alignItems: "center", gap: 6 },
+    headerButton: {
+      height: 40,
+      backgroundColor: colors.primary,
+      borderRadius: radii.md,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    headerChip: {
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: radii.pill,
+      paddingHorizontal: 10,
+      height: 32,
+      justifyContent: "center",
+    },
+    searchInput: {
+      height: 40,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: radii.md,
+      color: colors.text,
+      paddingHorizontal: spacing.sm,
+      paddingVertical: 0,
+    },
+    messageLine: { color: colors.textMuted, fontSize: 13, height: 18 },
     title: { ...typography.h2, color: colors.text },
     name: { ...typography.h3, color: colors.text },
     phone: { color: colors.text, fontSize: 18, fontWeight: "700", marginTop: 2 },
