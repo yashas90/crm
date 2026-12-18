@@ -25,13 +25,22 @@ function suppressExpoCmakeRegeneration(mobileRoot) {
   const source = fs.readFileSync(gradleFile, "utf8");
   const flag = '"-DCMAKE_SUPPRESS_REGENERATION=ON"';
   if (source.includes(flag)) return;
-  const needle = '"-DUNIT_TEST=${isExpoModulesCoreTests}",';
-  if (!source.includes(needle)) {
-    throw new Error(
-      "expo-modules-core CMake arguments changed; the release build patch no longer applies.",
-    );
+  const withComma = '"-DUNIT_TEST=${isExpoModulesCoreTests}",';
+  const withoutComma = '"-DUNIT_TEST=${isExpoModulesCoreTests}"';
+  if (source.includes(withComma)) {
+    fs.writeFileSync(gradleFile, source.replace(withComma, `${withComma}\n          ${flag}`));
+    return;
   }
-  fs.writeFileSync(gradleFile, source.replace(needle, `${needle}\n          ${flag}`));
+  if (source.includes(withoutComma)) {
+    fs.writeFileSync(
+      gradleFile,
+      source.replace(withoutComma, `${withoutComma},\n          ${flag}`),
+    );
+    return;
+  }
+  throw new Error(
+    "expo-modules-core CMake arguments changed; the release build patch no longer applies.",
+  );
 }
 
 const variant = process.argv[2] === "release" ? "assembleRelease" : "assembleDebug";

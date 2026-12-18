@@ -213,6 +213,7 @@ export function CallingDataScreen(_props: object = {}) {
   const dialStartedAtRef = useRef(0);
   const detectedDurationRef = useRef<number | null>(null);
   const detectedCallLogRef = useRef<string | null>(null);
+  const evidencePostedRef = useRef<string | null>(null);
   const sessionRef = useRef<string | null>(null);
   const dialingRef = useRef<string | null>(null);
   const outcomeRef = useRef<string | null>(null);
@@ -343,7 +344,8 @@ export function CallingDataScreen(_props: object = {}) {
       if (!row || !chosen) throw new Error("Choose an outcome");
       const sessionId = sessionRef.current;
       const callLogId = detectedCallLogRef.current;
-      if (sessionId && callLogId) {
+      if (sessionId && callLogId && evidencePostedRef.current !== callLogId) {
+        evidencePostedRef.current = callLogId;
         const evidence = {
           sessionId,
           callLogId,
@@ -358,9 +360,9 @@ export function CallingDataScreen(_props: object = {}) {
         } catch (error) {
           if (error instanceof ApiRequestError && error.code === "NETWORK_ERROR") {
             await queuePendingPersonalSimEvidence(evidence);
-          } else {
-            throw error;
           }
+          // Evidence is talk-time only. A rejected or offline upload must not
+          // block the customer status the employee just chose.
         }
       }
       const reason = DISQUALIFY.find((item) => item[0] === reasonKey);
@@ -714,6 +716,7 @@ export function CallingDataScreen(_props: object = {}) {
     (item: CallingRow) => {
       if (item.actionable === false || dialingRef.current) return;
       dialingRef.current = item.recordId;
+      evidencePostedRef.current = null;
       Keyboard.dismiss();
       setPressingId(item.recordId);
       setPendingDial(item);
@@ -876,22 +879,47 @@ export function CallingDataScreen(_props: object = {}) {
       const waitedMs = Date.now() - dialStartedAtRef.current;
       if (!(dialerBackgroundRef.current || waitedMs >= 2_500)) return;
       const item = pendingDialRef.current;
+      const sessionId = sessionRef.current;
+      detectedDurationRef.current = null;
+      detectedCallLogRef.current = null;
+      openOutcomeFor(item);
       void (async () => {
         void requestCustomerCallSync("call-finished");
-        const read = await waitForOutgoingCall(
-          item.phone,
-          dialStartedAtRef.current - 5_000,
-          [500, 2_000, 4_000],
-        );
-        if (pendingDialRef.current?.recordId !== item.recordId) return;
-        if (read.kind === "no_match") {
-          setPendingDial(null);
-          setMessage("No call was placed, so this attempt was not counted.");
+        const read = await waitForOutgoingCall(item.phone, dialStartedAtRef.current - 5_000);
+        const currentId = activeRef.current?.recordId ?? pendingDialRef.current?.recordId;
+        if (currentId && currentId !== item.recordId) return;
+        if (read.kind === "outgoing" && read.callLogId) {
+          const durationSeconds = read.durationSeconds ?? 0;
+          detectedDurationRef.current = durationSeconds;
+          detectedCallLogRef.current = read.callLogId;
+          if (sessionId && evidencePostedRef.current !== read.callLogId) {
+            evidencePostedRef.current = read.callLogId;
+            const evidence = {
+              sessionId,
+              callLogId: read.callLogId,
+              durationSeconds,
+              deviceObservedAt: new Date().toISOString(),
+              normalizedCallStart: new Date(dialStartedAtRef.current || Date.now()).toISOString(),
+              technicalFailure: false,
+              direction: "outgoing" as const,
+            };
+            try {
+              await apiPost("/api/calls/personal-sim/evidence", evidence);
+            } catch (error) {
+              if (error instanceof ApiRequestError && error.code === "NETWORK_ERROR") {
+                await queuePendingPersonalSimEvidence(evidence);
+              }
+            }
+          }
           return;
         }
-        detectedDurationRef.current = read.kind === "outgoing" ? (read.durationSeconds ?? 0) : null;
-        detectedCallLogRef.current = read.kind === "outgoing" ? (read.callLogId ?? null) : null;
-        openOutcomeFor(item);
+        // A missing handset row must not discard the status the employee is saving,
+        // and it must not invent talk time.
+        if (read.kind === "no_match") {
+          setMessage(
+            "The handset call log was not matched. Save the customer status. Talk time is not changed.",
+          );
+        }
       })();
     });
     return () => sub.remove();
@@ -1031,150 +1059,162 @@ export function CallingDataScreen(_props: object = {}) {
           }}
         >
           <View style={[styles.modal, { paddingTop: insets.top + spacing.md }]}>
-            <Text style={styles.title}>
-              {qualifyMode === "lead"
-                ? "Add as Lead"
-                : qualifyMode === "disqualify"
-                  ? "Disqualify"
-                  : qualifyMode === "callback"
-                    ? "Schedule Callback"
-                    : "How did the call go?"}
-            </Text>
-            <Text style={styles.sub}>
-              {active.name} · {active.phone}
-            </Text>
-            {qualifyMode == null ? (
-              <View style={styles.row}>
-                <Pressable style={styles.call} onPress={() => openQualify(active, "lead")}>
-                  <Text style={styles.primaryText}>Add as Lead</Text>
-                </Pressable>
-                <Pressable style={styles.chip} onPress={() => openQualify(active, "disqualify")}>
-                  <Text style={styles.chipText}>Disqualify</Text>
-                </Pressable>
-              </View>
-            ) : null}
-            {sessionRef.current ? (
-              <Text style={styles.warn}>
-                Choose an outcome to continue. This cannot be skipped.
+            <ScrollView
+              style={styles.outcomeScroll}
+              keyboardShouldPersistTaps="handled"
+              contentContainerStyle={styles.outcomeSheet}
+            >
+              <Text style={styles.title}>
+                {qualifyMode === "lead"
+                  ? "Add as Lead"
+                  : qualifyMode === "disqualify"
+                    ? "Disqualify"
+                    : qualifyMode === "callback"
+                      ? "Schedule Callback"
+                      : "How did the call go?"}
               </Text>
-            ) : (
-              <Pressable
-                onPress={() => {
-                  setActive(null);
-                  setQualifyMode(null);
-                }}
-              >
-                <Text style={styles.sub}>Close</Text>
-              </Pressable>
-            )}
-            {qualifyMode === "disqualify"
-              ? DISQUALIFY.map(([key, label, outcomeValue]) => (
-                  <Pressable
-                    key={key}
-                    onPress={() => {
-                      disqualifyKeyRef.current = key;
-                      outcomeRef.current = outcomeValue;
-                      setDisqualifyKey(key);
-                      setOutcome(outcomeValue);
-                    }}
-                    style={styles.option}
-                  >
-                    <Text style={[styles.chipText, disqualifyKey === key && styles.selected]}>
-                      {label}
-                    </Text>
+              <Text style={styles.sub}>
+                {active.name} · {active.phone}
+              </Text>
+              {qualifyMode == null ? (
+                <View style={styles.row}>
+                  <Pressable style={styles.call} onPress={() => openQualify(active, "lead")}>
+                    <Text style={styles.primaryText}>Add as Lead</Text>
                   </Pressable>
-                ))
-              : qualifyMode == null
-                ? OUTCOMES.map(([value, label]) => (
+                  <Pressable style={styles.chip} onPress={() => openQualify(active, "disqualify")}>
+                    <Text style={styles.chipText}>Disqualify</Text>
+                  </Pressable>
+                </View>
+              ) : null}
+              {sessionRef.current ? (
+                <Text style={styles.warn}>
+                  Choose an outcome to continue. This cannot be skipped.
+                </Text>
+              ) : (
+                <Pressable
+                  onPress={() => {
+                    setActive(null);
+                    setQualifyMode(null);
+                  }}
+                >
+                  <Text style={styles.sub}>Close</Text>
+                </Pressable>
+              )}
+              {qualifyMode === "disqualify"
+                ? DISQUALIFY.map(([key, label, outcomeValue]) => (
                     <Pressable
-                      key={value}
-                      testID={`calling-outcome-${value}`}
+                      key={key}
                       onPress={() => {
-                        outcomeRef.current = value;
-                        setOutcome(value);
+                        disqualifyKeyRef.current = key;
+                        outcomeRef.current = outcomeValue;
+                        setDisqualifyKey(key);
+                        setOutcome(outcomeValue);
                       }}
                       style={styles.option}
                     >
-                      <Text style={[styles.chipText, outcome === value && styles.selected]}>
+                      <Text style={[styles.chipText, disqualifyKey === key && styles.selected]}>
                         {label}
                       </Text>
                     </Pressable>
                   ))
-                : null}
-            {qualifyMode === "lead" ? (
-              <View style={styles.row}>
-                {projects.map((project) => (
-                  <Pressable
-                    key={project.id}
-                    onPress={() => setProjectId(project.id)}
-                    style={styles.chip}
-                  >
-                    <Text style={[styles.chipText, projectId === project.id && styles.selected]}>
-                      {project.name}
-                    </Text>
+                : qualifyMode == null
+                  ? OUTCOMES.map(([value, label]) => (
+                      <Pressable
+                        key={value}
+                        testID={`calling-outcome-${value}`}
+                        onPress={() => {
+                          outcomeRef.current = value;
+                          setOutcome(value);
+                        }}
+                        style={styles.option}
+                      >
+                        <Text style={[styles.chipText, outcome === value && styles.selected]}>
+                          {label}
+                        </Text>
+                      </Pressable>
+                    ))
+                  : null}
+              {qualifyMode === "lead" ? (
+                <View style={styles.row}>
+                  {projects.map((project) => (
+                    <Pressable
+                      key={project.id}
+                      onPress={() => setProjectId(project.id)}
+                      style={styles.chip}
+                    >
+                      <Text style={[styles.chipText, projectId === project.id && styles.selected]}>
+                        {project.name}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+              ) : null}
+              {outcome === "callback" || outcome === "interested" ? (
+                <View style={{ gap: spacing.sm }}>
+                  <Pressable onPress={() => setShowPicker("date")}>
+                    <Text style={styles.sub}>Date {callbackAt.toLocaleDateString()}</Text>
                   </Pressable>
-                ))}
-              </View>
-            ) : null}
-            {outcome === "callback" || outcome === "interested" ? (
-              <View style={{ gap: spacing.sm }}>
-                <Pressable onPress={() => setShowPicker("date")}>
-                  <Text style={styles.sub}>Date {callbackAt.toLocaleDateString()}</Text>
-                </Pressable>
-                <Pressable onPress={() => setShowPicker("time")}>
-                  <Text style={styles.sub}>Time {callbackAt.toLocaleTimeString()}</Text>
-                </Pressable>
-                {showPicker ? (
-                  <DateTimePicker
-                    value={callbackAt}
-                    mode={showPicker}
-                    onChange={(_event, selected) => {
-                      if (selected) setCallbackAt(selected);
-                      setShowPicker(null);
-                    }}
-                  />
-                ) : null}
-              </View>
-            ) : null}
-            <TextInput
-              value={notes}
-              onChangeText={(value) => {
-                notesRef.current = value;
-                setNotes(value);
-              }}
-              placeholder={
-                qualifyMode === "disqualify" && disqualifyKey === "other"
-                  ? "Remarks (required)"
-                  : qualifyMode === "lead"
-                    ? "Remarks"
-                    : "Notes (optional)"
-              }
-              placeholderTextColor={colors.textMuted}
-              style={styles.input}
-            />
-            <Pressable
-              testID="save-calling-outcome"
-              style={[styles.primary, (!outcome || saveBlocked) && styles.disabled]}
-              disabled={save.isPending || saveBlocked}
-              onPress={() => {
-                if (!outcomeRef.current) {
-                  setMessage("Choose an outcome");
-                  return;
+                  <Pressable onPress={() => setShowPicker("time")}>
+                    <Text style={styles.sub}>Time {callbackAt.toLocaleTimeString()}</Text>
+                  </Pressable>
+                  {showPicker ? (
+                    <DateTimePicker
+                      value={callbackAt}
+                      mode={showPicker}
+                      onChange={(_event, selected) => {
+                        if (selected) setCallbackAt(selected);
+                        setShowPicker(null);
+                      }}
+                    />
+                  ) : null}
+                </View>
+              ) : null}
+              <TextInput
+                value={notes}
+                onChangeText={(value) => {
+                  notesRef.current = value;
+                  setNotes(value);
+                }}
+                placeholder={
+                  qualifyMode === "disqualify" && disqualifyKey === "other"
+                    ? "Remarks (required)"
+                    : qualifyMode === "lead"
+                      ? "Remarks"
+                      : "Notes (optional)"
                 }
-                save.mutate();
-              }}
-            >
-              <Text style={styles.primaryText}>
-                {qualifyMode === "lead"
-                  ? "Save Lead"
-                  : qualifyMode === "disqualify"
-                    ? "Save Disqualification"
-                    : qualifyMode === "callback"
-                      ? "Save Callback"
-                      : "Save Outcome"}
-              </Text>
-            </Pressable>
-            {message ? <Text style={styles.sub}>{message}</Text> : null}
+                placeholderTextColor={colors.textMuted}
+                style={styles.input}
+              />
+              <Pressable
+                testID="save-calling-outcome"
+                style={[
+                  styles.primary,
+                  (!outcome || saveBlocked || save.isPending) && styles.disabled,
+                ]}
+                disabled={save.isPending || saveBlocked}
+                onPress={() => {
+                  if (save.isPending) return;
+                  if (!outcomeRef.current) {
+                    setMessage("Choose an outcome");
+                    return;
+                  }
+                  save.mutate();
+                }}
+              >
+                <Text style={styles.primaryText}>
+                  {save.isPending
+                    ? "Saving"
+                    : qualifyMode === "lead"
+                      ? "Save Lead"
+                      : qualifyMode === "disqualify"
+                        ? "Save Disqualification"
+                        : qualifyMode === "callback"
+                          ? "Save Callback"
+                          : "Save Outcome"}
+                </Text>
+              </Pressable>
+              {message ? <Text style={styles.sub}>{message}</Text> : null}
+            </ScrollView>
           </View>
         </Modal>
       ) : null}
@@ -1399,15 +1439,8 @@ function shiftCallingStats(
     next.interested = (next.interested ?? 0) + 1;
     next.convertedLeads = (next.convertedLeads ?? 0) + 1;
   }
-  if (
-    result.callingStatus === "interested" ||
-    result.callingStatus === "not_interested" ||
-    result.callingStatus === "callback"
-  ) {
-    next.connected = (next.connected ?? 0) + 1;
-  } else if (result.callingStatus === "invalid" || result.callingStatus === "retry") {
-    next.notConnected = (next.notConnected ?? 0) + 1;
-  }
+  // Connected and not-connected come from the handset call, not from the
+  // sales status. The stats refetch replaces those totals after the save.
   next.attempted = (next.attempted ?? 0) + 1;
   return next;
 }
@@ -1493,6 +1526,8 @@ function createStyles(colors: { [key: string]: string }) {
       paddingVertical: 0,
     },
     messageLine: { color: colors.textMuted, fontSize: 13, height: 18 },
+    outcomeScroll: { flex: 1 },
+    outcomeSheet: { gap: spacing.sm, paddingBottom: spacing.xl },
     title: { ...typography.h2, color: colors.text },
     name: { ...typography.h3, color: colors.text },
     phone: { color: colors.text, fontSize: 18, fontWeight: "700", marginTop: 2 },

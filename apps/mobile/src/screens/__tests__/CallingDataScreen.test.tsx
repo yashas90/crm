@@ -1,5 +1,6 @@
 import { queryFailureShouldWarn } from "@/hooks/useStaleQueryBanner";
 import { ApiRequestError, apiGet, apiPost } from "@/lib/apiClient";
+import { waitForOutgoingCall } from "@/lib/callLogNative";
 import {
   applyConfirmedCallingRows,
   beginCallingListRead,
@@ -27,7 +28,7 @@ import {
 } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import type { ReactNode } from "react";
-import { FlatList, ScrollView, StyleSheet } from "react-native";
+import { AppState, FlatList, ScrollView, StyleSheet } from "react-native";
 
 jest.mock("@react-native-community/datetimepicker", () => {
   const React = require("react");
@@ -53,6 +54,14 @@ jest.mock("@/lib/phoneActions", () => ({
   dialPhoneNumber: jest.fn().mockResolvedValue(true),
 }));
 
+jest.mock("@/lib/callLogNative", () => ({
+  waitForOutgoingCall: jest.fn(async () => ({
+    kind: "outgoing",
+    durationSeconds: 8,
+    callLogId: "log-1",
+  })),
+}));
+
 jest.mock("@/lib/dataCentreDial", () => ({
   cachedHandsetSims: jest.fn(() => null),
   listHandsetSims: jest.fn(async () => []),
@@ -62,6 +71,7 @@ jest.mock("@/lib/dataCentreDial", () => ({
 const mockApiGet = apiGet as jest.MockedFunction<typeof apiGet>;
 const mockApiPost = apiPost as jest.MockedFunction<typeof apiPost>;
 const mockDial = dialPhoneNumber as jest.MockedFunction<typeof dialPhoneNumber>;
+const originalAppStateListener = AppState.addEventListener.bind(AppState);
 
 const contacts = [
   {
@@ -185,6 +195,7 @@ describe("CallingDataScreen", () => {
     resetCallingOutcomeAuthorityForTests();
     resetDataCentreForegroundGuardForTests();
     jest.clearAllMocks();
+    AppState.addEventListener = originalAppStateListener;
     jest.useRealTimers();
     focusManager.setFocused(true);
     onlineManager.setOnline(true);
@@ -709,6 +720,235 @@ describe("CallingDataScreen", () => {
     scrollToOffset.mockRestore();
     scrollToIndex.mockRestore();
   });
+
+  it("opens the status sheet when the handset call log is not matched", async () => {
+    (waitForOutgoingCall as jest.Mock).mockResolvedValue({ kind: "no_match" });
+    const listeners: Array<(state: string) => void> = [];
+    const spy = jest.spyOn(AppState, "addEventListener").mockImplementation((_type, listener) => {
+      listeners.push(listener as (state: string) => void);
+      return { remove: jest.fn() };
+    });
+    renderCallingData();
+    await waitFor(() => expect(screen.getByText("Asha Rao")).toBeTruthy());
+    const list = screen.UNSAFE_getByType(FlatList);
+    const item = list.props.data[0];
+    await act(async () => {
+      list.props.renderItem({ item }).props.onCall(item);
+    });
+    await waitFor(() => expect(screen.getByTestId("calling-log-outcome-banner")).toBeTruthy());
+    await act(async () => {
+      for (const listener of listeners) listener("background");
+      for (const listener of listeners) listener("active");
+    });
+    await waitFor(() => expect(screen.getByTestId("calling-outcome-no_answer")).toBeTruthy());
+    await waitFor(() =>
+      expect(screen.getAllByText(/handset call log was not matched/i).length).toBeGreaterThan(0),
+    );
+    fireEvent.press(screen.getByTestId("calling-outcome-no_answer"));
+    fireEvent.press(screen.getByTestId("save-calling-outcome"));
+    await waitFor(() =>
+      expect(mockApiPost.mock.calls.some(([path]) => String(path).includes("log-outcome"))).toBe(
+        true,
+      ),
+    );
+    const outcomeCall = mockApiPost.mock.calls.find(([path]) =>
+      String(path).includes("log-outcome"),
+    );
+    expect(outcomeCall?.[1]).toEqual(
+      expect.objectContaining({ record_id: "rec-1", outcome: "no_answer" }),
+    );
+    expect(outcomeCall?.[1]).toEqual(expect.objectContaining({ durationSeconds: undefined }));
+    expect(
+      mockApiPost.mock.calls.some(([path]) => String(path).includes("personal-sim/evidence")),
+    ).toBe(false);
+    spy.mockRestore();
+  });
+
+  it("saves the customer status when talk-time evidence is rejected", async () => {
+    (waitForOutgoingCall as jest.Mock).mockResolvedValue({
+      kind: "outgoing",
+      durationSeconds: 12,
+      callLogId: "log-9",
+    });
+    let releaseOutcome: (value: unknown) => void = () => {};
+    const outcomeGate = new Promise((resolve) => {
+      releaseOutcome = resolve;
+    });
+    mockApiPost.mockImplementation(async (path: string) => {
+      if (String(path).includes("personal-sim/evidence")) {
+        throw new ApiRequestError("BAD_REQUEST", "Call evidence was rejected", undefined, 400);
+      }
+      if (String(path).includes("log-outcome")) return outcomeGate;
+      return {};
+    });
+    const listeners: Array<(state: string) => void> = [];
+    const spy = jest.spyOn(AppState, "addEventListener").mockImplementation((_type, listener) => {
+      listeners.push(listener as (state: string) => void);
+      return { remove: jest.fn() };
+    });
+    renderCallingData();
+    await waitFor(() => expect(screen.getByText("Asha Rao")).toBeTruthy());
+    const list = screen.UNSAFE_getByType(FlatList);
+    const item = list.props.data[0];
+    await act(async () => {
+      list.props.renderItem({ item }).props.onCall(item);
+    });
+    await waitFor(() => expect(screen.getByTestId("calling-log-outcome-banner")).toBeTruthy());
+    await act(async () => {
+      for (const listener of listeners) listener("background");
+      for (const listener of listeners) listener("active");
+    });
+    await waitFor(() => expect(screen.getByTestId("calling-outcome-not_interested")).toBeTruthy());
+    fireEvent.press(screen.getByTestId("calling-outcome-not_interested"));
+    fireEvent.press(screen.getByTestId("save-calling-outcome"));
+    await waitFor(() => expect(screen.getByText("Saving")).toBeTruthy());
+    await act(async () => {
+      releaseOutcome({
+        message: "Saved",
+        leadCode: null,
+        removed: true,
+        callingStatus: "not_interested",
+      });
+    });
+    await waitFor(() => expect(screen.queryByTestId("save-calling-outcome")).toBeNull());
+    expect(
+      mockApiPost.mock.calls.some(([path]) => String(path).includes("personal-sim/evidence")),
+    ).toBe(true);
+    expect(
+      mockApiPost.mock.calls.find(([path]) => String(path).includes("log-outcome"))?.[1],
+    ).toEqual(
+      expect.objectContaining({
+        record_id: "rec-1",
+        outcome: "not_interested",
+        durationSeconds: 12,
+      }),
+    );
+    spy.mockRestore();
+  });
+
+  it("saves 100 consecutive outcomes on the first press", async () => {
+    const choices = [
+      "interested",
+      "not_interested",
+      "invalid",
+      "dnc",
+      "no_answer",
+      "busy",
+      "callback",
+    ] as const;
+    const roster = Array.from({ length: 100 }, (_, index) => ({
+      recordId: `rec-${index + 1}`,
+      name: `Contact ${index + 1}`,
+      phone: `+919810000${String(index).padStart(3, "0")}`,
+      city: "Bangalore",
+      budget: null,
+      propertyType: null,
+      bedrooms: null,
+      status: "pending",
+      callAttempts: 0,
+      assignedAt: "2026-10-15T04:00:00.000Z",
+      callbackScheduledAt: null,
+    }));
+    let rows = roster.map((row) => ({ ...row }));
+    mockApiGet.mockImplementation(async (path: string) => {
+      if (path.includes("/api/agent/daily-status")) {
+        return {
+          contactsRequestedToday: 100,
+          maxDailyLimit: 200,
+          remaining: 100,
+          paused: false,
+          resetsAt: "2026-10-16T00:00:00.000Z",
+        };
+      }
+      if (path.includes("/api/agent/calling-data/stats")) {
+        return { remaining: rows.length, pending: rows.length, retry: 0, callbacks: 0 };
+      }
+      const ticket = beginCallingListRead();
+      return applyConfirmedCallingRows(rows, ticket.seqAtStart);
+    });
+    mockApiPost.mockImplementation(async (path: string, body: unknown) => {
+      const recordId =
+        body && typeof body === "object" && "record_id" in body
+          ? String((body as { record_id?: string }).record_id ?? "")
+          : "";
+      const outcome =
+        body && typeof body === "object" && "outcome" in body
+          ? String((body as { outcome?: string }).outcome ?? "")
+          : "";
+      if (String(path).includes("log-outcome")) {
+        const removed = outcome !== "no_answer" && outcome !== "busy" && outcome !== "callback";
+        const callingStatus =
+          outcome === "no_answer" || outcome === "busy"
+            ? "retry"
+            : outcome === "callback"
+              ? "callback"
+              : outcome;
+        rows = rows
+          .map((row) =>
+            row.recordId === recordId ? { ...row, status: callingStatus, callAttempts: 1 } : row,
+          )
+          .filter((row) => row.recordId !== recordId || !removed);
+        return {
+          message: "Saved",
+          leadCode: outcome === "interested" ? `LD-${recordId}` : null,
+          removed,
+          callingStatus,
+          callAttempts: 1,
+        };
+      }
+      return {};
+    });
+    const scrollToOffset = jest
+      .spyOn(FlatList.prototype, "scrollToOffset")
+      .mockImplementation(() => {});
+    renderCallingData();
+    await waitFor(() => expect(screen.getByText("Contact 1")).toBeTruthy());
+    const list = () => screen.UNSAFE_getByType(FlatList);
+    act(() => {
+      list().props.onScroll({ nativeEvent: { contentOffset: { y: 480 } } });
+    });
+
+    for (let index = 0; index < 100; index += 1) {
+      const outcome = choices[index % choices.length]!;
+      const recordId = `rec-${index + 1}`;
+      try {
+        const item = list().props.data.find(
+          (row: { recordId: string }) => row.recordId === recordId,
+        );
+        if (!item) throw new Error("missing contact");
+        act(() => {
+          list().props.renderItem({ item }).props.onCall(item);
+        });
+        await waitFor(() => expect(screen.getByTestId("calling-log-outcome-banner")).toBeTruthy());
+        fireEvent.press(screen.getByTestId("calling-log-outcome-banner"));
+        fireEvent.press(screen.getByTestId(`calling-outcome-${outcome}`));
+        fireEvent.press(screen.getByTestId("save-calling-outcome"));
+        const stays = outcome === "no_answer" || outcome === "busy" || outcome === "callback";
+        await waitFor(() => {
+          const still = list().props.data.some(
+            (row: { recordId: string }) => row.recordId === recordId,
+          );
+          expect(still).toBe(stays);
+        });
+        expect(screen.queryByTestId("save-calling-outcome")).toBeNull();
+      } catch (error) {
+        const nested =
+          error instanceof AggregateError
+            ? error.errors.map((item) => (item instanceof Error ? item.message : String(item)))
+            : [];
+        const detail = error instanceof Error ? error.message : String(error);
+        throw new Error(
+          `cycle ${index + 1} ${outcome} ${recordId}: ${detail} ${nested.join(" | ")}`,
+        );
+      }
+    }
+
+    expect(
+      mockApiPost.mock.calls.filter(([path]) => String(path).includes("log-outcome")),
+    ).toHaveLength(100);
+    expect(scrollToOffset).not.toHaveBeenCalled();
+    scrollToOffset.mockRestore();
+  }, 60_000);
 });
 
 describe("calling outcome authority", () => {

@@ -1,5 +1,16 @@
 # CRM Development Changelog
 
+## 2026-12-18 — Employee release 1.0.55
+
+### Recorded
+
+- Android 1.0.55, versionCode 56, corrects the Calling Data status save. APK `C:\Users\Admin\Desktop\PropNinja-CRM-2.0-v1.0.55.apk`, 35,418,666 bytes, SHA-256 `0E96AE1CD1F86124F5E40E61391A1BCB89EBA2F6585E4A98DADD33FD2334FDDD`, certificate SHA-256 `3f3f3e61d6b19662461ff7a34dbd81d2a1d2a4298a306c214e4d37b10920a511`, arm64-v8a, package `com.propninja.crm`, production API `https://crm-production-e81d.up.railway.app`, manifest resource `xml/production_cleartext_disabled`. 1.0.54 was not overwritten. After a cold call, 1.0.54 waited on a short handset-log poll and, when the row was still missing, cleared the call and told the employee no call was placed. The status sheet never opened. When the log was found, a rejected talk-time upload aborted the customer-status save before `POST /api/agent/log-outcome`. 1.0.55 opens the sheet as soon as the employee returns, keeps waiting for the real call log in the background, and still saves the chosen status if that upload fails. Talk time is attached only from a matched outgoing row and is not invented when the handset log is missing. Connected and not-connected totals are not guessed from the sales status.
+- The sheet scrolls, the button says Saving while the request is in flight, and it closes only after the server accepts the outcome. A failed or pending save leaves the customer on the list.
+
+### Not done
+
+- No Railway deploy. No Vercel deploy. No schema change. No production customer write. The Advanced Command Centre remains on the local main branch and is not in this release.
+
 ## 2026-12-18 — Employee release 1.0.54
 
 ### Recorded
