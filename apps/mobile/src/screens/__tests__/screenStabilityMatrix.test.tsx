@@ -333,42 +333,61 @@ const route = {
 
 const screens: Array<{
   name: string;
-  Screen: ComponentType<never>;
+  Screen: ComponentType<Record<string, unknown>>;
   role?: "admin" | "agent" | "manager";
 }> = [
-  { name: "Home", Screen: HomeScreen as ComponentType<never> },
-  { name: "Today", Screen: TodayScreen as ComponentType<never> },
-  { name: "My Leads", Screen: MyLeadsScreen as ComponentType<never> },
-  { name: "All Leads", Screen: LeadsScreen as ComponentType<never> },
-  { name: "Lead Details", Screen: LeadDetailScreen as ComponentType<never> },
-  { name: "My Lead Details", Screen: MyLeadDetailScreen as ComponentType<never> },
-  { name: "Lead Create", Screen: LeadCreateScreen as ComponentType<never> },
-  { name: "Data Centre", Screen: CallingDataScreen as ComponentType<never> },
-  { name: "Calling", Screen: CallLogsScreen as ComponentType<never>, role: "agent" },
-  { name: "Dial Pad", Screen: DialPadScreen as ComponentType<never> },
-  { name: "Follow-ups", Screen: TasksScreen as ComponentType<never> },
-  { name: "Site Visits", Screen: SiteVisitsHomeScreen as ComponentType<never> },
-  { name: "Site Visit Calendar", Screen: SiteVisitsCalendarScreen as ComponentType<never> },
-  { name: "Reports", Screen: TodayScreen as ComponentType<never> },
-  { name: "Pipeline", Screen: PipelineScreen as ComponentType<never> },
-  { name: "Leaderboard", Screen: LeaderboardScreen as ComponentType<never> },
-  { name: "Notifications", Screen: NotificationsScreen as ComponentType<never> },
-  { name: "Projects", Screen: ProjectsScreen as ComponentType<never> },
-  { name: "Project Details", Screen: ProjectDetailScreen as ComponentType<never> },
-  { name: "Project Unit", Screen: ProjectUnitScreen as ComponentType<never> },
-  { name: "Profile", Screen: ProfileScreen as ComponentType<never> },
-  { name: "Bookings", Screen: BookingsScreen as ComponentType<never> },
-  { name: "Documents", Screen: DocumentsLibraryScreen as ComponentType<never> },
-  { name: "Tracking", Screen: TrackingStatusScreen as ComponentType<never> },
-  { name: "SLA", Screen: SlaScreen as ComponentType<never> },
-  { name: "WhatsApp", Screen: WhatsAppHomeScreen as ComponentType<never> },
-  { name: "WhatsApp Blaster", Screen: WhatsAppBlasterScreen as ComponentType<never> },
-  { name: "Manager Home", Screen: ManagerHomeScreen as ComponentType<never> },
-  { name: "Team Call Logs", Screen: TeamCallLogsScreen as ComponentType<never> },
-  { name: "User Management", Screen: UserManagementScreen as ComponentType<never> },
-  { name: "Login", Screen: LoginScreen as ComponentType<never> },
-  { name: "Location Consent", Screen: LocationConsentScreen as ComponentType<never> },
-  { name: "Force Update", Screen: ForceUpdateScreen as ComponentType<never> },
+  { name: "Home", Screen: HomeScreen as ComponentType<Record<string, unknown>> },
+  { name: "Today", Screen: TodayScreen as ComponentType<Record<string, unknown>> },
+  { name: "My Leads", Screen: MyLeadsScreen as ComponentType<Record<string, unknown>> },
+  { name: "All Leads", Screen: LeadsScreen as ComponentType<Record<string, unknown>> },
+  { name: "Lead Details", Screen: LeadDetailScreen as ComponentType<Record<string, unknown>> },
+  { name: "My Lead Details", Screen: MyLeadDetailScreen as ComponentType<Record<string, unknown>> },
+  { name: "Lead Create", Screen: LeadCreateScreen as ComponentType<Record<string, unknown>> },
+  { name: "Data Centre", Screen: CallingDataScreen as ComponentType<Record<string, unknown>> },
+  {
+    name: "Calling",
+    Screen: CallLogsScreen as ComponentType<Record<string, unknown>>,
+    role: "agent",
+  },
+  { name: "Dial Pad", Screen: DialPadScreen as ComponentType<Record<string, unknown>> },
+  { name: "Follow-ups", Screen: TasksScreen as ComponentType<Record<string, unknown>> },
+  { name: "Site Visits", Screen: SiteVisitsHomeScreen as ComponentType<Record<string, unknown>> },
+  {
+    name: "Site Visit Calendar",
+    Screen: SiteVisitsCalendarScreen as ComponentType<Record<string, unknown>>,
+  },
+  { name: "Reports", Screen: TodayScreen as ComponentType<Record<string, unknown>> },
+  { name: "Pipeline", Screen: PipelineScreen as ComponentType<Record<string, unknown>> },
+  { name: "Leaderboard", Screen: LeaderboardScreen as ComponentType<Record<string, unknown>> },
+  { name: "Notifications", Screen: NotificationsScreen as ComponentType<Record<string, unknown>> },
+  { name: "Projects", Screen: ProjectsScreen as ComponentType<Record<string, unknown>> },
+  {
+    name: "Project Details",
+    Screen: ProjectDetailScreen as ComponentType<Record<string, unknown>>,
+  },
+  { name: "Project Unit", Screen: ProjectUnitScreen as ComponentType<Record<string, unknown>> },
+  { name: "Profile", Screen: ProfileScreen as ComponentType<Record<string, unknown>> },
+  { name: "Bookings", Screen: BookingsScreen as ComponentType<Record<string, unknown>> },
+  { name: "Documents", Screen: DocumentsLibraryScreen as ComponentType<Record<string, unknown>> },
+  { name: "Tracking", Screen: TrackingStatusScreen as ComponentType<Record<string, unknown>> },
+  { name: "SLA", Screen: SlaScreen as ComponentType<Record<string, unknown>> },
+  { name: "WhatsApp", Screen: WhatsAppHomeScreen as ComponentType<Record<string, unknown>> },
+  {
+    name: "WhatsApp Blaster",
+    Screen: WhatsAppBlasterScreen as ComponentType<Record<string, unknown>>,
+  },
+  { name: "Manager Home", Screen: ManagerHomeScreen as ComponentType<Record<string, unknown>> },
+  { name: "Team Call Logs", Screen: TeamCallLogsScreen as ComponentType<Record<string, unknown>> },
+  {
+    name: "User Management",
+    Screen: UserManagementScreen as ComponentType<Record<string, unknown>>,
+  },
+  { name: "Login", Screen: LoginScreen as ComponentType<Record<string, unknown>> },
+  {
+    name: "Location Consent",
+    Screen: LocationConsentScreen as ComponentType<Record<string, unknown>>,
+  },
+  { name: "Force Update", Screen: ForceUpdateScreen as ComponentType<Record<string, unknown>> },
 ];
 
 function Slot({ children, mounts }: { children: ReactNode; mounts: { n: number } }) {
@@ -448,7 +467,7 @@ describe("mounted screen stability", () => {
         return (
           <QueryClientProvider client={client}>
             <Slot mounts={slotMounts}>
-              <Screen {...(props as never)} />
+              <Screen {...(props as Record<string, unknown>)} />
             </Slot>
           </QueryClientProvider>
         );

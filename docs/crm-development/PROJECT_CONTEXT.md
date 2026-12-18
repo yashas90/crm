@@ -2,6 +2,10 @@
 
 **Source of truth for day-to-day engineering.** Deep discovery remains in `docs/crm-audit/`; this file is the short always-read entry point.
 
+## Current employee release
+
+Android **1.0.53** (versionCode 54) is the employee release, commit `aa61848` and later test-only commits on `main`. Physical handset acceptance is pending. Do not build 1.0.54 unless a phone diagnostic report shows a new defect. The APK, checksum, and certificate are recorded in `CHANGELOG.md` and `FINAL_ACCEPTANCE_TRACKER.md`.
+
 ## Product
 
 Single-tenant channel-partner CRM for real-estate sales ops: leads, calling, site visits, projects/units, WhatsApp, Meta ads intake, GPS tracking, TCF/incentives/leaderboard.

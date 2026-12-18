@@ -1,5 +1,19 @@
 # CRM Development Changelog
 
+## 2026-12-18 — Employee release 1.0.53 freeze
+
+### Recorded
+
+- Android 1.0.53, versionCode 54, is the current employee release. APK `C:\Users\Admin\Desktop\PropNinja-CRM-2.0-v1.0.53.apk`, 35,417,956 bytes, SHA-256 `716DEF6F334141761E0988BF4710180957CE34AF4A02642B17171307556C64A7`, certificate SHA-256 `3f3f3e61d6b19662461ff7a34dbd81d2a1d2a4298a306c214e4d37b10920a511`, arm64-v8a, production API `https://crm-production-e81d.up.railway.app`, cleartext disabled (`xml/production_cleartext_disabled`). 1.0.52 was not overwritten.
+- Data Centre keeps one scroller. The header and the refresh banner sit outside it. A confirmed card stays, with call actions disabled, until the employee refreshes or leaves the tab.
+- Playwright search and pipeline failures were the test setup. A manager cannot see a lead the existing assignment rules place outside their team, and the pipeline name is a button. Those two tests now sign in as admin and wait for the created row. No search or pipeline product change. The full isolated suite then passed 46 tests.
+- The mobile screen-stability test no longer types its screens as `never`. `tsc --noEmit` is clean.
+- Jest still needs `--forceExit`. Location tracking leaves its heartbeat, status re-check, and watchdog running after a screen mount. That runtime was not changed.
+
+### Not done
+
+- No 1.0.54. No Railway deploy. No Vercel deploy. No production data write and no schema change. Physical handset acceptance is still pending. Do not change Data Centre again without a Profile diagnostic report from a phone that still scrolls.
+
 ## 2026-12-09 — Phase 14 release blocker closure
 
 Branch: `mvp-local-integration`.
