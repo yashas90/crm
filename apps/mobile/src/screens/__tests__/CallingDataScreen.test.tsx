@@ -5,8 +5,10 @@ import {
   beginCallingListRead,
   callingListRestoreOffset,
   confirmCallingOutcome,
+  holdSessionCallingRows,
   isCallingListQueryKey,
   mergeCallingRows,
+  releaseSessionCallingRows,
   resetCallingOutcomeAuthorityForTests,
 } from "@/lib/callingQueueList";
 import {
@@ -132,6 +134,19 @@ describe("calling queue stability", () => {
       expect(merged[3]?.status).toBe("retry");
       expect(merged[size - 1]).toBe(previous[size - 1]);
     }
+  });
+
+  it("keeps a confirmed card until the session releases it", () => {
+    const previous = [
+      { recordId: "a", status: "interested", callAttempts: 1, actionable: false as const },
+      { recordId: "b", status: "pending", callAttempts: 0 },
+    ];
+    const incoming = [{ recordId: "b", status: "pending", callAttempts: 0 }];
+    expect(holdSessionCallingRows(previous, incoming, false).map((row) => row.recordId)).toEqual([
+      "a",
+      "b",
+    ]);
+    expect(releaseSessionCallingRows(previous, incoming).map((row) => row.recordId)).toEqual(["b"]);
   });
 
   it("does not scroll the list during a call or back to the top", () => {
@@ -443,7 +458,14 @@ describe("CallingDataScreen", () => {
     fireEvent.press(screen.getAllByText("Add as Lead")[0]);
     fireEvent.changeText(screen.getByPlaceholderText("Remarks"), "Wants a 2BHK");
     fireEvent.press(screen.getByTestId("save-calling-outcome"));
-    await waitFor(() => expect(screen.queryByText("Asha Rao")).toBeNull());
+    await waitFor(() => {
+      const list = screen.UNSAFE_getByType(FlatList);
+      expect(list.props.data[0]).toEqual(
+        expect.objectContaining({ recordId: "rec-1", actionable: false }),
+      );
+    });
+    expect(screen.getByText("Asha Rao")).toBeTruthy();
+    expect(screen.getByTestId("calling-call-rec-1")).toBeDisabled();
     expect(mockApiPost).toHaveBeenCalledWith(
       "/api/agent/log-outcome",
       expect.objectContaining({
@@ -493,7 +515,14 @@ describe("CallingDataScreen", () => {
     fireEvent.press(screen.getAllByText("Disqualify")[0]);
     fireEvent.press(screen.getByText("Wrong Number"));
     fireEvent.press(screen.getByTestId("save-calling-outcome"));
-    await waitFor(() => expect(screen.queryByText("Asha Rao")).toBeNull());
+    await waitFor(() => {
+      const list = screen.UNSAFE_getByType(FlatList);
+      expect(list.props.data[0]).toEqual(
+        expect.objectContaining({ recordId: "rec-1", actionable: false }),
+      );
+    });
+    expect(screen.getByText("Asha Rao")).toBeTruthy();
+    expect(screen.getByTestId("calling-call-rec-1")).toBeDisabled();
     expect(mockApiPost).toHaveBeenCalledWith(
       "/api/agent/log-outcome",
       expect.objectContaining({

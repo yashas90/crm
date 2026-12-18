@@ -71,6 +71,78 @@ export function resolveDisplayedCallingRows<T extends RowIdentity>(
 }
 
 /**
+ * Session order stays put. A background payload may patch a row, but it may
+ * not drop or reorder rows. Completed cards stay until an explicit release.
+ */
+export function holdSessionCallingRows<T extends RowIdentity & { actionable?: boolean }>(
+  previous: readonly T[],
+  incoming: readonly T[],
+  callInProgress: boolean,
+): readonly T[] {
+  if (incoming === previous) return previous;
+  if (previous.length === 0) return incoming;
+  if (callInProgress) return previous;
+
+  const incomingById = new Map(incoming.map((row) => [row.recordId, row]));
+  let changed = false;
+  const merged: T[] = [];
+  for (const row of previous) {
+    const next = incomingById.get(row.recordId);
+    if (next) incomingById.delete(row.recordId);
+    if (row.actionable === false || !next) {
+      merged.push(row);
+      continue;
+    }
+    if (next !== row) changed = true;
+    merged.push(next);
+  }
+  for (const row of incoming) {
+    if (!incomingById.has(row.recordId)) continue;
+    incomingById.delete(row.recordId);
+    merged.push(row);
+    changed = true;
+  }
+  return changed ? merged : previous;
+}
+
+/** Pull-to-refresh or leaving the screen. Completed cards leave; survivors keep order. */
+export function releaseSessionCallingRows<T extends RowIdentity & { actionable?: boolean }>(
+  previous: readonly T[],
+  incoming: readonly T[],
+): readonly T[] {
+  return mergeCallingRows(
+    previous.filter((row) => row.actionable !== false),
+    incoming,
+  );
+}
+
+export function markSessionCallingOutcome<
+  T extends { recordId: string; status: string; callAttempts: number; actionable?: boolean },
+>(
+  rows: readonly T[],
+  recordId: string,
+  result: { removed?: boolean; callingStatus?: string; callAttempts?: number },
+): readonly T[] {
+  let changed = false;
+  const next = rows.map((row) => {
+    if (row.recordId !== recordId) return row;
+    const status = result.callingStatus ?? row.status;
+    const callAttempts = result.callAttempts ?? row.callAttempts;
+    const actionable = result.removed === true ? false : row.actionable;
+    if (
+      status === row.status &&
+      callAttempts === row.callAttempts &&
+      actionable === row.actionable
+    ) {
+      return row;
+    }
+    changed = true;
+    return { ...row, status, callAttempts, actionable };
+  });
+  return changed ? next : rows;
+}
+
+/**
  * The list must not call scrollToOffset, scrollToIndex, or maintainVisibleContentPosition.
  * Those calls move the employee after a refresh. The list keeps its own offset.
  */

@@ -7,10 +7,11 @@ import {
   CALLING_LIST_QUERY,
   CALLING_QUEUE_QUERY,
   applyConfirmedCallingRows,
-  applyOutcomeToCallingRows,
   beginCallingListRead,
   confirmCallingOutcome,
-  resolveDisplayedCallingRows,
+  holdSessionCallingRows,
+  markSessionCallingOutcome,
+  releaseSessionCallingRows,
 } from "@/lib/callingQueueList";
 import { callingRenderState, showsCallingList } from "@/lib/callingRenderState";
 import { requestCustomerCallSync } from "@/lib/customerCallSyncScheduler";
@@ -30,12 +31,18 @@ import {
 import { queuePendingPersonalSimEvidence } from "@/lib/pendingPersonalSimEvidence";
 import { dialPhoneNumber } from "@/lib/phoneActions";
 import { queryRetryCount, queryRetryDelay } from "@/lib/queryRetry";
-import { traceStability } from "@/lib/stabilityTrace";
+import {
+  noteCallingListCause,
+  noteCallingListLayout,
+  setCallingListEmployeeScroll,
+  traceStability,
+} from "@/lib/stabilityTrace";
 import { useNetwork } from "@/providers/network-provider";
 import { useTheme } from "@/providers/theme-provider";
 import { colors, radii, spacing, typography } from "@/theme";
 import { TAB_BAR_SCROLL_PADDING } from "@/theme/layout";
 import DateTimePicker from "@react-native-community/datetimepicker";
+import { NavigationContext } from "@react-navigation/native";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   createContext,
@@ -75,6 +82,8 @@ type CallingRow = {
   callAttempts: number;
   assignedAt: string;
   callbackScheduledAt: string | null;
+  /** False after a confirmed outcome that would otherwise delete the card. */
+  actionable?: boolean;
 };
 
 type DailyStatus = {
@@ -187,11 +196,13 @@ export function CallingDataScreen(_props: object = {}) {
   const [showPicker, setShowPicker] = useState<"date" | "time" | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [simTarget, setSimTarget] = useState<CallingRow | null>(null);
+  const [structureEpoch, setStructureEpoch] = useState(0);
   const [simChoices, setSimChoices] = useState<{ subscriptionId: string; label: string }[]>([]);
   const requestKey = useRef<string | null>(null);
 
   const listRef = useRef<FlatList<CallingRow>>(null);
   const scrollOffsetRef = useRef(0);
+  const releaseStructureRef = useRef(false);
   const recoveryAppliedRef = useRef(false);
   const displayedRef = useRef<readonly CallingRow[]>(EMPTY_CALLING_ROWS);
   const searchRef = useRef(search);
@@ -260,6 +271,7 @@ export function CallingDataScreen(_props: object = {}) {
           `/api/agent/calling-data${search.trim() ? `?search=${encodeURIComponent(search.trim())}` : ""}`,
           { signal },
         );
+        noteCallingListCause("query-refresh");
         return applyConfirmedCallingRows(rows ?? [], ticket.seqAtStart);
       } catch (error) {
         if (!isCancelledQueryError(error)) traceStability("calling-list-refresh-failed");
@@ -304,12 +316,9 @@ export function CallingDataScreen(_props: object = {}) {
       previousStatus?: string,
     ) => {
       const queueKey = ["calling-data", searchRef.current] as const;
-      queryClient.setQueryData<CallingRow[]>(queueKey, (current) => {
-        const next = applyOutcomeToCallingRows(current, recordId, result);
-        const visible = next ? [...next] : current;
-        if (visible) displayedRef.current = visible;
-        return visible;
-      });
+      const visible = markSessionCallingOutcome(displayedRef.current, recordId, result);
+      displayedRef.current = visible;
+      queryClient.setQueryData<CallingRow[]>(queueKey, visible.slice());
       if (!previousStatus) return;
       queryClient.setQueryData<CallingStats>(["calling-stats"], (current) =>
         shiftCallingStats(current, previousStatus, result),
@@ -392,7 +401,6 @@ export function CallingDataScreen(_props: object = {}) {
       setActive(null);
       setOutcome(null);
       setNotes("");
-      void queryClient.refetchQueries({ queryKey: ["calling-data"], type: "active" });
       if (data.leadCode) {
         void queryClient.invalidateQueries({ queryKey: ["leads"] });
         void queryClient.invalidateQueries({ queryKey: ["my-leads"] });
@@ -516,8 +524,20 @@ export function CallingDataScreen(_props: object = {}) {
 
   const dialing = pendingDial != null && active == null;
   const incoming = list.data ?? EMPTY_CALLING_ROWS;
-  const rows = resolveDisplayedCallingRows(displayedRef.current, incoming, dialing);
+  const seenSearchRef = useRef(search);
+  if (seenSearchRef.current !== search && !dialing) {
+    seenSearchRef.current = search;
+    displayedRef.current = EMPTY_CALLING_ROWS;
+  }
+  const rows =
+    dialing && displayedRef.current.length > 0
+      ? displayedRef.current
+      : releaseStructureRef.current
+        ? releaseSessionCallingRows(displayedRef.current, incoming)
+        : holdSessionCallingRows(displayedRef.current, incoming, false);
+  if (releaseStructureRef.current && !dialing) releaseStructureRef.current = false;
   displayedRef.current = rows;
+  void structureEpoch;
   const httpStatus = list.error instanceof ApiRequestError ? list.error.status : undefined;
   const renderState = callingRenderState({
     fetchStatus: list.status,
@@ -686,7 +706,7 @@ export function CallingDataScreen(_props: object = {}) {
 
   const onCallRow = useCallback(
     (item: CallingRow) => {
-      if (dialingRef.current) return;
+      if (item.actionable === false || dialingRef.current) return;
       dialingRef.current = item.recordId;
       Keyboard.dismiss();
       setPressingId(item.recordId);
@@ -723,14 +743,45 @@ export function CallingDataScreen(_props: object = {}) {
 
   const contentContainerStyle = useMemo(
     () => ({
-      paddingBottom: TAB_BAR_SCROLL_PADDING + insets.bottom,
+      paddingBottom: TAB_BAR_SCROLL_PADDING,
       paddingHorizontal: spacing.md,
     }),
-    [insets.bottom],
+    [],
   );
 
   const [userRefreshing, setUserRefreshing] = useState(false);
+  const layoutSampleRef = useRef({
+    offset: 0,
+    contentHeight: 0,
+    viewportHeight: 0,
+    headerHeight: 0,
+  });
+  const renderCountRef = useRef(0);
+  const mountCountRef = useRef(0);
+  const keyboardOpenRef = useRef(false);
+  renderCountRef.current += 1;
+  const navigation = useContext(NavigationContext);
+
+  const publishListLayout = useCallback(() => {
+    const sheet = activeRef.current ? "outcome" : simTarget ? "sim" : "closed";
+    noteCallingListLayout({
+      offset: layoutSampleRef.current.offset,
+      contentHeight: layoutSampleRef.current.contentHeight,
+      viewportHeight: layoutSampleRef.current.viewportHeight,
+      headerHeight: layoutSampleRef.current.headerHeight,
+      keyboard: keyboardOpenRef.current ? "open" : "closed",
+      sheet,
+      refreshing: userRefreshing ? "1" : "0",
+      order: visibleOrderToken(displayedRef.current),
+      renderCount: renderCountRef.current,
+      mountCount: mountCountRef.current,
+    });
+  }, [simTarget, userRefreshing]);
+
   const onRefresh = useCallback(() => {
+    noteCallingListCause("refresh-gesture");
+    releaseStructureRef.current = true;
+    setStructureEpoch((value) => value + 1);
     setUserRefreshing(true);
     void Promise.all([list.refetch(), stats.refetch(), status.refetch()]).finally(() => {
       setUserRefreshing(false);
@@ -748,13 +799,64 @@ export function CallingDataScreen(_props: object = {}) {
     [colors.primary, onRefresh, userRefreshing],
   );
 
-  const onListScroll = useCallback((event: NativeSyntheticEvent<NativeScrollEvent>) => {
-    scrollOffsetRef.current = event.nativeEvent.contentOffset.y;
-  }, []);
+  const onListScroll = useCallback(
+    (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+      const y = event.nativeEvent.contentOffset.y;
+      scrollOffsetRef.current = y;
+      layoutSampleRef.current.offset = y;
+      publishListLayout();
+    },
+    [publishListLayout],
+  );
+
+  const onScrollSettle = useCallback(() => {
+    setCallingListEmployeeScroll(false);
+    // A settle while a card is collapsing is the jump. Completed cards stay
+    // until the employee pulls to refresh or leaves this screen.
+    noteCallingListCause("scroll-settle");
+    publishListLayout();
+  }, [publishListLayout]);
+
+  useEffect(() => {
+    mountCountRef.current += 1;
+    noteCallingListCause("screen-mount");
+    const show = Keyboard.addListener("keyboardDidShow", () => {
+      keyboardOpenRef.current = true;
+      noteCallingListCause("keyboard-show");
+      publishListLayout();
+    });
+    const hide = Keyboard.addListener("keyboardDidHide", () => {
+      keyboardOpenRef.current = false;
+      noteCallingListCause("keyboard-hide");
+      publishListLayout();
+    });
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, [publishListLayout]);
+
+  useEffect(() => {
+    const nav = navigation as {
+      addListener?: (event: string, listener: () => void) => () => void;
+    } | null;
+    if (!nav?.addListener) return;
+    return nav.addListener("blur", () => {
+      noteCallingListCause("screen-blur");
+      releaseStructureRef.current = true;
+      setStructureEpoch((value) => value + 1);
+    });
+  }, [navigation]);
+
+  useEffect(() => {
+    noteCallingListCause(active ? "sheet-open" : "sheet-close");
+    publishListLayout();
+  }, [active, publishListLayout]);
 
   useEffect(() => {
     const sub = AppState.addEventListener("change", (next) => {
       if (next === "background" || next === "inactive") {
+        noteCallingListCause("app-state");
         Keyboard.dismiss();
         persistSnapshot();
         if (pendingDialRef.current) dialerBackgroundRef.current = true;
@@ -863,21 +965,50 @@ export function CallingDataScreen(_props: object = {}) {
         ) : null}
         {showsCallingList(renderState) ? (
           <CallingHeaderContext.Provider value={headerModel}>
-            <FlatList
-              ref={listRef}
-              testID="calling-data-list"
-              data={rows}
-              keyExtractor={callingRowKey}
-              contentContainerStyle={contentContainerStyle}
-              ListHeaderComponent={CallingDataListHeader}
-              renderItem={renderItem}
-              refreshControl={refreshControl}
-              onScroll={onListScroll}
-              scrollEventThrottle={16}
-              keyboardShouldPersistTaps="handled"
-              {...FLAT_LIST_PERF}
-              removeClippedSubviews={false}
-            />
+            <View style={styles.listColumn}>
+              <View
+                testID="calling-list-header"
+                collapsable={false}
+                onLayout={(event) => {
+                  layoutSampleRef.current.headerHeight = event.nativeEvent.layout.height;
+                  noteCallingListCause("header-layout");
+                  publishListLayout();
+                }}
+              >
+                <CallingDataListHeader />
+              </View>
+              <FlatList
+                ref={listRef}
+                testID="calling-data-list"
+                style={styles.list}
+                data={rows}
+                keyExtractor={callingRowKey}
+                contentContainerStyle={contentContainerStyle}
+                renderItem={renderItem}
+                refreshControl={refreshControl}
+                onScroll={onListScroll}
+                onScrollBeginDrag={() => setCallingListEmployeeScroll(true)}
+                onScrollEndDrag={onScrollSettle}
+                onMomentumScrollBegin={() => setCallingListEmployeeScroll(true)}
+                onMomentumScrollEnd={onScrollSettle}
+                onContentSizeChange={(_width, height) => {
+                  layoutSampleRef.current.contentHeight = height;
+                  noteCallingListCause("content-size");
+                  publishListLayout();
+                }}
+                onLayout={(event) => {
+                  layoutSampleRef.current.viewportHeight = event.nativeEvent.layout.height;
+                  noteCallingListCause("viewport");
+                  publishListLayout();
+                }}
+                scrollEventThrottle={64}
+                keyboardShouldPersistTaps="handled"
+                automaticallyAdjustKeyboardInsets={false}
+                overScrollMode="never"
+                {...FLAT_LIST_PERF}
+                removeClippedSubviews={false}
+              />
+            </View>
           </CallingHeaderContext.Provider>
         ) : null}
       </View>
@@ -1049,6 +1180,11 @@ function callingRowKey(item: CallingRow) {
   return item.recordId;
 }
 
+function visibleOrderToken(rows: readonly CallingRow[]) {
+  const ids = rows.map((row) => row.recordId.slice(0, 8)).join(".");
+  return `n${rows.length}:${ids}`.slice(0, 80);
+}
+
 function CallingListHeader({
   remainingLabel,
   pending,
@@ -1081,22 +1217,26 @@ function CallingListHeader({
   const limit = maxDailyLimit || 100;
   return (
     <View style={styles.header}>
-      <Text style={styles.title}>Calling Data — {remainingLabel} contacts remaining</Text>
-      <Text style={styles.sub}>
+      <Text style={styles.title} numberOfLines={1}>
+        Calling Data — {remainingLabel} contacts remaining
+      </Text>
+      <Text style={styles.sub} numberOfLines={1}>
         Available {available} · Limit {limit} · Allocated {requested} · Remaining {remainingToday}
       </Text>
-      <Text style={styles.sub}>
+      <Text style={styles.sub} numberOfLines={1}>
         Pending {pending} · Attempted {attempted} · Connected {connected} · Not connected{" "}
         {notConnected}
       </Text>
-      <Text style={styles.sub}>
+      <Text style={styles.sub} numberOfLines={1}>
         Interested {interested} · Converted leads {convertedLeads} · Retry {retry} · Callbacks{" "}
         {callbacks}
       </Text>
-      <Text style={styles.sub}>
+      <Text style={styles.sub} numberOfLines={1}>
         You have requested {requested}/{limit} contacts today
       </Text>
-      <Text style={styles.sub}>{remainingToday} more available today</Text>
+      <Text style={styles.sub} numberOfLines={1}>
+        {remainingToday} more available today
+      </Text>
       <View style={styles.track}>
         <View style={[styles.fill, { width: `${Math.min(100, (requested / limit) * 100)}%` }]} />
       </View>
@@ -1136,7 +1276,7 @@ function CallingListHeader({
           <Text style={styles.primaryText}>Request Data</Text>
         </Pressable>
       )}
-      <Text style={styles.sub} numberOfLines={2}>
+      <Text style={styles.sub} numberOfLines={1}>
         {message || " "}
       </Text>
     </View>
@@ -1162,27 +1302,46 @@ const CallingRowCard = memo(function CallingRowCard({
 
   // Freeze the relative time so a parent re-render cannot change row height and shove the list.
   const [assignedLabel] = useState(() => timeSince(item.assignedAt));
+  const locked = item.actionable === false;
   return (
-    <View style={styles.card}>
+    <View style={styles.card} testID={`calling-card-${item.recordId}`}>
       <Text style={styles.name}>{item.name}</Text>
       <Text style={styles.phone}>{item.phone}</Text>
-      <Text style={styles.sub}>
+      <Text style={styles.sub} numberOfLines={1}>
         {[item.city, item.budget, item.propertyType, item.bedrooms].filter(Boolean).join(" · ")}
       </Text>
-      <Text style={styles.badge}>
-        {labelFor(item.status)} · attempt {item.callAttempts}/3 · {assignedLabel}
+      <Text style={styles.badge} numberOfLines={1}>
+        {locked ? "Confirmed" : labelFor(item.status)} · attempt {item.callAttempts}/3 ·{" "}
+        {assignedLabel}
       </Text>
-      <Pressable style={styles.call} onPress={() => onCall(item)}>
+      <Pressable
+        testID={`calling-call-${item.recordId}`}
+        style={[styles.call, locked && styles.disabled]}
+        disabled={locked}
+        onPress={() => onCall(item)}
+      >
         <Text style={styles.primaryText}>{calling ? "Calling…" : "Call Now"}</Text>
       </Pressable>
-      <View style={styles.row}>
-        <Pressable style={styles.chip} onPress={() => onAddLead(item, "lead")}>
+      <View style={styles.row} pointerEvents={locked ? "none" : "auto"}>
+        <Pressable
+          style={[styles.chip, locked && styles.disabled]}
+          disabled={locked}
+          onPress={() => onAddLead(item, "lead")}
+        >
           <Text style={styles.chipText}>Add as Lead</Text>
         </Pressable>
-        <Pressable style={styles.chip} onPress={() => onDisqualify(item, "disqualify")}>
+        <Pressable
+          style={[styles.chip, locked && styles.disabled]}
+          disabled={locked}
+          onPress={() => onDisqualify(item, "disqualify")}
+        >
           <Text style={styles.chipText}>Disqualify</Text>
         </Pressable>
-        <Pressable style={styles.chip} onPress={() => onCallback(item, "callback")}>
+        <Pressable
+          style={[styles.chip, locked && styles.disabled]}
+          disabled={locked}
+          onPress={() => onCallback(item, "callback")}
+        >
           <Text style={styles.chipText}>Schedule Callback</Text>
         </Pressable>
       </View>
@@ -1254,6 +1413,8 @@ function formatCountdown(ms: number) {
 function createStyles(colors: { [key: string]: string }) {
   return StyleSheet.create({
     screen: { flex: 1, backgroundColor: colors.background },
+    listColumn: { flex: 1 },
+    list: { flex: 1 },
     bannerSlot: {
       height: 52,
       marginHorizontal: spacing.md,

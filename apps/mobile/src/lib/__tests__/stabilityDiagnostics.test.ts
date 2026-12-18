@@ -10,6 +10,8 @@ import { recordNativeStabilityFacts } from "@/lib/stabilityNative";
 import {
   buildDiagnosticReport,
   loadStabilityTrace,
+  noteCallingListCause,
+  noteCallingListLayout,
   persistStabilityTrace,
   resetStabilityTraceForTests,
   sanitizeDiagnosticValue,
@@ -155,6 +157,48 @@ it("restores only the signed-in employee's authorized customer and does not repe
       0,
     ),
   ).toBe(false);
+});
+
+it("records a spontaneous list move with the preceding cause and no customer data", async () => {
+  noteCallingListCause("query-refresh");
+  noteCallingListLayout({
+    offset: 400,
+    contentHeight: 2400,
+    viewportHeight: 800,
+    headerHeight: 320,
+    keyboard: "closed",
+    sheet: "closed",
+    refreshing: "0",
+    order: "n2:abc12345.def67890",
+    renderCount: 3,
+    mountCount: 1,
+  });
+  noteCallingListCause("content-size");
+  noteCallingListLayout({
+    offset: 370,
+    contentHeight: 2370,
+    viewportHeight: 800,
+    headerHeight: 320,
+    keyboard: "closed",
+    sheet: "closed",
+    refreshing: "0",
+    order: "n2:abc12345.def67890",
+    renderCount: 4,
+    mountCount: 1,
+  });
+  await persistStabilityTrace();
+  const report = buildDiagnosticReport({
+    appVersion: "1.0.53",
+    osVersion: "14",
+    model: "Pixel",
+  });
+  expect(report).toContain("list-offset-spontaneous");
+  expect(report).toContain("cause=content-size");
+  expect(report).toContain("delta=-30");
+  expect(report).not.toContain("9800000001");
+  expect(stabilityTraceSnapshot().some((item) => item.event === "list-offset-spontaneous")).toBe(
+    true,
+  );
 });
 
 it("does not warn for a cancelled refresh", () => {

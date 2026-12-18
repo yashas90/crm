@@ -57,6 +57,8 @@ No indefinite loading. A screen that has not received data must reach records, a
 
 Do not mark a screen stable from service-level database tests alone. Mounted component tests are required. When no device or emulator ran, native runtime verification is BLOCKED, not passed.
 
-Jest PASS is not native acceptance. A built APK is not functional acceptance. An emulator on the login screen is not authenticated acceptance. Do not mark unexecuted tests passed. Rendering, scrolling, auth, and calling changes stay unaccepted until an authenticated native session observes them.
+Refresh and banners must not change scroll offset. A banner, stat block, or loading indicator that mounts and unmounts inside the scrolling content, or that changes the list viewport, is a defect. Content size must not oscillate: a background update must not change header height, list padding, or row structure. Do not write a content-size change back into the scroll offset.
+
+Jest PASS is not native acceptance. A Jest or missing-scrollTo check is not native acceptance. A built APK is not functional acceptance. An emulator on the login screen is not authenticated acceptance. Do not mark unexecuted tests passed. Rendering, scrolling, auth, and calling changes stay unaccepted until an authenticated native session observes them. An emulator does not represent every manufacturer.
 
 Auth and calling changes must keep these automated checks, and a Jest pass of them is still not native acceptance: call-log permission can be granted before login without an authenticated upload; no authenticated request is sent without a session; HTTP 401 on logout does not recurse; an expired access token refreshes once for concurrent 401s; an account switch drops the previous in-flight response; offline login does not invent a session; a process restart restores the stored session.

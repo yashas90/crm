@@ -18,6 +18,18 @@ const ALLOWED_FIELDS = new Set([
   "fatal",
   "pssKb",
   "sdk",
+  "offset",
+  "contentHeight",
+  "viewportHeight",
+  "headerHeight",
+  "delta",
+  "cause",
+  "keyboard",
+  "sheet",
+  "refreshing",
+  "order",
+  "renderCount",
+  "mountCount",
 ]);
 
 export type StabilityEvent = {
@@ -128,6 +140,85 @@ export function stabilityTraceSnapshot(): readonly StabilityEvent[] {
   return events.slice();
 }
 
+type ListLayoutSample = {
+  offset: number;
+  contentHeight: number;
+  viewportHeight: number;
+  headerHeight: number;
+  keyboard: string;
+  sheet: string;
+  refreshing: string;
+  order: string;
+  renderCount: number;
+  mountCount: number;
+};
+
+let lastLayout = {
+  offset: Number.NaN,
+  contentHeight: Number.NaN,
+  viewportHeight: Number.NaN,
+  headerHeight: Number.NaN,
+};
+let lastListCause = "mount";
+let employeeScrolling = false;
+
+/** Names the event that should be blamed if the offset moves next. */
+export function noteCallingListCause(cause: string): void {
+  const safe = sanitizeDiagnosticValue(cause);
+  if (!safe) return;
+  lastListCause = safe;
+}
+
+export function setCallingListEmployeeScroll(active: boolean): void {
+  employeeScrolling = active;
+}
+
+/**
+ * Records a Data Centre layout sample. Employee drags update the baseline
+ * without an event. Any other offset move is stored with the preceding cause.
+ * Values are sizes and opaque ids only.
+ */
+export function noteCallingListLayout(sample: ListLayoutSample): void {
+  const offset = Math.round(sample.offset);
+  const contentHeight = Math.round(sample.contentHeight);
+  const viewportHeight = Math.round(sample.viewportHeight);
+  const headerHeight = Math.round(sample.headerHeight);
+  const first = Number.isNaN(lastLayout.offset);
+  const delta = first ? 0 : offset - lastLayout.offset;
+  const contentChanged = contentHeight !== lastLayout.contentHeight;
+  const viewportChanged = viewportHeight !== lastLayout.viewportHeight;
+  const headerChanged = headerHeight !== lastLayout.headerHeight;
+  const offsetChanged = Math.abs(delta) >= 2;
+  if (!first && !contentChanged && !viewportChanged && !headerChanged && !offsetChanged) return;
+  if (
+    !first &&
+    employeeScrolling &&
+    offsetChanged &&
+    !contentChanged &&
+    !viewportChanged &&
+    !headerChanged
+  ) {
+    lastLayout = { offset, contentHeight, viewportHeight, headerHeight };
+    return;
+  }
+  const spontaneous = !first && offsetChanged && !employeeScrolling;
+  traceStability(spontaneous ? "list-offset-spontaneous" : "list-layout", {
+    offset,
+    contentHeight,
+    viewportHeight,
+    headerHeight,
+    delta,
+    cause: lastListCause,
+    keyboard: sample.keyboard,
+    sheet: sample.sheet,
+    refreshing: sample.refreshing,
+    order: sample.order,
+    renderCount: sample.renderCount,
+    mountCount: sample.mountCount,
+  });
+  lastLayout = { offset, contentHeight, viewportHeight, headerHeight };
+}
+
 export function buildDiagnosticReport(device: {
   appVersion: string;
   osVersion: string;
@@ -187,5 +278,13 @@ export async function resetStabilityTraceForTests(): Promise<void> {
   hydrated = false;
   hydratePromise = null;
   errorHandlerInstalled = false;
+  lastLayout = {
+    offset: Number.NaN,
+    contentHeight: Number.NaN,
+    viewportHeight: Number.NaN,
+    headerHeight: Number.NaN,
+  };
+  lastListCause = "mount";
+  employeeScrolling = false;
   await AsyncStorage.removeItem(STORAGE_KEY);
 }

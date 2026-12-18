@@ -98,6 +98,9 @@ const rulePath = path.resolve(
 const ruleText = fs.readFileSync(rulePath, "utf8");
 for (const phrase of [
   "Jest PASS is not native acceptance",
+  "A Jest or missing-scrollTo check is not native acceptance",
+  "Refresh and banners must not change scroll offset",
+  "Content size must not oscillate",
   "A built APK is not functional acceptance",
   "An emulator on the login screen is not authenticated acceptance",
   "Do not mark unexecuted tests passed",
@@ -133,6 +136,25 @@ for (const phrase of [
 }
 
 walk(root);
+
+const callingScreen = fs.readFileSync(path.join(root, "screens", "CallingDataScreen.tsx"), "utf8");
+const listStart = callingScreen.indexOf('testID="calling-data-list"');
+const listOpen = listStart >= 0 ? callingScreen.lastIndexOf("<FlatList", listStart) : -1;
+const listTag = listOpen >= 0 ? callingScreen.slice(listOpen, listOpen + 1800) : "";
+if (listOpen < 0 || listTag.includes("ListHeaderComponent")) {
+  failures.push("CallingDataScreen keeps a header inside the scrolling list");
+}
+if (/onContentSizeChange=\{[\s\S]{0,240}scrollTo/.test(callingScreen)) {
+  failures.push("CallingDataScreen writes content size back into the scroll offset");
+}
+if (/<FlatList[^>]*\bkey=\{/.test(listTag)) {
+  failures.push("CallingDataScreen gives the list a changing key");
+}
+const network = fs.readFileSync(path.join(root, "providers", "network-provider.tsx"), "utf8");
+if (!network.includes('position: "absolute"') || !network.includes("<QueryErrorBanner />")) {
+  failures.push("the refresh banner still changes the list viewport");
+}
+
 if (failures.length > 0) {
   console.error(failures.join("\n"));
   process.exit(1);

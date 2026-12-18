@@ -24,6 +24,7 @@ import {
   useState,
 } from "react";
 import { View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 type NetworkContextValue = {
   isOnline: boolean;
@@ -34,6 +35,7 @@ const NetworkContext = createContext<NetworkContextValue>({ isOnline: true });
 export function NetworkProvider({ children }: { children: ReactNode }) {
   const [isOnline, setIsOnline] = useState(true);
   const showStaleBanner = useStaleQueryBanner();
+  const insets = useSafeAreaInsets();
   const { showToast } = useToast();
   const wasOffline = useRef(false);
   const offlineTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -109,13 +111,30 @@ export function NetworkProvider({ children }: { children: ReactNode }) {
     };
   }, [showToast]);
 
+  useEffect(() => {
+    traceStability("stale-banner", { state: showStaleBanner && isOnline ? "shown" : "hidden" });
+  }, [isOnline, showStaleBanner]);
+
   const value = useMemo(() => ({ isOnline }), [isOnline]);
 
   return (
     <NetworkContext.Provider value={value}>
       <View style={{ flex: 1 }}>
-        {showStaleBanner && isOnline ? <QueryErrorBanner /> : null}
         {children}
+        {showStaleBanner && isOnline ? (
+          <View
+            pointerEvents="box-none"
+            style={{
+              position: "absolute",
+              top: insets.top,
+              left: 0,
+              right: 0,
+              zIndex: 20,
+            }}
+          >
+            <QueryErrorBanner />
+          </View>
+        ) : null}
       </View>
       <OfflineBanner visible={!isOnline} />
     </NetworkContext.Provider>
